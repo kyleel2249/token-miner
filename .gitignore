@@ -13,3 +13,5 @@ android/**/build/
 
 # Firebase Android client configuration is generated per registered Android app
 android/app/google-services.json
+auditor-data/
+node-state.json

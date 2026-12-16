@@ -30,3 +30,7 @@ Needs SIGMA_API_URL, CHAIN, RPC_URL, PRIVATE_KEY. `scripts/gaslessminer.js` subm
     SIGMA_API_URL=... node scripts/auditor.js submit receipt.json auditor-a.json auditor-b.json
 
 Each auditor must be a separate operator who measured the delivery.
+
+## Automatic auditors
+
+Set `PEER_AUDITORS` on the lead auditor (`node node/receiver.js`) and it checks, signs and submits each delivery itself. See `node/README.md`. `GET /receipt/<taskId>` on an auditor returns `{state}`: `attested`, `pending`, `failed` (with `error`), `disabled` or `unknown`. `scripts/auditor.js` remains for manual signing.

@@ -45,6 +45,18 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status} from ${new URL(url).host}`);
     return data;
   }
+  // "attested" = done automatically, a string = the auditors' own failure message, null = sign and submit manually from here.
+  async function autoOutcome(taskId) {
+    const end = Date.now() + (cfg.autoWaitSeconds ?? 240) * 1000;
+    for (;;) {
+      const seen = await Promise.all(cfg.auditors.map(a => json(`${a}/receipt/${taskId}`).catch(() => ({ state: "disabled" }))));
+      if (seen.some(r => r.state === "attested")) return "attested";
+      const failed = seen.find(r => r.state === "failed");
+      if (failed) return failed.error || "Auditors could not finish the attestation";
+      if (!seen.some(r => r.state === "pending") || Date.now() > end) return null;
+      await sleep(cfg.autoPollMs ?? 2000);
+    }
+  }
   async function runTask() {
     if (busy) return; if ((status = blocked())) return;
     busy = true;
@@ -72,9 +84,15 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       const receipt = { chainId: cfg.chainId, tokenAddress: cfg.tokenAddress, taskId: task.taskId, wallet: cfg.wallet,
         verifiedBytes: Math.min(...seen.map(m => m.bytes)), durationSeconds: Math.min(...seen.map(m => m.seconds)),
         qualityBps: 10000, evidenceRef: seen[0].evidenceRef, observedAt: Math.floor(Date.now() / 1000) };
-      const auditorReceipts = await Promise.all(cfg.auditors.map(a => json(a + "/sign", receipt)));
-      await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, auditorReceipts });
-      status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
+      // If the lead auditor runs in automatic mode it signs with its peers and submits the attestation itself.
+      const auto = await autoOutcome(task.taskId);
+      if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
+      else if (auto) status = "Error: " + auto;
+      else {
+        const auditorReceipts = await Promise.all(cfg.auditors.map(a => json(a + "/sign", receipt)));
+        await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, auditorReceipts });
+        status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
+      }
     } catch (e) { status = "Error: " + e.message; }
     finally { busy = false; }
   }
