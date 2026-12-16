@@ -113,7 +113,7 @@ const adapter = require("../web/adapter");
   assert.equal(record.status, 201);
   assert.equal((await signed(miner, "contribution", "/api/contributions", { reportedBytes: 1000, idempotencyKey: "abcdefghijkl" })).status, 409);
   assert.equal((await signed(miner, "contribution", "/api/contributions/mine", {})).data.items.length, 1);
-  const review = payload => signed(admin, "admin", "/api/admin/contributions/review", { contributionId: record.data.id, evidenceRef: "ticket-1", eligibleBytes: 500, ...payload });
+  const review = payload => signed(admin, "admin", "/api/admin/contributions/review", { contributionId: record.data.id, evidenceRef: "https://evidence.test/contribution/1", eligibleBytes: 500, ...payload });
   assert.equal((await review({ decision: "typo" })).status, 400, "unknown decision must never verify");
   assert.equal((await review({ decision: "verify" })).data.verificationStatus, "verified");
   assert.equal((await review({ decision: "reject" })).status, 409);
