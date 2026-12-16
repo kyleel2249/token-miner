@@ -69,7 +69,8 @@ export async function onRequest(context){
   if(request.method==="GET"&&path==="/api/health")return json({service:"sigma-platform-api",status:"ok",contributionRewards:"disabled",cashRedemption:"disabled"});
   if(request.method==="POST"&&path==="/api/contributions/challenge")return await issueChallenge(request,env);
   if(request.method==="POST"&&path==="/api/contributions")return await submitContribution(request,env);
-  if(request.method==="POST"&&path==="/api/admin/contributions/pending")return await listPendingContributions(request,env);\n  if(request.method==="POST"&&path==="/api/admin/contributions/review")return await reviewContribution(request,env);
+  if(request.method==="POST"&&path==="/api/admin/contributions/pending")return await listPendingContributions(request,env);
+  if(request.method==="POST"&&path==="/api/admin/contributions/review")return await reviewContribution(request,env);
   return fail("Route not found.",404);
  }catch(error){return fail(error?.message||"Request failed.",400);}
 }
