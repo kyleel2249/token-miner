@@ -31,6 +31,83 @@ function patchMavenRepositories(directory) {
   }
 }
 
+
+function copyAndroidTemplates() {
+  const sourceRoot = path.join(root, "android-template", "app", "src", "main", "java", "io", "sigma", "miner");
+  const targetRoot = path.join(androidDir, "app", "src", "main", "java", "io", "sigma", "miner");
+  fs.mkdirSync(targetRoot, { recursive: true });
+  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java"]) {
+    const source = path.join(sourceRoot, name);
+    if (!fs.existsSync(source)) throw new Error("Missing Android native template: " + source);
+    fs.copyFileSync(source, path.join(targetRoot, name));
+  }
+}
+
+function insertDependencies(source, kotlin) {
+  if (source.includes("firebase-bom:35.3.0")) return source;
+  const marker = "dependencies {";
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error("Could not locate Android app dependencies block.");
+  let depth = 0, end = -1, inString = false, quote = "";
+  for (let i = start + marker.length - 1; i < source.length; i++) {
+    const ch = source[i];
+    if (inString) { if (ch === quote && source[i - 1] !== "\\\\") inString = false; continue; }
+    if (ch === "'" || ch === '"') { inString = true; quote = ch; continue; }
+    if (ch === "{") depth++;
+    if (ch === "}" && --depth === 0) { end = i; break; }
+  }
+  if (end < 0) throw new Error("Android app dependencies block is unbalanced.");
+  const deps = kotlin
+    ? '\\n    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))\\n    implementation("com.google.firebase:firebase-auth")\\n    implementation("com.google.firebase:firebase-firestore")\\n    implementation("com.google.firebase:firebase-messaging")\\n'
+    : "\\n    implementation platform('com.google.firebase:firebase-bom:35.3.0')\\n    implementation 'com.google.firebase:firebase-auth'\\n    implementation 'com.google.firebase:firebase-firestore'\\n    implementation 'com.google.firebase:firebase-messaging'\\n";
+  return source.slice(0, end) + deps + source.slice(end);
+}
+
+function patchFirebaseGradle(directory) {
+  const rootGradle = ["build.gradle.kts", "build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
+  const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
+  if (!rootGradle || !appGradle) throw new Error("Generated Android project is missing its root or app Gradle file.");
+  const rootKotlin = rootGradle.endsWith(".kts");
+  let rootSource = fs.readFileSync(rootGradle, "utf8");
+  const plugin = rootKotlin
+    ? 'id("com.google.gms.google-services") version "4.6.0" apply false'
+    : "id 'com.google.gms.google-services' version '4.6.0' apply false";
+  if (!rootSource.includes("com.google.gms.google-services")) {
+    const block = rootSource.match(/plugins\\s*\\{[\\s\\S]*?\\}/);
+    if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\\}\\s*$/, "    " + plugin + "\\n}"));
+    else rootSource = "plugins {\\n    " + plugin + "\\n}\\n\\n" + rootSource;
+    fs.writeFileSync(rootGradle, rootSource);
+  }
+  const appKotlin = appGradle.endsWith(".kts");
+  let appSource = fs.readFileSync(appGradle, "utf8");
+  appSource = insertDependencies(appSource, appKotlin);
+  const applyPlugin = appKotlin
+    ? '\\nif (file("google-services.json").exists()) {\\n    apply(plugin = "com.google.gms.google-services")\\n}\\n'
+    : "\\nif (file('google-services.json').exists()) {\\n    apply plugin: 'com.google.gms.google-services'\\n}\\n";
+  if (!appSource.includes("com.google.gms.google-services")) appSource += applyPlugin;
+  fs.writeFileSync(appGradle, appSource);
+}
+
+function patchAndroidManifest(directory) {
+  const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
+  if (!fs.existsSync(manifest)) throw new Error("Generated Android manifest is missing.");
+  let source = fs.readFileSync(manifest, "utf8");
+  const permissions = [
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+  ];
+  for (const permission of permissions) {
+    const declaration = '<uses-permission android:name="' + permission + '" />';
+    if (!source.includes(permission)) source = source.replace("<application", declaration + "\\n    <application");
+  }
+  if (!source.includes("SigmaForegroundService")) {
+    source = source.replace("</application>", '        <service android:name="io.sigma.miner.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\\n    </application>');
+  }
+  fs.writeFileSync(manifest, source);
+}
+
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
@@ -53,6 +130,9 @@ if (!fs.existsSync(androidDir)) {
 }
 
 run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]);
+copyAndroidTemplates();
+patchFirebaseGradle(androidDir);
+patchAndroidManifest(androidDir);
 patchMavenRepositories(androidDir);
 if (!fs.existsSync(gradle)) {
   throw new Error("Capacitor sync completed without creating the Android Gradle wrapper.");
