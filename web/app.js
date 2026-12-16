@@ -103,8 +103,18 @@ async function send(c, method, ...args) {
   const gas = await c[method].estimateGas(...args);
   return (await c[method](...args, { gasLimit: gas + 60000n })).wait();
 }
+async function openMetaMaskDapp() {
+  const url = location.origin + location.pathname + location.search + location.hash;
+  const native = window.Capacitor?.Plugins?.SigmaBackground;
+  if (native?.openMetaMask) return native.openMetaMask({ url });
+  location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
+}
 async function connect() {
-  if (!window.ethereum) throw new Error("No browser wallet found. Install MetaMask or another EVM wallet.");
+  if (!window.ethereum) {
+    log("Opening MetaMask. If it is not installed, install MetaMask and reopen SIGMA from its browser.");
+    await openMetaMaskDapp();
+    return;
+  }
   const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
   await provider.send("eth_requestAccounts", []);
   signer = await provider.getSigner(); me = await signer.getAddress();
@@ -213,7 +223,7 @@ const on = (id, fn) => ($(id).onclick = async () => {
 });
 on("connect", connect);
 on("deployToken", async () => {
-  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60, 7000], "token");
+  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("1"), 210000n, 60, 7000], "token");
   log(`SIGMA (SIGMA) deployed: ${address}`);
 });
 on("deployPool", async () => {
