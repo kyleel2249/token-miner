@@ -146,14 +146,15 @@ function renderWallet(account, chain) {
   $("connect").textContent = !account ? "Connect MetaMask" : chain ? "Wallet connected" : "Switch to Kaia";
   window.dispatchEvent(new CustomEvent("sigma:wallet", { detail: { account: account || null, chainId: chain || null } }));
 }
-function forgetAccount() {
+// On disconnect the mined and balance readouts stay visible; they are cleared only for a different account.
+function forgetAccount(switching) {
   if (me && miningActive && !currentTask?.guest) stopMining();
   signer = null; me = undefined; restoredFor = null;
   minedCache = { block: 0, amount: 0n, key: "" };
   if ($("overviewStake")) $("overviewStake").textContent = "—";
-  if ($("statBalance")) $("statBalance").textContent = "—";
+  if (switching && $("statBalance")) $("statBalance").textContent = "—";
   $("stats").textContent = "Connect wallet and enter the SIGMA pool address.";
-  if ($("amountMined")) $("amountMined").textContent = "0 SIGMA";
+  if (switching && $("amountMined")) $("amountMined").textContent = "0 SIGMA";
 }
 // Reads the wallet's current account and chain without prompting, and updates the page in place.
 async function readWallet() {
@@ -166,7 +167,7 @@ async function readWallet() {
     return;
   }
   const address = ethers.getAddress(accounts[0]);
-  if (me && me !== address) forgetAccount();
+  if (me && me !== address) forgetAccount(true);
   const chain = Number(await injected.request({ method: "eth_chainId" }));
   if (!KAIA_CHAINS.includes(chain)) {
     signer = null; me = address;
@@ -324,6 +325,7 @@ function clearTask(text) {
   clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   try { localStorage.removeItem("sigma.task"); } catch {}
   setProofUi(text, false, false);
+  window.dispatchEvent(new CustomEvent("sigma:holdings-refresh"));
 }
 function restoreTask() {
   let saved = null;

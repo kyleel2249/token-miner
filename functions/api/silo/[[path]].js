@@ -23,12 +23,41 @@ async function authorize(env,b){
  if(!used.meta?.changes)throw new Error("Silo authorization was already consumed.");
  return wallet;
 }
+const rpcUrlOf=env=>env.SIGMA_RPC_URL||(Number(env.SIGMA_CHAIN_ID||8217)===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
+// Credits every verified proof that the token contract reports as mined but the ledger does not hold yet.
+// No signature is needed: the chain is the evidence, and bytes can only go to the proof's own wallet.
+async function reconcile(env,wallet){
+ const token=String(env.SIGMA_TOKEN_ADDRESS||"");
+ if(!isAddress(token))return;
+ const pending=await env.SIGMA_DB.prepare("SELECT p.task_id,p.verified_bytes,p.evidence_ref FROM network_proofs p WHERE p.wallet=? AND p.status IN ('signed','submitted','confirmed') AND NOT EXISTS (SELECT 1 FROM bandwidth_silo_ledger l WHERE l.source_ref='network-proof:'||p.task_id) ORDER BY CASE p.status WHEN 'confirmed' THEN 0 ELSE 1 END,p.created_at DESC LIMIT 10").bind(wallet).all();
+ for(const proof of pending.results||[]){
+  const data=ethersId("usedTaskIds(bytes32)").slice(0,10)+String(proof.task_id).slice(2).padStart(64,"0");
+  const response=await fetch(rpcUrlOf(env),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:token,data},"latest"]}),signal:AbortSignal.timeout(8000)});
+  const result=response.ok?(await response.json()).result:null;
+  if(typeof result!=="string"||!/^0x[0-9a-f]+$/i.test(result))throw new Error("Could not read the SIGMA contract.");
+  if(BigInt(result)!==1n)continue;
+  const stamp=now();
+  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(proof.task_id).run();
+  const inserted=await env.SIGMA_DB.prepare("INSERT OR IGNORE INTO bandwidth_silo_ledger (id,wallet,entry_type,bytes_delta,source_ref,status,evidence_ref,created_at) VALUES (?,?,'credit',?,?,'available',?,?)").bind(id(),wallet,String(proof.verified_bytes),"network-proof:"+proof.task_id,proof.evidence_ref,stamp).run();
+  if(inserted.meta?.changes)await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"bandwidth_silo.auto_credit",proof.task_id,JSON.stringify({bytes:String(proof.verified_bytes),source:"usedTaskIds"}),stamp).run();
+ }
+}
+// Balance reads can trigger chain lookups, so each client is limited per minute.
+async function withinLimit(request,env){
+ const start=now()-(now()%60),bucket="silo-balance:"+(request.headers.get("cf-connecting-ip")||"unknown");
+ try{const row=await env.SIGMA_DB.prepare("INSERT INTO rate_limits (bucket,window_start,count) VALUES (?,?,1) ON CONFLICT(bucket,window_start) DO UPDATE SET count=count+1 RETURNING count").bind(bucket,start).first();return Number(row?.count)<=60;}
+ catch(error){console.warn("Rate limiter unavailable:",error?.message);return true;}
+}
 async function balance(request,env){
  const wallet=walletOf(new URL(request.url).searchParams.get("wallet")||"");
+ if(!await withinLimit(request,env))return fail("Too many requests. Wait a moment and try again.",429);
+ // An RPC outage must never hide balances the ledger already holds.
+ try{await reconcile(env,wallet);}catch(error){console.warn("Silo reconciliation deferred:",error?.message);}
+ const mined=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CAST(bytes_delta AS INTEGER)),0) AS mined_bytes FROM bandwidth_silo_ledger WHERE wallet=? AND entry_type='credit'").bind(wallet).first();
  const row=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CASE WHEN entry_type IN ('credit','redemption_release','adjustment') THEN CAST(bytes_delta AS INTEGER) ELSE -CAST(bytes_delta AS INTEGER) END),0) AS available_bytes FROM bandwidth_silo_ledger WHERE wallet=? AND status IN ('available','released')").bind(wallet).first();
  const reserved=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CAST(bytes_requested AS INTEGER)),0) AS reserved_bytes FROM bandwidth_silo_redemptions WHERE wallet=? AND delivery_status IN ('queued','fulfilling')").bind(wallet).first();
  const history=await env.SIGMA_DB.prepare("SELECT id,bytes_requested,delivery_status,provider_ref,delivery_evidence_ref,created_at,updated_at FROM bandwidth_silo_redemptions WHERE wallet=? ORDER BY created_at DESC LIMIT 25").bind(wallet).all();
- return json({wallet,unit:"bytes",availableBytes:String(row?.available_bytes||0),reservedBytes:String(reserved?.reserved_bytes||0),redemptions:history.results||[],redemptionMode:"provider-fulfilled",physicalBandwidthStored:false});
+ return json({wallet,unit:"bytes",availableBytes:String(row?.available_bytes||0),reservedBytes:String(reserved?.reserved_bytes||0),minedBytes:String(mined?.mined_bytes||0),redemptions:history.results||[],redemptionMode:"provider-fulfilled",physicalBandwidthStored:false});
 }
 async function confirmProof(request,env){
  const b=await bodyOf(request),taskId=String(b.taskId||""),txHash=String(b.txHash||"");
@@ -36,7 +65,7 @@ async function confirmProof(request,env){
  const proof=await env.SIGMA_DB.prepare("SELECT task_id,wallet,verified_bytes,status,tx_hash FROM network_proofs WHERE task_id=?").bind(taskId).first();
  if(!proof)return fail("Network proof not found.",404);
  if(proof.status==="confirmed"&&proof.tx_hash?.toLowerCase()===txHash.toLowerCase())return json({confirmed:true,taskId,txHash,verifiedBytes:proof.verified_bytes});
- if(!["signed","submitted"].includes(proof.status))return fail("Only signed or submitted proofs can be confirmed.",409);
+ if(!["signed","submitted"].includes(proof.status)&&!(proof.status==="confirmed"&&!proof.tx_hash))return fail("Only signed or submitted proofs can be confirmed.",409);
  const chainId=Number(env.SIGMA_CHAIN_ID||8217);
  const rpc=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
  const rpcCall=async(method,params)=>{const response=await fetch(rpc,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const data=await response.json().catch(()=>({}));if(!response.ok||data.error||data.result==null)throw new Error("Could not verify the Kaia transaction receipt.");return data.result;};
@@ -52,7 +81,7 @@ async function confirmProof(request,env){
  const expectedTask=taskId.toLowerCase(),expectedWallet=proof.wallet.toLowerCase(),expectedBytes=BigInt(proof.verified_bytes);
  const event=(receipt.logs||[]).find(log=>String(log.address).toLowerCase()===token&&String(log.topics?.[0]).toLowerCase()===topic&&String(log.topics?.[1]).toLowerCase()===expectedTask&&("0x"+String(log.topics?.[2]||"").slice(-40)).toLowerCase()===expectedWallet&&BigInt("0x"+String(log.data||"").slice(2,66))===expectedBytes);
  if(!event)return fail("Transaction does not contain the matching SIGMA mining event.",403);
- const result=await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed',tx_hash=? WHERE task_id=? AND wallet=? AND status IN ('signed','submitted')").bind(txHash,taskId,proof.wallet).run();
+ const result=await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed',tx_hash=? WHERE task_id=? AND wallet=? AND (status IN ('signed','submitted') OR (status='confirmed' AND tx_hash IS NULL))").bind(txHash,taskId,proof.wallet).run();
  if(!result.meta?.changes)return fail("Proof confirmation was already processed or changed concurrently.",409);
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),proof.wallet,"network.proof.confirmed",taskId,JSON.stringify({txHash,verifiedBytes:proof.verified_bytes,blockNumber:receipt.blockNumber}),now()).run();
  return json({confirmed:true,taskId,txHash,verifiedBytes:proof.verified_bytes,blockNumber:receipt.blockNumber});

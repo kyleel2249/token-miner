@@ -16,7 +16,7 @@ npx wrangler@4 d1 migrations list sigma-db --remote
 npx wrangler@4 d1 migrations apply sigma-db --remote
 ```
 
-Migrations are applied in order from `0001` through `0006`. The Cloudflare Pages manual deployment workflow runs the remote migration command before publishing the Pages build. Review pending migration names and SQL before production execution.
+Migrations are applied in order from `0001` through `0007`. The Cloudflare Pages manual deployment workflow runs the remote migration command before publishing the Pages build. Review pending migration names and SQL before production execution.
 
 ## What the migration groups add
 
@@ -25,7 +25,10 @@ Migrations are applied in order from `0001` through `0006`. The Cloudflare Pages
 - `0003`: mUSD destination registration and payout queue.
 - `0004`: itemized mUSD fees, net payout and gas reconciliation.
 - `0005`: network tasks, independent auditor attestations and verifier-proof records.
+- `0007`: makes the silo ledger append-only (updates and deletes are rejected).
 - `0006`: reversible bandwidth silo ledger, redemption queue and wallet authorization challenges.
+
+The balance endpoint credits any verified proof that the token contract reports as mined, so no manual step or signature is needed to store mined data.
 
 The silo stores verified byte-denominated credits, not physical bandwidth. Credits may be created only from on-chain-confirmed SIGMA mining proofs. Redemption reserves credits and queues equivalent network-data delivery for a configured provider. Failed or cancelled provider deliveries restore the reserved credits. Configure `SIGMA_BANDWIDTH_PROVIDER_SECRET` on the Pages Functions environment before accepting provider settlement callbacks; no provider capacity is implied until a real delivery partner is connected.
 

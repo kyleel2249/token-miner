@@ -59,6 +59,7 @@
       localStorage.setItem("sigma.guestTask", JSON.stringify(saved));
     } catch {}
     follow(saved);
+    window.dispatchEvent(new CustomEvent("sigma:holdings-refresh", { detail: { address } }));
     log("Task " + task.taskId + " is open for " + address + ". A registered node must deliver it and two auditors must attest it before any reward exists.");
     showBalance(address).catch(() => {});
   }

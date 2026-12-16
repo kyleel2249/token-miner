@@ -207,7 +207,6 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
  window.SIGMA_BANDWIDTH_SILO={refresh};
  window.addEventListener("sigma:wallet",event=>{
   if(event.detail.account){refresh().catch(error=>{el("siloMessage").textContent=error.message;});return;}
-  for(const id of ["siloAvailable","siloReserved"])el(id).textContent="—";
-  el("siloStatus").textContent="WALLET REQUIRED";el("siloStatus").className="status pending";
+  el("siloStatus").textContent="WALLET REQUIRED TO REDEEM";el("siloStatus").className="status pending";
  });
 })();
