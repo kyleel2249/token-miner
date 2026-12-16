@@ -40,9 +40,9 @@ function createRelayer({
       if (stakeAddress.toLowerCase() !== rewardAddress.toLowerCase()) throw bad(422, "Pool must stake and reward only SIGMA (SIGMA).");
       const sigma = new ethers.Contract(stakeAddress, ["function name() view returns(string)", "function symbol() view returns(string)"], wallet);
       if (await sigma.name() !== "SIGMA" || await sigma.symbol() !== "SIGMA") throw bad(422, "Pool is not a SIGMA (SIGMA) pool.");
-      const address = await pool.trustedForwarder();
-      if (address === ethers.ZeroAddress) throw bad(422, "Pool has no trusted forwarder");
-      forwarders.set(key, new ethers.Contract(address, FORWARDER_ABI, wallet));
+      const forwarderAddress = await pool.trustedForwarder();
+      if (forwarderAddress === ethers.ZeroAddress) throw bad(422, "Pool has no trusted forwarder");
+      forwarders.set(key, new ethers.Contract(forwarderAddress, FORWARDER_ABI, wallet));
     }
     return forwarders.get(key);
   };
