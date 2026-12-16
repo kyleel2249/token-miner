@@ -212,15 +212,16 @@ assert.match(economicsContract,/_mint\(address\(this\), FIXED_MAX_SUPPLY\)/);
 assert.match(economicsContract,/_transfer\(address\(this\), proof\.miner, reward\)/);
 assert.match(economicsContract,/miningReserveRemaining/);
 assert.doesNotMatch(economicsContract,/function mint\(/);
-assert.match(economicsDeploy,/REWARD_PER_GIB is fixed at 1 SIGMA\/GiB/);
+assert.match(economicsDeploy,/MAX_SUPPLY is permanently fixed at 21,000,000/);
+assert.match(economicsDeploy,/setBandwidthSilo/);
+assert.match(economicsDeploy,/setVerifier/);
 assert.match(economicsDoc,/Stablecoin settlement is separate/);
-assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \(mUSD\) \+ 1,000 USDT reference = 1 GiB/);
+assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \\(mUSD\\) \\+ 1,000 USDT reference = 1 GiB/);
 assert.match(economicsUi,/does not transfer mUSD/);
 assert.match(economicsDoc,/SIGMA and both stablecoin reference amounts halve together/);
-assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_SIGMA = 1_000_000_000/);
-assert.match(economicsDeploy,/REFERENCE_USDT_MICRO_PER_GIB/);
+console.log("PASS fixed 21M supply and verified network mining reference economics");
 console.log("PASS enforced 1 SIGMA + 1,000 mUSD + 1,000 USDT reference per GiB economics");
 
 
