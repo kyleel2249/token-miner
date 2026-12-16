@@ -6,8 +6,10 @@
   const message = $("musdWalletMessage"), balanceNode = $("musdBalance");
   const txStatus = $("musdTxStatus"), refreshButton = $("refreshMusdBalance");
   const withdrawButton = $("withdrawMusd");
-  const TOKEN = ethers.getAddress("0xacA92E438df0B2401fF60dA7E4337B687a2435DA");
-  const CHAIN_ID = 59144;
+  const openMetaMaskButton = $("openInMetaMask");
+  const MUSD = window.APP_CONFIG?.musd || { address: "0xacA92E438df0B2401fF60dA7E4337B687a2435DA", chainId: 59144, decimals: 6 };
+  const TOKEN = ethers.getAddress(MUSD.address);
+  const CHAIN_ID = Number(MUSD.chainId);
   const chain = {
     chainId: "0xe708", chainName: "Linea Mainnet",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
@@ -51,7 +53,7 @@
     if (Number(network.chainId) !== CHAIN_ID) throw new Error("Switch to Linea Mainnet (59144).");
     token = new ethers.Contract(TOKEN, ABI, signer);
     const [symbol, decimals] = await Promise.all([token.symbol(), token.decimals()]);
-    if (String(symbol).toUpperCase() !== "MUSD" || Number(decimals) !== 6) {
+    if (String(symbol).toUpperCase() !== "MUSD" || Number(decimals) !== Number(MUSD.decimals || 6)) {
       throw new Error("The configured contract did not validate as 6-decimal MetaMask USD.");
     }
     return token;
@@ -133,6 +135,14 @@
       withdrawButton.disabled = false;
     }
   }
+  openMetaMaskButton?.addEventListener("click", async () => {
+    const url = location.origin + location.pathname + location.search + location.hash;
+    const native = window.Capacitor?.Plugins?.SigmaBackground;
+    try {
+      if (native?.openMetaMask) await native.openMetaMask({ url });
+      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
+    } catch (error) { txStatus.textContent = error.message || "Could not open MetaMask."; }
+  });
   registerButton.addEventListener("click", () => register().catch(() => {}));
   refreshButton?.addEventListener("click", () => refreshBalance().catch(error => { txStatus.textContent = error.message; }));
   withdrawButton?.addEventListener("click", () => withdraw().catch(() => {}));
