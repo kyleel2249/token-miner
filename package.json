@@ -21,7 +21,8 @@
     "deploy:kairos": "node scripts/deploy-testnet.js",
     "deploy:mainnet": "node scripts/deploy-mainnet.js",
     "verify:deployment": "node scripts/verify-deployment.js",
-    "ops:mainnet": "node scripts/activate-mainnet.js"
+    "ops:mainnet": "node scripts/activate-mainnet.js",
+    "deploy:musd-worker": "npx wrangler@4 deploy --config wrangler.musd-payout.toml"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",
