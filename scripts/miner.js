@@ -35,8 +35,13 @@ async function runMiner({ apiUrl, signer, submit, taskId, log = console.log, fet
     }
     if (status.status === "expired" || status.status === "rejected") throw new Error(`Task ${status.status} without a proof.`);
     if (status.proofStatus === "confirmed") return { taskId, txHash: null };
-    if (status.proofStatus === "expired") await api(apiUrl, "/api/network/renew", { wallet, taskId }, fetchFn);
-    else await sleep(pollMs);
+    if (status.proofStatus === "expired") {
+      if (!status.renewalMessage || !status.renewalIssuedAt) throw new Error("Expired proof requires a fresh wallet-signed renewal request.");
+      const renewalSignature = await signer.signMessage(status.renewalMessage);
+      const renewed = await api(apiUrl, "/api/network/renew", { wallet, taskId, issuedAt: status.renewalIssuedAt, signature: renewalSignature }, fetchFn);
+      taskId = renewed.taskId;
+      log(`Renewed as task ${taskId}. Fresh measurement and two auditor signatures are required.`);
+    } else await sleep(pollMs);
   }
 }
 
