@@ -162,8 +162,6 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
    async function check(){try{const res=await fetch(main.rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_chainId",params:[]})});if(!res.ok)throw Error("HTTP "+res.status);const data=await res.json();if(data.result!==main.chainId)throw Error("Wrong chain");badge.textContent="MAINNET RPC ONLINE";badge.className="status verified";}catch{badge.textContent="RPC CHECK FAILED";badge.className="status pending";}}
    check();
   })();
-})();
-
 
 // Reversible bandwidth silo controls. Credits are issued only after receipt verification.
 (() => {
