@@ -13,5 +13,5 @@ assert.match(api,/eligibleBytes>row.reported_bytes/);
 assert.match(api,/rewardAtoms:"0"/);
 assert.match(api,/contributionRewards:"disabled"/);
 assert.match(api,/cashRedemption:"disabled"/);
-assert.match(page,/No SIGMA reward/);
+assert.match(page,/earns no SIGMA/);
 console.log("PASS SIGMA DataX-style contribution platform invariants");
