@@ -31,7 +31,7 @@ const { solve } = require("../scripts/miner");
   await assert.rejects(token.mine.staticCall(firstNonce));
   console.log("PASS proof-of-work validation and replay rejection");
   await mine(); await mine();
-  assert.equal(await token.balanceOf(owner.address), unit("125"));
+  assert.equal(await token.balanceOf(ownerAddress), unit("125"));
   await mine();
   assert.equal(await token.totalSupply(), unit("150"));
   assert.equal(await token.currentReward(), 0n);
