@@ -1,32 +1,25 @@
 # MetaMask USD (mUSD) payouts
 
-## Target asset and network
-The payout asset is MetaMask USD (mUSD), not USDT. MetaMask's official documentation identifies mUSD as a dollar-pegged stablecoin supported on Ethereum Mainnet, Linea and Monad. SIGMA currently operates on Kaia; Kaia is not a documented mUSD network. This payout path therefore uses Linea Mainnet (chain ID 59144) as its initial settlement network. See https://metamask.com/money and https://support.metamask.com/manage-crypto/tokens/musd/.
+## Settlement and automatic fee deduction
 
-The Ethereum mUSD contract shown on MetaMask's official token page is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. The official m0-platform deployment registry lists the same mUSD proxy on Linea: `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`. See https://github.com/m0-platform/mUSD. The token uses 6 decimals.
+Payout quotes must express the gross mUSD conversion result and itemize all charges in integer micro-mUSD: conversion/service fees, Linea network fees, and a Linea ETH gas reserve. The recipient receives the net amount only:
 
-## Wallet setup
-The API supports a signed, expiring wallet challenge and stores a user-owned destination address plus chain ID in `musd_payout_wallets`. Users never submit seed phrases or private keys. Destination registration is not a payout.
+`net mUSD = gross quoted mUSD - conversion/service fee - network fee - gas reserve`.
 
-## Payout worker
-`workers/musd-payout-worker.js` is a separate Cloudflare Worker scheduled consumer. It processes only queued Linea payouts, checks the RPC chain ID, token symbol, six decimals and treasury token balance, submits ERC-20 transfers, records transaction hashes and marks payouts paid only after a successful receipt.
+The quote producer supplies a current ETH/USD price (8-decimal integer), the gas reserve in micro-USD, a network fee in micro-mUSD, the total fee, and the reconciled net amount. The queue rejects non-reconciling amounts, missing itemization, zero/negative net amounts, and incomplete fee quotes. No transfer is sent when the quote's gas reserve is below the worker's current maximum gas estimate. A new quote is required instead.
 
-Deploy the worker using `npx wrangler deploy --config wrangler.musd-payout.toml` after replacing the D1 database ID. Configure a dedicated Cloudflare Worker with:
-- D1 binding `SIGMA_DB` to the same SIGMA D1 database.
-- Secret `MUSD_PAYOUT_PRIVATE_KEY` for a dedicated treasury wallet, never a user's wallet.
-- `LINEA_RPC_URL` for a trusted Linea Mainnet RPC.
-- `MUSD_TOKEN_ADDRESS` set to the verified official mUSD Linea contract.
-- Cron trigger, e.g. every minute.
+Linea transaction gas is paid by the payout treasury in native ETH, not mUSD. The worker estimates gas, obtains the current maximum fee per gas, converts the maximum estimated ETH cost to micro-USD using the quote's ETH/USD value, and checks that the quote reserved at least that much. The transfer sends only the net mUSD. After confirmation, the worker records actual gas used, effective gas price, actual ETH cost, and its USD-equivalent cost. The user-facing ledger should show gross reward, each fee, net paid, and actual gas cost. The reserved gas fee is conservative; any unused reserve remains in treasury until a separately audited refund/reconciliation process is implemented. It must not be described as an actual charge.
 
-Fund the treasury with mUSD and enough ETH on Linea for gas. Never use the Kaia mining relayer key as a payout key.
+Fee arithmetic uses integer units and rounds gas reserves upward. If fees consume the entire payout, the row is rejected and no zero-value transfer is sent. A stale or insufficient gas quote is held for re-quoting. Ambiguous sends are not retried automatically.
 
-## Queue and safety
-The queue is separate from the USDT reward ledger. An upstream, independently verified bandwidth reward service must call `enqueueMusdPayout` with a funded USDT ledger entry, the actual quoted mUSD output amount in micro-units, and a verifiable quote reference. Do not assume USDT and mUSD are exactly interchangeable at every instant; record the quote and fees. The queue records both the USDT liability and mUSD settlement amount. The current contribution system does not yet issue bandwidth rewards, and this change does not enqueue fabricated rewards.
+## D1 binding
 
-Rows are locked before sending. If a worker crashes in the ambiguous interval after broadcast but before recording a transaction hash, the row moves to `manual_review`; it is never blindly retried. A submitted transaction is tracked by hash and marked paid only after receipt status 1. Manual reconciliation is required for ambiguous sends.
+The payout Worker and Pages Functions must bind `SIGMA_DB` to the supplied D1 database `sigma-db` (ID `03c3da62-9055-4cb4-9b88-e3627db833f6`). Apply migrations in order, including `0004_musd_net_fees.sql`, before deployment.
 
-No mUSD contract deployment, treasury funding, wallet signing, live transfer, or automatic payout activation is performed by this code change. The worker is a deployable component but remains inactive until secrets, D1 binding, verified contract address, funded treasury, cron trigger and verified reward queue producer are configured and reviewed.
+## Existing operational prerequisites
 
-## Conversion integrity
+The destination network is Linea Mainnet (chain ID 59144); mUSD uses 6 decimals and the configured official token address is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`. The Worker still requires a dedicated `MUSD_PAYOUT_PRIVATE_KEY`, a trusted `LINEA_RPC_URL`, a funded mUSD treasury and Linea ETH. Never reuse the Kaia mining relayer key.
 
-The USDT reward ledger remains the primary liability record. At settlement time, the approved conversion service must quote USDT to mUSD on Linea, include slippage and fees, and pass the resulting micro-mUSD amount plus a durable quote reference to `enqueueMusdPayout`. The worker transfers only mUSD already held by the treasury; it does not swap USDT or bridge assets. The treasury therefore needs sufficient mUSD and Linea ETH. A failed quote, missing reserve, stale quote, or missing destination must leave the reward unpaid rather than silently substituting a different token or network.
+The upstream conversion/fee quote producer must be connected to independently verified bandwidth rewards. It must obtain the conversion quote and a reliable ETH/USD price, itemize provider/network charges, and call `enqueueMusdPayout` with the reconciled amounts. Contribution rewards remain disabled until that separately audited producer is implemented. This code does not claim that USDT is already swapped or bridged, and the Worker transfers only mUSD already held by the treasury.
+
+No live transfer, treasury funding, secret creation, or remote D1 migration is performed in this repository change.
