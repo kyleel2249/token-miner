@@ -17,6 +17,14 @@
     "ethers": "^6.17.0",
     "solc": "0.8.26"
   },
-  "overrides": { "ws": "8.23.1", "tmp": "0.2.7" },
-  "devDependencies": { "hardhat": "2.26.3" }
+  "overrides": {
+    "ws": "8.23.1",
+    "tmp": "0.2.7"
+  },
+  "devDependencies": {
+    "hardhat": "2.26.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
 }
