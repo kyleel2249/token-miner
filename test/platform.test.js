@@ -91,6 +91,9 @@ assert.match(musdWorker,/fee_quote_expires_at/);
 
 const capacitorConfig=JSON.parse(fs.readFileSync("capacitor.config.json","utf8"));
 assert.equal(capacitorConfig.appId,"com.sigma.net");
+const androidFirebaseConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
+assert.equal(androidFirebaseConfig.client[0].client_info.android_client_info.package_name,capacitorConfig.appId);
+assert.equal(androidFirebaseConfig.project_info.project_id,"sigma-data-network");
 assert.equal(capacitorConfig.appName,"SIGMA");
 assert.equal(capacitorConfig.webDir,"dist");
 assert.equal(pkg.dependencies["@capacitor/core"],"8.7.1");
