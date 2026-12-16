@@ -1,47 +1,89 @@
-
-(()=> {
- const sidebar=document.getElementById("sidebar");
- const sourceNav=document.querySelector(".nav-list");
- const overview=document.getElementById("view-overview");
- const mining=document.getElementById("view-mining");
- const staking=document.getElementById("view-staking");
- const contracts=document.getElementById("view-contracts");
- const payout=document.getElementById("view-musd");
- if(!sidebar||!sourceNav||!overview||!mining||!payout)return;
-
- // Five separate Android destinations with persistent bottom navigation.
- const wallet=document.createElement("section");wallet.className="view";wallet.id="view-wallet";wallet.setAttribute("aria-label","Wallet");
- while(payout.firstChild)wallet.appendChild(payout.firstChild);payout.replaceWith(wallet);
- const convert=document.createElement("section");convert.className="view";convert.id="view-convert";
- convert.innerHTML='<div class="page-heading"><div><div class="eyebrow">CONVERSION · INDICATIVE MARKET PRICES</div><h1>Convert <em>assets.</em></h1><p>Preview indicative asset values. Conversion previews do not execute swaps or guarantee a payout.</p></div></div>';
- const valuation=overview.querySelector(".usdt-reward-panel");if(valuation){valuation.querySelector("h2").textContent="Indicative conversion calculator";convert.appendChild(valuation);}
- const walletSummary=overview.querySelector(".content-grid article:nth-child(2)");if(walletSummary)wallet.appendChild(walletSummary);
- const connectAction=document.getElementById("connect");if(connectAction){connectAction.textContent="Connect MetaMask";connectAction.classList.add("full-button");wallet.insertBefore(connectAction,wallet.firstChild);}
- const economics=document.createElement("article");economics.className="panel network-economics";economics.setAttribute("aria-label","Network reward schedule");economics.innerHTML='<div class="panel-heading"><div><h2>Network reward schedule</h2><p>Per 1 GiB of independently verified network delivery.</p></div><span class="status pending">REFERENCE ONLY</span></div><div class="wallet-line"><span>SIGMA issuance</span><strong>1 SIGMA</strong></div><div class="wallet-line"><span>MetaMask USD reference</span><strong>1,000 mUSD</strong></div><div class="wallet-line"><span>USDT reference</span><strong>1,000 USDT</strong></div><p class="fine-print">These are separate reward references, not an existing wallet balance or guaranteed payment. mUSD and USDT transfers require independently verified delivery, funded treasuries on their respective networks, fee calculation and confirmed settlement. Transaction fees reduce the net amount paid.</p>';mining.prepend(economics);
- const shortcuts=document.createElement("div");shortcuts.className="panel wallet-shortcuts";shortcuts.innerHTML='<div class="panel-heading"><div><h2>Wallet records</h2><p>Review your contribution history.</p></div></div><div class="heading-actions"><a class="secondary-button" href="contributions.html">Contribution records</a></div>';wallet.appendChild(shortcuts);
- const stakingPage=document.createElement("section");stakingPage.className="view";stakingPage.id="view-staking";stakingPage.setAttribute("aria-label","Staking");
- if(!staking){stakingPage.innerHTML='<div class="page-heading"><div><div class="eyebrow">SIGMA · STAKING</div><h1>Stake <em>SIGMA.</em></h1><p>Delegate SIGMA to the configured pool and review rewards. A deployed pool and Kaia wallet are required.</p></div></div><article class="panel"><h2>Staking status</h2><p>Connect MetaMask and configure a verified Kaia staking pool to view your position, stake, claim or withdraw.</p><button class="primary-button" type="button" data-go="wallet">Connect wallet</button></article>';}
- if(staking){while(staking.firstChild)stakingPage.appendChild(staking.firstChild);staking.remove();}
- const mainArea=document.querySelector(".main-area"),footer=document.querySelector(".footer");
- mainArea.insertBefore(wallet,footer);mainArea.insertBefore(convert,footer);mainArea.insertBefore(stakingPage,footer);
- if(contracts){const block=document.createElement("div");block.className="mine-secondary-module";const heading=document.createElement("div");heading.className="module-divider";heading.innerHTML="<span>CONTRACT MANAGEMENT</span>";block.appendChild(heading);while(contracts.firstChild)block.appendChild(contracts.firstChild);mining.appendChild(block);contracts.remove();}
- sourceNav.innerHTML=[
- '<button class="nav-item active" type="button" data-view="overview"><span class="nav-icon">⌂</span><span>Home</span></button>',
- '<button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span><span>Mine</span></button>',
- '<button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span><span>Wallet</span></button>',
- '<button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span><span>Convert</span></button>',
- '<button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span><span>Staking</span></button>'
- ].join("");
- const navItems=[...sourceNav.querySelectorAll("[data-view]")],labels={overview:"Home",mining:"Mine",wallet:"Wallet",convert:"Convert",staking:"Staking"};let dock=null;
- function show(name,writeHash=true){const target=labels[name]?name:"overview";document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+target));navItems.forEach(n=>{const active=n.dataset.view===target;n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});const crumb=document.getElementById("pageCrumb");if(crumb)crumb.textContent=labels[target];if(writeHash&&location.hash!=="#"+target)history.pushState(null,"","#"+target);if(dock)dock.querySelectorAll("[data-view]").forEach(n=>{const active=n.dataset.view===target;n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});}
- navItems.forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
- document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(({contracts:"mining"})[b.dataset.go]||b.dataset.go)));
- document.getElementById("startMiningButton")?.addEventListener("click",()=>document.getElementById("start")?.click());
- document.getElementById("stopMiningButton")?.addEventListener("click",()=>document.getElementById("stop")?.click());
- document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
- window.addEventListener("hashchange",()=>show(location.hash.slice(1),false));window.addEventListener("popstate",()=>show(location.hash.slice(1),false));
- const initial=location.hash.slice(1);show(labels[initial]?initial:"overview",false);
- dock=document.querySelector(".mobile-page-dock");if(!dock){dock=document.createElement("nav");dock.className="mobile-page-dock";dock.setAttribute("aria-label","Main pages");dock.innerHTML=sourceNav.innerHTML;document.body.appendChild(dock);}else if(!dock.querySelector("[data-view]"))dock.innerHTML=sourceNav.innerHTML;dock.querySelectorAll("[data-view]").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
+// Static Android page architecture: all destinations exist in index.html before JS runs.
+(() => {
+  const dock = document.getElementById("mainPageNavigation");
+  const pages = {
+    overview: { id: "view-overview", label: "Home" },
+    mining: { id: "view-mining", label: "Mine" },
+    wallet: { id: "view-wallet", label: "Wallet" },
+    convert: { id: "view-convert", label: "Convert" },
+    staking: { id: "view-staking", label: "Staking" }
+  };
+  const pageNodes = Object.fromEntries(Object.entries(pages).map(([key, value]) => [key, document.getElementById(value.id)]));
+  if (!dock || Object.values(pageNodes).some(node => !node)) {
+    console.error("SIGMA navigation initialization failed: a static page or navigation dock is missing.");
+    document.body.dataset.navigationStatus = "error";
+    return;
+  }
+  // Move existing feature modules into their permanent page containers without recreating page nodes.
+  const overview = pageNodes.overview, mining = pageNodes.mining, wallet = pageNodes.wallet, convert = pageNodes.convert;
+  const valuation = overview.querySelector(".usdt-reward-panel");
+  if (valuation) {
+    const heading = convert.querySelector(".page-heading");
+    if (heading) heading.insertAdjacentElement("afterend", valuation);
+    valuation.querySelector("h2")?.replaceChildren(document.createTextNode("Indicative conversion calculator"));
+  }
+  const accountPanel = overview.querySelector(".content-grid article:nth-child(2)");
+  if (accountPanel) wallet.appendChild(accountPanel);
+  const connectButton = document.getElementById("connect");
+  if (connectButton) {
+    connectButton.textContent = "Connect MetaMask";
+    connectButton.classList.add("full-button");
+    wallet.insertBefore(connectButton, wallet.firstChild);
+  }
+  const contracts = document.getElementById("view-contracts");
+  if (contracts) {
+    const module = document.createElement("div");
+    module.className = "mine-secondary-module";
+    const divider = document.createElement("div");
+    divider.className = "module-divider";
+    divider.textContent = "CONTRACT MANAGEMENT";
+    module.appendChild(divider);
+    while (contracts.firstChild) module.appendChild(contracts.firstChild);
+    mining.appendChild(module);
+    contracts.remove();
+  }
+  const economics = document.createElement("article");
+  economics.className = "panel network-economics";
+  economics.setAttribute("aria-label", "Network reward schedule");
+  economics.innerHTML = '<div class="panel-heading"><div><h2>Network reward schedule</h2><p>Per 1 GiB of independently verified network delivery.</p></div><span class="status pending">FUNDED SETTLEMENT REQUIRED</span></div><div class="wallet-line"><span>SIGMA reference issuance</span><strong>1 SIGMA</strong></div><div class="wallet-line"><span>MetaMask USD reference</span><strong>1,000 mUSD</strong></div><div class="wallet-line"><span>USDT reference</span><strong>1,000 USDT</strong></div><p class="fine-print">Stablecoins are not created by measuring bandwidth. Transfers require real reserves, valid token contracts, independently verified delivery and confirmed transactions. Network and gas fees are deducted from the gross reward before settlement.</p>';
+  mining.insertBefore(economics, mining.firstChild);
+  const shortcuts = document.createElement("article");
+  shortcuts.className = "panel wallet-shortcuts";
+  shortcuts.innerHTML = '<div class="panel-heading"><div><h2>Wallet records</h2><p>Review your contribution history.</p></div></div><a class="secondary-button" href="contributions.html">Contribution records</a>';
+  wallet.appendChild(shortcuts);
+  function showPage(name, updateHistory = true) {
+    const key = Object.hasOwn(pages, name) ? name : "overview";
+    Object.entries(pageNodes).forEach(([page, node]) => {
+      const active = page === key;
+      node.classList.toggle("active", active);
+      node.setAttribute("aria-hidden", active ? "false" : "true");
+    });
+    dock.querySelectorAll("[data-view]").forEach(button => {
+      const active = button.dataset.view === key;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    const crumb = document.getElementById("pageCrumb");
+    if (crumb) crumb.textContent = pages[key].label;
+    document.body.dataset.activePage = key;
+    if (updateHistory && location.hash !== "#" + key) history.replaceState(null, "", "#" + key);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  dock.addEventListener("click", event => {
+    const button = event.target.closest("button[data-view]");
+    if (button && dock.contains(button)) showPage(button.dataset.view);
+  });
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-go]");
+    if (!button) return;
+    const target = button.dataset.go === "contracts" ? "mining" : button.dataset.go;
+    if (Object.hasOwn(pages, target)) showPage(target);
+  });
+  window.addEventListener("hashchange", () => showPage(location.hash.slice(1), false));
+  window.addEventListener("popstate", () => showPage(location.hash.slice(1), false));
+  showPage(location.hash.slice(1), false);
+  document.body.dataset.navigationStatus = "ready";
 })();
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 

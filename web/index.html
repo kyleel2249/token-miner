@@ -77,7 +77,7 @@
 <div class="notice-card"><strong>Deployment warning</strong><p>Contract deployment is an on-chain action that spends KAIA. Verify the selected chain and review constructor parameters before confirming.</p></div>
 <div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped, verifier-attested network-data issuance and bandwidth-based halving.</p><p>The token address is configured in Network data mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
 </section>
-<section class="view" id="view-musd">
+<section class="view" id="view-wallet">
 <div class="page-heading"><div><div class="eyebrow">REWARDS · METAMASK USD</div><h1>mUSD <em>payouts.</em></h1><p>Register your MetaMask destination for future verified bandwidth rewards.</p></div></div>
 <div class="notice-card"><strong>Linea Mainnet settlement</strong><p>MetaMask USD (mUSD) is the payout token. SIGMA mining runs on Kaia, but mUSD payouts are settled separately on Linea Mainnet (chain ID 59144). Registration only verifies wallet ownership; it does not create a reward or send funds.</p></div>
 <article class="panel settings-panel"><div class="panel-heading"><div><h2>MetaMask payout destination</h2><p>Connect the wallet that should receive mUSD.</p></div><span class="status pending" id="musdWalletStatus">NOT REGISTERED</span></div>
@@ -90,38 +90,16 @@
 <button class="primary-button full-button" id="withdrawMusd" type="button">Withdraw / send mUSD</button>
 <p class="fine-print" id="musdTxStatus">Transfers are sent directly from your connected wallet on Linea. MetaMask will display the transaction for your approval; ETH is required for gas.</p></article>
 </section>
+<section class="view" id="view-convert" aria-label="Convert"><div class="page-heading"><div><div class="eyebrow">ASSET CONVERSION</div><h1>Convert <em>assets.</em></h1><p>Review indicative values and eligible conversion routes.</p></div></div></section>
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Network-Data Mining · SIGMA v1.1.0</span></footer>
 </main></div>
-<nav class="mobile-page-dock" aria-label="Main pages">
+<nav class="mobile-page-dock" id="mainPageNavigation" aria-label="Main pages">
   <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
   <button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span><span>Mine</span></button>
   <button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span><span>Wallet</span></button>
   <button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span><span>Convert</span></button>
   <button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span><span>Staking</span></button>
 </nav>
-<script>
-(() => {
-  const dock = document.querySelector(".mobile-page-dock");
-  if (!dock) return;
-  dock.addEventListener("click", event => {
-    const button = event.target.closest("[data-view]");
-    if (!button) return;
-    const target = button.dataset.view;
-    const view = document.getElementById("view-" + target);
-    if (!view) return;
-    document.querySelectorAll(".view").forEach(node => node.classList.toggle("active", node === view));
-    dock.querySelectorAll("[data-view]").forEach(node => {
-      const active = node === button;
-      node.classList.toggle("active", active);
-      if (active) node.setAttribute("aria-current", "page");
-      else node.removeAttribute("aria-current");
-    });
-    const crumb = document.getElementById("pageCrumb");
-    if (crumb) crumb.textContent = button.textContent.trim();
-    if (location.hash !== "#" + target) history.pushState(null, "", "#" + target);
-  });
-})();
-</script>
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 

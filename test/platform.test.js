@@ -378,3 +378,12 @@ assert.match(androidNavHtml, /class="mobile-page-dock"/);
 assert.match(androidDashboardJs, /document\.querySelector\("\.mobile-page-dock"\)/);
 assert.match(androidServiceWorker, /sigma-shell-v5/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
+
+
+assert.match(fs.readFileSync("web/index.html", "utf8"), /id="mainPageNavigation"/);
+for (const page of ["overview", "mining", "wallet", "convert", "staking"]) {
+  assert.ok(fs.readFileSync("web/index.html", "utf8").includes('id="view-' + page + '"'), "Missing static page: " + page);
+}
+assert.match(fs.readFileSync("web/dashboard.js", "utf8"), /document\.getElementById\("mainPageNavigation"\)/);
+assert.match(fs.readFileSync("web/styles.css", "utf8"), /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+console.log("PASS static Android five-page navigation, persistent page roots and five-column bottom dock");

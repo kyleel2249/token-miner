@@ -141,3 +141,23 @@ body{font-size:17px;font-weight:650}
 .network-economics .wallet-line strong{font-size:19px;font-weight:900}
 .network-economics .fine-print{font-size:14px;font-weight:600}
 @media(min-width:720px){body{max-width:480px;margin:0 auto}.mobile-page-dock{max-width:480px;left:50%;right:auto;width:100%;transform:translateX(-50%)}}
+
+
+/* Single source of truth for the Android five-tab layout. */
+@media(max-width:850px){
+  .mobile-page-dock{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;position:fixed!important;left:0!important;right:0!important;bottom:0!important;z-index:10000!important;padding:8px max(6px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))!important}
+  .mobile-page-dock .nav-item{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:60px!important;font-size:12px!important;font-weight:900!important}
+}
+html,body{min-width:320px;max-width:100%;overflow-x:hidden}
+body{font-size:17px;font-weight:700;-webkit-text-size-adjust:100%}
+.sidebar,.nav-list,.mobile-menu{display:none!important}
+.app-shell{display:block!important;width:100%!important;max-width:100%!important}
+.main-area{width:100%!important;max-width:720px!important;margin:0 auto!important;padding:16px 14px calc(100px + env(safe-area-inset-bottom))!important}
+.view{display:none!important;width:100%;min-width:0}
+.view.active{display:block!important}
+.view h1{font-size:clamp(30px,8vw,40px);font-weight:900}
+.view h2,.panel h2{font-size:clamp(20px,5vw,25px);font-weight:900}
+.view p,.panel p,.fine-print{font-size:15px;line-height:1.55;font-weight:700}
+.view button,.panel button,.view a,.panel a{min-height:50px;font-size:16px;font-weight:900}
+.view input,.view select,.view textarea{min-height:52px;font-size:16px;font-weight:800;max-width:100%}
+@media(min-width:721px){body{max-width:480px;margin:0 auto}.main-area{max-width:480px!important}.mobile-page-dock{max-width:480px;left:50%!important;right:auto!important;width:100%;transform:translateX(-50%)}}
