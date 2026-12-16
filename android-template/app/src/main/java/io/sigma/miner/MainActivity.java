@@ -1,4 +1,4 @@
-package io.sigma.miner;
+package com.sigma.net;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
