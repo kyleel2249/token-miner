@@ -279,3 +279,7 @@ console.log("PASS allowlisted evidence provenance and miner/auditor separation")
 assert.ok(deployWorkflow.includes("npm run check"));
 assert.ok(deployWorkflow.includes("npm run build:pages-functions"));
 console.log("PASS Cloudflare deployment preflight includes app and Pages Functions checks");
+
+assert.match(relayerSource,/executionGasLimit = estimate \+ estimate \/ 5n/);
+assert.match(relayerSource,/executionGasLimit > maxForwardGas/);
+console.log("PASS relayer gas cap includes its execution safety margin");
