@@ -10,6 +10,12 @@ import "@openzeppelin/contracts/access/Ownable.sol";
 /// No CPU hash puzzle, nonce search, GPU work or local processor benchmark can mint tokens.
 contract MineToken is ERC20, ERC20Permit, Ownable {
     uint256 public constant BYTES_PER_GIB = 1_073_741_824;
+    uint256 public constant INITIAL_SIGMA_PER_GIB = 50 ether;
+    /// @notice Fixed mUSD reference allocation: 1 MetaMask USD per verified GiB, in 6-decimal micro-mUSD.
+    /// @dev This is an accounting reference only, not an on-chain mUSD transfer or funded payout.
+    uint256 public constant REFERENCE_MUSD_MICRO_PER_GIB = 1_000_000;
+    /// @notice Derived initial reference ratio: 0.02 mUSD per SIGMA (20,000 micro-mUSD).
+    uint256 public constant REFERENCE_MUSD_MICRO_PER_SIGMA = 20_000;
     uint256 public constant MAX_PROOF_WINDOW = 15 minutes;
     uint256 public constant MAX_QUALITY_BPS = 10_000;
 
@@ -36,7 +42,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
     event NetworkPolicyUpdated(uint256 maxBytesPerProof, uint32 minimumSessionSeconds, uint16 minimumQualityBps);
     event NetworkContributionMined(
         bytes32 indexed taskId, address indexed miner, address indexed verifier,
-        uint256 verifiedBytes, uint32 durationSeconds, uint16 qualityBps, uint256 reward, uint256 totalVerifiedBytes
+        uint256 verifiedBytes, uint32 durationSeconds, uint16 qualityBps, uint256 reward, uint256 totalVerifiedBytes, uint256 referenceMusdMicros
     );
 
     constructor(
@@ -48,7 +54,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         uint32 minSessionSeconds,
         uint16 minQualityBps
     ) ERC20(n, s) ERC20Permit(n) Ownable(msg.sender) {
-        require(cap > 0 && rewardPerGiB > 0 && halvingGiB > 0, "bad economics");
+        require(cap > 0 && rewardPerGiB == INITIAL_SIGMA_PER_GIB && halvingGiB > 0, "bad economics");
         require(minSessionSeconds > 0 && minQualityBps <= MAX_QUALITY_BPS, "bad network policy");
         maxSupply = cap;
         initialReward = rewardPerGiB;
@@ -63,6 +69,18 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         uint256 era = totalVerifiedBytes / (halvingInterval * BYTES_PER_GIB);
         if (era >= 256) return 0;
         return initialReward >> era;
+    }
+
+    /// @notice mUSD reference allocation for verified bytes, in mUSD's 6-decimal base units.
+    /// @dev This view function does not transfer or promise mUSD; payouts require the separate funded Linea treasury.
+    function referenceMusdMicrosForBytes(uint256 verifiedBytes) external view returns (uint256) {
+        // Includes the current emission rate and remaining supply cap.
+        return referenceMusdMicrosForReward(rewardForBytes(verifiedBytes));
+    }
+
+    /// @notice Exact mUSD reference amount corresponding to a SIGMA reward, in micro-mUSD.
+    function referenceMusdMicrosForReward(uint256 sigmaReward) public pure returns (uint256) {
+        return sigmaReward * REFERENCE_MUSD_MICRO_PER_SIGMA / 1 ether;
     }
 
     function rewardForBytes(uint256 verifiedBytes) public view returns (uint256) {
@@ -131,7 +149,8 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
 
         emit NetworkContributionMined(
             proof.taskId, proof.miner, verifier, proof.verifiedBytes,
-            proof.durationSeconds, proof.qualityBps, reward, totalVerifiedBytes
+            proof.durationSeconds, proof.qualityBps, reward, totalVerifiedBytes,
+            referenceMusdMicrosForReward(reward)
         );
     }
 

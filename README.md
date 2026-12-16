@@ -33,16 +33,19 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 ## Token economics
 
-- Maximum supply: 21,000,000 SIGMA
-- Initial mining rate: 50 SIGMA per verified GiB
-- Halving interval: every 210,000 cumulative verified GiB
-- Reward: proportional to independently verified bytes delivered
-- Default minimum session: 60 seconds
-- Default quality threshold: 7,000 basis points (70%)
-- Default maximum accepted bytes per proof: 1 GiB
-- Proof expiry: 5 minutes from verifier issuance
+The initial network-mining reference is **50 SIGMA = 1 MetaMask USD (mUSD) = 1 GiB** (1,073,741,824 independently verified bytes).
 
-These are constructor defaults, not a promise of market value or mining income. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet.
+- Maximum supply: 21,000,000 SIGMA
+- Initial SIGMA emission: exactly 50 SIGMA per verified GiB
+- Initial mUSD reference allocation: 1.000000 mUSD per verified GiB (mUSD has 6 decimal places)
+- Initial derived ratio: 0.020000 mUSD per SIGMA
+- Halving interval: every 210,000 cumulative verified GiB; both the SIGMA emission and its linked mUSD reference allocation halve together
+- Reward calculations are proportional to independently verified bytes and subject to integer precision, supply cap and verifier policy
+- Default minimum session: 60 seconds; default quality threshold: 70%; default maximum proof: 1 GiB
+
+MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records the mUSD reference amount only; it cannot transfer Linea mUSD from Kaia. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
+
+The mUSD reference is an accounting target, not a guarantee that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
 
 ## Mining and staking
 
@@ -95,7 +98,7 @@ The SIGMA web application now uses the same presentation and deployment approach
 
 Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. Create a separate SIGMA D1 database and attach it in **Workers & Pages → token-miner → Settings → Bindings → D1 database** with variable name `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
 
-The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia PoW token with its existing capped supply, mining, gasless relayer and prefunded staking pool.
+The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia network-data-mined token with its capped supply, verifier-attested issuance, gasless relayer and prefunded staking pool.
 
 ## Security
 
@@ -202,7 +205,7 @@ Before production use, open Firebase Console for project `sigma-data-network` an
 1. Enable **Authentication → Sign-in method → Anonymous**.
 2. Create the **Cloud Firestore** database.
 3. Deploy the repository rules with `npx firebase-tools deploy --only firestore:rules` after signing in to Firebase CLI.
-4. Register an Android app with package name `io.sigma.miner` and download its real `google-services.json` into `android/app/google-services.json`.
+4. Register an Android app with package name `com.sigma.net` and download its real `google-services.json` into `android/app/google-services.json`.
 
 The web SDK works with the provided web app configuration. The Android build includes Firebase BoM `35.3.0`, Auth, Firestore and Messaging libraries, and declares Google Services Gradle plugin `4.6.0`. It applies that plugin only when the Android-specific `google-services.json` exists, so CI can build an APK before the Android Firebase app registration is supplied. Do not create a fake Google Services file from the web app ID.
 
