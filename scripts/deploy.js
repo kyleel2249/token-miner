@@ -21,12 +21,22 @@ const { verifyChain, ensureRpc } = require("./chains");
       throw new Error("TOKEN_ADDRESS must be the SIGMA (SIGMA) token. Other tokens are not supported.");
     console.log("Using existing SIGMA token:", token);
   } else {
-    const bits = Number(e.BITS || 22);
-    if (!Number.isInteger(bits) || bits < 1 || bits > 200) throw new Error("BITS must be an integer from 1 to 200");
+    const qualityBps = Number(e.MIN_QUALITY_BPS || 7000);
+    const minSessionSeconds = Number(e.MIN_SESSION_SECONDS || 60);
+    if (!Number.isInteger(qualityBps) || qualityBps < 0 || qualityBps > 10000) throw new Error("MIN_QUALITY_BPS must be 0-10000");
+    if (!Number.isInteger(minSessionSeconds) || minSessionSeconds < 1) throw new Error("MIN_SESSION_SECONDS must be positive");
     token = await deploy(c.MineToken, ["SIGMA", "SIGMA",
-      ethers.parseEther(e.MAX_SUPPLY || "21000000"), ethers.parseEther(e.REWARD || "50"),
-      BigInt(e.HALVING || 210000), BigInt(e.BLOCK_SECONDS || 60), bits]);
+      ethers.parseEther(e.MAX_SUPPLY || "21000000"), ethers.parseEther(e.REWARD_PER_GIB || "50"),
+      BigInt(e.HALVING_GIB || 210000), minSessionSeconds, qualityBps]);
     console.log("TOKEN_ADDRESS=" + token);
+  }
+  if (e.NETWORK_VERIFIER_ADDRESS) {
+    if (!ethers.isAddress(e.NETWORK_VERIFIER_ADDRESS)) throw new Error("NETWORK_VERIFIER_ADDRESS is invalid");
+    const networkToken = new ethers.Contract(token, c.MineToken.abi, w);
+    if (!(await networkToken.verifiers(e.NETWORK_VERIFIER_ADDRESS))) {
+      await (await networkToken.setVerifier(e.NETWORK_VERIFIER_ADDRESS, true)).wait();
+    }
+    console.log("NETWORK_VERIFIER_ADDRESS=" + ethers.getAddress(e.NETWORK_VERIFIER_ADDRESS));
   }
   const owner = ethers.getAddress(e.POOL_OWNER || await w.getAddress());
   const forwarder = e.FORWARDER_ADDRESS || await deploy(c.MinerForwarder, []);
