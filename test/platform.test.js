@@ -356,7 +356,7 @@ assert.doesNotMatch(deployScript,/parseEther\("50"\)|50 SIGMA\/GiB|20_000n/);
 assert.match(fs.readFileSync(".env.example","utf8"),/REWARD_PER_GIB=1/);
 assert.match(appShell,/data-view="staking"/);
 assert.match(appShell,/id="view-staking"/);
-assert.match(navigation,/Static Android page architecture/);
+assert.match(navigation,/Android five-page navigation/);
 assert.match(navigationStyles,/font-weight:900/);
 assert.match(navigationStyles,/grid-template-columns:repeat\(5/);
 assert.match(navigationStyles,/display:none!important/);
