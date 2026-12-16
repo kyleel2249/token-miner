@@ -102,7 +102,7 @@ const { ethers, compile } = require("../scripts/common");
   await network.provider.send("evm_mine");
   assert((await pool.earned(ownerAddress)) > 0n);
   assert((await pool.earned(userAddress)) > 0n);
-  await (await pool.connect(user).withdraw(unit("20"))).wait();
+  await (await pool.connect(user).withdraw(unit("0.5"))).wait();
   assert.equal(await pool.staked(userAddress), 0n);
   console.log("PASS SIGMA-only staking, reward funding and withdrawal");
 
