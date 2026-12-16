@@ -46,3 +46,9 @@ No contract deployment, provider connection, payout or financial movement is per
 - CoinGecko market rates are fetched server-side from `/api/prices`. SIGMA requires an explicitly verified `SIGMA_COINGECKO_ID`; no guessed price is substituted.
 - The reward ledger and reserve tables are schema groundwork. No reward-credit or payout endpoint is active.
 - Do not activate contributions until the network gateway, independent delivery verification, published USDT-per-GB rate, customer revenue/funded reserve, and audited Kaia USDT settlement path are available.
+
+## Android application and reward policy (December 2026)
+- The supported client experience is Android-only: Home, Mine, Wallet, Convert and Staking are five independent destinations in a fixed bottom navigation bar. Cloudflare Pages remains the API/static delivery host.
+- The target reward schedule is 1 SIGMA + 1,000 mUSD reference + 1,000 USDT reference per independently verified GiB.
+- Stablecoin amounts are accounting references only. They are not created by network traffic and do not become payable until funded treasury reserves, verified token contracts, settlement queues and receipt reconciliation are deployed and enabled.
+- MetaMask integration uses the MetaMask Dapp deep link when Android WebView has no injected EIP-1193 provider. The user must still approve wallet connection, signatures and transactions.
