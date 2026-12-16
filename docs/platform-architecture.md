@@ -20,7 +20,7 @@ A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the
 
 ## Setup
 1. Create a Cloudflare D1 database named sigma-platform-db.
-2. Set the generated database ID in wrangler.toml under SIGMA_DB.
+2. In Cloudflare Pages project settings, add a D1 database binding named SIGMA_DB and select the newly created database. Do not put a placeholder database ID in wrangler.toml.
 3. Configure SIGMA_ADMIN_WALLETS as a Pages variable containing comma-separated administrator wallet addresses.
 4. Apply migrations: npx wrangler d1 migrations apply sigma-platform-db --remote.
 5. Deploy Pages with Functions enabled and verify /api/health.
