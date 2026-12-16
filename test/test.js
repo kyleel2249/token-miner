@@ -3,7 +3,7 @@ const { compile, ethers } = require("../scripts/common");
 const { solve } = require("../scripts/miner");
 (async () => {
   const p = new ethers.BrowserProvider(chain, undefined, { cacheTimeout: -1 });
-  const a = await p.getSigner(0), b = await p.getSigner(1), c = compile();
+  const a = await p.getSigner(0), b = await p.getSigner(1), c = compile(["test/Mock918.sol"]);
   const deploy = async (art, args) => { const x = await new ethers.ContractFactory(art.abi, art.bytecode, a).deploy(...args); await x.waitForDeployment(); return x; };
   const e = ethers.parseEther;
   const t = await deploy(c.MineToken, ["T", "T", e("150"), e("50"), 2n, 60n, 8]);
@@ -49,5 +49,18 @@ const { solve } = require("../scripts/miner");
     await (await pool.connect(s).withdraw(e("50"))).wait();
   }
   assert.equal(await pool.totalStaked(), 0n); ok("claims and principal returned");
+
+  const { mineAll } = require("../scripts/multiminer");
+  const { send } = require("../scripts/common");
+  const m1 = await deploy(c.MineToken, ["A", "A", e("1000"), e("1"), 100n, 60n, 8]);
+  const m2 = await deploy(c.MineToken, ["B", "B", e("1000"), e("2"), 100n, 60n, 8]);
+  const m3 = await deploy(c.Mock918, []);
+  const plain = ethers.getAddress("0x" + "12".repeat(20));
+  const list = [await m1.getAddress(), await m2.getAddress(), await m3.getAddress(), plain];
+  const solved = await mineAll({ wallet: new ethers.NonceManager(b), addresses: [...list, list[0]], threads: 4, rounds: 2, send, log: () => {} });
+  assert.deepEqual(list.map(x => solved[x]), [2, 2, 2, 0]); ok("mines several tokens at once, skips non-mineable");
+  assert.equal(await m1.balanceOf(b.address), e("2"));
+  assert.equal(await m2.balanceOf(b.address), e("4"));
+  assert.equal(await m3.balanceOf(b.address), 100n); ok("rewards arrive from both contract kinds");
   process.exit(0);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

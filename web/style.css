@@ -2,6 +2,7 @@
 body{max-width:40rem;margin:auto;padding:1rem}
 section{border:1px solid #8886;border-radius:8px;padding:1rem;margin:1rem 0}
 label{display:block;margin:.4rem 0}
-input{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
+input,textarea{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
 button{padding:.5rem 1rem;margin:.25rem .25rem 0 0;font:inherit;cursor:pointer}
 #log{white-space:pre-wrap;overflow-wrap:anywhere}
+#rate{white-space:pre-line}

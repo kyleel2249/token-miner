@@ -13,6 +13,7 @@
 <button id="deployPool">Deploy staking pool</button></section>
 <section><h2>Mine (proof-of-work)</h2>
 <p>Uses this device’s CPU and battery, only after you press Start. Each solution needs a wallet confirmation and gas.</p>
+<label>More mineable tokens on the same network, one address per line <textarea id="extra" rows="3"></textarea></label>
 <button id="start">Start mining</button><button id="stop">Stop</button>
 <p id="rate" role="status">Stopped</p></section>
 <section><h2>Stake (rewards)</h2>
@@ -22,4 +23,4 @@
 <label>Days (pool owner funding only) <input id="days" type="number" value="30" min="1"></label>
 <button id="fund">Fund rewards</button></section>
 <p id="log" role="status" aria-live="polite"></p></main>
-<script src="ethers.js"></script><script src="contracts.js"></script><script src="app.js"></script></body></html>
+<script src="ethers.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script></body></html>

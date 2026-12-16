@@ -1,10 +1,11 @@
 const $ = id => document.getElementById(id);
 const ERC20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
-let signer, me, run = 0, cancel;
+let signer, me, run = 0, queue = Promise.resolve();
+const cancels = new Set();
 
 const log = m => ($("log").textContent = m);
 const fail = e => log("Error: " + (e.shortMessage || e.message));
-for (const id of ["token", "pool"]) {
+for (const id of ["token", "pool", "extra"]) {
   try { $(id).value = localStorage.getItem(id) || ""; } catch {}
   $(id).onchange = () => { save(id); stopMining(); };
 }
@@ -74,13 +75,14 @@ async function poolAction(action) {
   log(`${action} confirmed`);
 }
 
-function solve(work, threads, onHashes) {
+function solve(work, threads, contractChallenge, onHashes) {
   return new Promise((resolve, reject) => {
     const workers = [], base = BigInt(ethers.hexlify(ethers.randomBytes(16)));
-    const finish = v => { workers.forEach(w => w.terminate()); clearInterval(timer); cancel = null; resolve(v); };
-    cancel = () => finish(null);
+    const finish = v => { workers.forEach(w => w.terminate()); clearInterval(timer); cancels.delete(stop); resolve(v); };
+    const stop = () => finish(null);
+    cancels.add(stop);
     const timer = setInterval(async () => {
-      try { if ((await token().challenge()) !== work.challenge) finish(null); } catch {}
+      try { if ((await contractChallenge()) !== work.challenge) finish(null); } catch {}
     }, 3000);
     for (let i = 0; i < threads; i++) {
       const w = new Worker("worker.js");
@@ -92,27 +94,49 @@ function solve(work, threads, onHashes) {
   });
 }
 
-function stopMining() { run++; cancel?.(); $("rate").textContent = "Stopped"; }
+function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
+
 async function startMining() {
-  stopMining();
-  const id = run, t = token(), threads = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
-  while (id === run) {
-    if ((await t.currentReward()) === 0n) { log("Supply fully mined."); break; }
-    const [challenge, target] = await Promise.all([t.challenge(), t.difficultyTarget()]);
+  stopMining(); need();
+  const id = run;
+  const typed = [$("token").value, ...$("extra").value.split(/[\s,]+/)].map(v => v.trim()).filter(Boolean);
+  const bad = typed.find(v => !ethers.isAddress(v));
+  if (bad) throw new Error(`Not a valid address: ${bad}`);
+  const list = [...new Set(typed.map(v => ethers.getAddress(v)))];
+  if (!list.length) throw new Error("Enter at least one token address");
+  const threads = Math.max(1, Math.floor(((navigator.hardwareConcurrency || 2) - 1) / list.length));
+  const status = {};
+  const show = (a, text) => {
     if (id !== run) return;
-    let hashes = 0; const t0 = Date.now();
-    $("rate").textContent = `Mining on ${threads} threads…`;
-    const nonce = await solve({ challenge, target: target.toString(), address: me }, threads, h => {
-      hashes += h;
-      $("rate").textContent = `Mining: ${Math.round(hashes / ((Date.now() - t0) / 1000 || 1))} H/s on ${threads} threads`;
-    });
-    if (id !== run) return;
-    if (nonce === null) continue;
-    log("Solution found. Confirm in your wallet…");
-    await send(t, "mine", nonce);
-    log("Block reward claimed");
-  }
-  stopMining();
+    status[a] = `${a.slice(0, 6)}…${a.slice(-4)}: ${text}`;
+    $("rate").textContent = Object.values(status).join("\n");
+  };
+  await Promise.all(list.map(async address => {
+    let claimed = 0;
+    try {
+      const t = await ADAPTER.detect(ethers, address, signer);
+      if (!t) return show(address, "not mineable, skipped");
+      while (id === run) {
+        if ((await t.reward()) === 0n) return show(address, "supply exhausted");
+        const [challenge, target] = await Promise.all([t.challenge(), t.target()]);
+        if (id !== run) return;
+        let hashes = 0; const t0 = Date.now();
+        show(address, `mining, ${claimed} claimed`);
+        const nonce = await solve({ challenge, target: target.toString(), address: me }, threads, t.challenge, h => {
+          hashes += h;
+          show(address, `${Math.round(hashes / ((Date.now() - t0) / 1000 || 1))} H/s, ${claimed} claimed`);
+        });
+        if (id !== run) return;
+        if (nonce === null) continue;
+        show(address, "solution found, confirm in your wallet");
+        const [method, args] = t.submit(nonce, challenge, me);
+        // one wallet prompt at a time; skip work queued before Stop
+        await (queue = queue.catch(() => {}).then(() => (id === run ? send(t.contract, method, ...args) : null)));
+        if (id !== run) return;
+        claimed++; log(`Block reward claimed (${claimed}) from ${address}`);
+      }
+    } catch (e) { show(address, `stopped: ${e.shortMessage || e.message}`); }
+  }));
 }
 
 const on = (id, fn) => ($(id).onclick = async () => {

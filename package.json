@@ -8,7 +8,8 @@
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
     "build": "node scripts/build-web.js",
-    "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy"
+    "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
+    "mine:multi": "node scripts/multiminer.js"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",

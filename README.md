@@ -46,3 +46,12 @@ Check Cloudflare's current terms on crypto mining before publishing the Mine pan
 # token-miner
 ## GitHub Actions
 `CI` tests and builds on each push. `Deploy to Cloudflare Pages` runs only when started by hand; it needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and an existing Pages project named `token-miner`.
+
+## Mining several tokens at once
+Works with contracts from this repo and with EIP-918 tokens (the 0xBitcoin interface). All must be on the same network.
+Ordinary ERC-20 tokens have no mining functions and are skipped. CPU threads are shared between tokens.
+
+    node --env-file=.env scripts/multiminer.js 0xTokenA 0xTokenB
+
+Or set TOKEN_ADDRESSES (comma-separated). In the dashboard, list extra addresses in the Mine panel.
+Every solution is its own transaction and costs gas. On mainnet, GPU miners will usually beat this CPU miner.
