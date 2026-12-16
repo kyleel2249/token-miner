@@ -110,6 +110,7 @@ async function connect() {
   window.ethereum.on?.("accountsChanged", () => location.reload());
   window.ethereum.on?.("chainChanged", () => location.reload());
   await refresh();
+  await syncMiningPresence("Connected · idle");
 }
 async function refresh() {
   if (!signer || !ethers.isAddress($("pool").value.trim())) return;
