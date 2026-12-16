@@ -78,7 +78,7 @@ function insertDependencies(source, kotlin) {
 function patchAndroidPackage(directory) {
   const capacitorConfig = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
   const packageName = capacitorConfig.appId;
-  if (!/^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) throw new Error("Invalid Android application ID: " + packageName);
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) throw new Error("Invalid Android application ID: " + packageName);
   const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
   if (!appGradle) throw new Error("Generated Android app Gradle file is missing.");
   let source = fs.readFileSync(appGradle, "utf8");
