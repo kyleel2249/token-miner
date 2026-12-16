@@ -36,7 +36,7 @@ function copyAndroidTemplates() {
   const sourceRoot = path.join(root, "android-template", "app", "src", "main", "java", "io", "sigma", "miner");
   const targetRoot = path.join(androidDir, "app", "src", "main", "java", "com", "sigma", "net");
   fs.mkdirSync(targetRoot, { recursive: true });
-  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java"]) {
+  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java", "SigmaUpdaterPlugin.java"]) {
     const source = path.join(sourceRoot, name);
     if (!fs.existsSync(source)) throw new Error("Missing Android native template: " + source);
     fs.copyFileSync(source, path.join(targetRoot, name));
@@ -95,6 +95,22 @@ function patchAndroidPackage(directory) {
       source = source.slice(0, index) + "\n    namespace " + quote + source.slice(index);
     }
   }
+  fs.writeFileSync(appGradle, source);
+}
+
+function patchAndroidVersion(directory) {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const version = String(packageJson.version || "");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("package.json must contain a semantic app version.");
+  const versionCode = version.split(".").reduce((value, part, index) => value + Number(part) * [1000000, 1000, 1][index], 0);
+  if (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2100000000) throw new Error("Android versionCode is outside the supported range.");
+  const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
+  if (!appGradle) throw new Error("Generated Android app Gradle file is missing.");
+  let source = fs.readFileSync(appGradle, "utf8");
+  if (!/^\s*versionCode\s*(?:=\s*)?\d+/m.test(source)) throw new Error("Could not locate Android versionCode in app Gradle file.");
+  if (!/^\s*versionName\s*(?:=\s*)?["'][^"']+["']/m.test(source)) throw new Error("Could not locate Android versionName in app Gradle file.");
+  source = source.replace(/^([\t ]*versionCode\s*(?:=\s*)?)\d+/m, "$1" + versionCode);
+  source = source.replace(/^([\t ]*versionName\s*(?:=\s*)?)["'][^"']+["']/m, (_match, prefix) => prefix + '"' + version + '"');
   fs.writeFileSync(appGradle, source);
 }
 
@@ -176,6 +192,7 @@ if (!fs.existsSync(androidDir)) {
 run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]);
 copyAndroidTemplates();
 patchAndroidPackage(androidDir);
+patchAndroidVersion(androidDir);
 patchFirebaseGradle(androidDir);
 patchAndroidManifest(androidDir);
 patchMavenRepositories(androidDir);
