@@ -39,6 +39,7 @@ async function refresh() {
   if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Pool is not configured exclusively for SIGMA.");
   const t = new ethers.Contract(tokenAddress, CONTRACTS.MineToken.abi, signer);
   if (await t.name() !== "SIGMA" || await t.symbol() !== "SIGMA") throw new Error("Pool token is not SIGMA (SIGMA).");
+  await t.totalVerifiedBytes();
   const [mine, earned, total] = await Promise.all([p.staked(me), p.earned(me), p.totalStaked()]);
   $("stats").textContent = `Your stake ${ethers.formatEther(mine)} SIGMA · Earned ${ethers.formatEther(earned)} SIGMA · Total staked ${ethers.formatEther(total)} SIGMA`;
 }
@@ -82,6 +83,9 @@ async function poolAction(action) {
 function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
 async function startMining() {
   stopMining(); need(); await requireKaia();
+  const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
+  if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
+  await miningToken.totalVerifiedBytes();
   const statusResponse = await fetch("/api/network/status", { cache: "no-store" });
   const status = await statusResponse.json().catch(() => ({}));
   if (!statusResponse.ok) throw new Error(status.error || "Network mining service is unavailable.");
@@ -119,6 +123,7 @@ on("deployPool", async () => {
   const token = addr("token");
   const sigma = new ethers.Contract(token, CONTRACTS.MineToken.abi, signer);
   if (await sigma.name() !== "SIGMA" || await sigma.symbol() !== "SIGMA") throw new Error("Only SIGMA (SIGMA) can be used for staking.");
+  await sigma.totalVerifiedBytes();
   const forwarder = await deploy(CONTRACTS.MinerForwarder, [], null);
   const poolAddress = await deploy(CONTRACTS.StakePool, [token, token, me, forwarder], "pool");
   log(`SIGMA staking pool deployed: ${poolAddress}`);
