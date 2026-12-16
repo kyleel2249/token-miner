@@ -51,6 +51,8 @@
     await getWallet(false);
     const network = await provider.getNetwork();
     if (Number(network.chainId) !== CHAIN_ID) throw new Error("Switch to Linea Mainnet (59144).");
+    const code = await provider.getCode(TOKEN);
+    if (code === "0x") throw new Error("The configured mUSD contract has no code on Linea Mainnet.");
     token = new ethers.Contract(TOKEN, ABI, signer);
     const [name, symbol, decimals] = await Promise.all([token.name(), token.symbol(), token.decimals()]);
     if (!String(name).toLowerCase().includes("metamask") || String(symbol).toUpperCase() !== "MUSD" || Number(decimals) !== Number(MUSD.decimals || 6)) {
