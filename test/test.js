@@ -1,8 +1,7 @@
-const assert = require("assert");
+const assert = require("node:assert/strict");
 const { network } = require("hardhat");
-const { ethers } = require("../scripts/common");
-const { compile } = require("../scripts/common");
-const { solve } = require("../scripts/miner");
+const { ethers, compile } = require("../scripts/common");
+
 (async () => {
   const provider = new ethers.BrowserProvider(network.provider);
   const owner = await provider.getSigner(0), user = await provider.getSigner(1);
@@ -11,36 +10,56 @@ const { solve } = require("../scripts/miner");
     const c = await new ethers.ContractFactory(a.abi, a.bytecode, owner).deploy(...args);
     await c.waitForDeployment(); return c;
   };
-  const unit = ethers.parseEther;
-  const token = await deploy(art.MineToken, ["SIGMA", "SIGMA", unit("150"), unit("50"), 2n, 60n, 8]);
+  const unit = ethers.parseEther, gib = 1_073_741_824n;
+  const token = await deploy(art.MineToken, ["SIGMA", "SIGMA", unit("150"), unit("50"), 2n, 60, 7000]);
   const ownerAddress = await owner.getAddress(), userAddress = await user.getAddress();
   assert.equal(await token.name(), "SIGMA");
   assert.equal(await token.symbol(), "SIGMA");
   assert.equal(await token.maxSupply(), unit("150"));
-  console.log("PASS SIGMA token identity and cap");
+  assert.equal(await token.currentReward(), unit("50"));
+  assert.equal(await token.minimumSessionSeconds(), 60n);
+  assert.equal(await token.minimumQualityBps(), 7000n);
+  await (await token.setVerifier(ownerAddress, true)).wait();
+  console.log("PASS SIGMA identity, supply cap and network mining policy");
 
-  const mine = async () => {
-    const challenge = await token.challenge(), target = await token.difficultyTarget();
-    const nonce = await solve({ challenge, target, address: ownerAddress, threads: 1 });
-    await (await token.mine(nonce)).wait();
+  const domain = { name: "SIGMA", version: "1", chainId: Number((await provider.getNetwork()).chainId), verifyingContract: await token.getAddress() };
+  const types = { NetworkProof: [
+    { name: "taskId", type: "bytes32" }, { name: "miner", type: "address" },
+    { name: "verifiedBytes", type: "uint256" }, { name: "durationSeconds", type: "uint32" },
+    { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
+    { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
+  ] };
+  let nonce = 0n, taskNo = 1;
+  const mineNetwork = async (minerAddress, bytes = gib, quality = 9000) => {
+    const block = await provider.getBlock("latest"), issuedAt = BigInt(block.timestamp);
+    const proof = { taskId: ethers.keccak256(ethers.toUtf8Bytes("network-task-" + taskNo++)), miner: minerAddress,
+      verifiedBytes: bytes, durationSeconds: 60, qualityBps: quality, issuedAt,
+      expiresAt: issuedAt + 300n, nonce };
+    const signature = await owner.signTypedData(domain, types, proof);
+    await (await token.connect(user).submitNetworkProof(proof, ownerAddress, signature)).wait();
+    nonce++;
+    return proof;
   };
-  const firstChallenge = await token.challenge(), firstTarget = await token.difficultyTarget();
-  const firstNonce = await solve({ challenge: firstChallenge, target: firstTarget, address: ownerAddress, threads: 1 });
-  await (await token.mine(firstNonce)).wait();
+  await assert.rejects(token.mine(1n), /CPU mining disabled/);
+  await assert.rejects(token.mineFor(ownerAddress, 1n), /CPU mining disabled/);
+  await assert.rejects(token.mineWithSig(ownerAddress, 1n, 0n, 0n, "0x"), /CPU mining disabled/);
+  await assert.rejects(mineNetwork(ownerAddress, gib, 6000), /quality below threshold/);
+  await mineNetwork(ownerAddress, gib);
   assert.equal(await token.balanceOf(ownerAddress), unit("50"));
-  // A previous nonce can accidentally satisfy a fresh low-difficulty challenge (1/256 here).
-  // Select a deterministic invalid candidate against the current challenge instead.
-  const currentChallenge = await token.challenge(), currentTarget = await token.difficultyTarget();
-  let staleNonce = firstNonce + 1n;
-  while (BigInt(ethers.solidityPackedKeccak256(["bytes32", "address", "uint256"], [currentChallenge, ownerAddress, staleNonce])) <= currentTarget) staleNonce++;
-  await assert.rejects(token.mine.staticCall(staleNonce));
-  console.log("PASS proof-of-work validation and replay rejection");
-  await mine(); await mine();
+  assert.equal(await token.totalVerifiedBytes(), gib);
+  const replayBlock = await provider.getBlock("latest");
+  const replayProof = { taskId: ethers.keccak256(ethers.toUtf8Bytes("replay")), miner: ownerAddress,
+    verifiedBytes: gib, durationSeconds: 60, qualityBps: 9000,
+    issuedAt: BigInt(replayBlock.timestamp), expiresAt: BigInt(replayBlock.timestamp + 300), nonce: 0n };
+  await assert.rejects(token.connect(user).submitNetworkProof(replayProof, ownerAddress, "0x"), /invalid network nonce/);
+  await mineNetwork(ownerAddress, gib);
+  assert.equal(await token.currentReward(), unit("25"));
+  await mineNetwork(ownerAddress, gib);
   assert.equal(await token.balanceOf(ownerAddress), unit("125"));
-  await mine();
+  await mineNetwork(ownerAddress, gib);
   assert.equal(await token.totalSupply(), unit("150"));
-  assert.equal(await token.currentReward(), 0n);
-  console.log("PASS halving and hard supply cap");
+  assert.equal(await token.rewardForBytes(gib), 0n);
+  console.log("PASS bandwidth-proportional rewards, quality gate, verifier signatures, nonce replay protection, byte-based halving and hard cap");
 
   const forwarder = await deploy(art.MinerForwarder, []);
   const pool = await deploy(art.StakePool, [await token.getAddress(), await token.getAddress(), ownerAddress, await forwarder.getAddress()]);

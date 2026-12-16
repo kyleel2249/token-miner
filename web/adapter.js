@@ -1,27 +1,36 @@
-// One interface over the mineable contract kinds. Both hash keccak256(challenge, miner, nonce).
+// Adapter for SIGMA's network-data proof contract. No CPU challenge or nonce solver is used.
 (function (root) {
   const ABI = [
-    "function challenge() view returns (bytes32)", "function difficultyTarget() view returns (uint256)",
-    "function currentReward() view returns (uint256)", "function name() view returns (string)", "function symbol() view returns (string)", "function mine(uint256)",
-    "function mineFor(address,uint256)", "function mineWithSig(address,uint256,uint256,uint256,bytes)",
-    "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
+    "function name() view returns (string)",
+    "function symbol() view returns (string)",
+    "function maxSupply() view returns (uint256)",
+    "function totalVerifiedBytes() view returns (uint256)",
+    "function proofCount() view returns (uint256)",
+    "function currentReward() view returns (uint256)",
+    "function rewardForBytes(uint256) view returns (uint256)",
+    "function verifiers(address) view returns (bool)",
+    "function submitNetworkProof((bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce),address,bytes)",
+    "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])"
   ];
   async function detect(ethers, address, signer) {
-    const c = new ethers.Contract(address, ABI, signer);
+    const contract = new ethers.Contract(address, ABI, signer);
     try {
-      await Promise.all([c.challenge(), c.difficultyTarget(), c.currentReward(), c.name(), c.symbol()]);
-      let gasless = false;
-      try { await c.eip712Domain(); gasless = true; }
-      catch (e) { if (e.code !== "BAD_DATA" && e.code !== "CALL_EXCEPTION") throw e; }
-      return { kind: "SIGMA", gasless, contract: c, address,
-        challenge: () => c.challenge(), target: () => c.difficultyTarget(), reward: () => c.currentReward(),
-        submit: nonce => ["mine", [nonce]] };
-    } catch (e) {
-      if (e.code !== "BAD_DATA" && e.code !== "CALL_EXCEPTION") throw e;
+      const [name, symbol, supply, bytes, count] = await Promise.all([
+        contract.name(), contract.symbol(), contract.maxSupply(), contract.totalVerifiedBytes(), contract.proofCount()
+      ]);
+      if (name !== "SIGMA" || symbol !== "SIGMA") return null;
+      return { kind: "network-data", contract, address, supply, bytes, count, cpuMining: false };
+    } catch (error) {
+      if (error.code === "BAD_DATA" || error.code === "CALL_EXCEPTION") return null;
+      throw error;
     }
-    return null; // only SIGMA (SIGMA) MineToken contracts are supported
   }
-  // EIP-712 message a miner signs so a relayer can submit (and be paid for) their solution
+  const NETWORK_PROOF_TYPES = { NetworkProof: [
+    { name: "taskId", type: "bytes32" }, { name: "miner", type: "address" },
+    { name: "verifiedBytes", type: "uint256" }, { name: "durationSeconds", type: "uint32" },
+    { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
+    { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
+  ] };
   const GASLESS_TYPES = { Mine: [
     { name: "miner", type: "address" }, { name: "nonce", type: "uint256" }, { name: "challenge", type: "bytes32" },
     { name: "feeBps", type: "uint256" }, { name: "deadline", type: "uint256" } ] };
@@ -34,10 +43,8 @@
     { name: "owner", type: "address" }, { name: "spender", type: "address" }, { name: "value", type: "uint256" },
     { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" } ] };
   const TOKEN_ABI = ["function allowance(address,address) view returns (uint256)", "function nonces(address) view returns (uint256)",
-    "function name() view returns (string)",
-    "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])"];
+    "function name() view returns (string)", "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])"];
   const FORWARD_GAS = 400000;
-
   async function relayerCall(base, path, body) {
     const r = await fetch(base.replace(/\/$/, "") + path, body
       ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
@@ -45,9 +52,6 @@
     if (!r.ok) throw new Error(j.error || `Relayer returned ${r.status}`);
     return j;
   }
-
-  // Stake, withdraw, claim or fund without paying gas: the user signs, the relayer submits.
-  // When the token supports EIP-2612 the approval is signed in the same step, so no gas is needed at all.
   async function poolGasless({ ethers, signer, relayerUrl, pool, action, amount = 0n, seconds = 0 }) {
     const me = await signer.getAddress(), poolAddr = await pool.getAddress(), provider = signer.provider;
     const iface = pool.interface, deadline = Math.floor(Date.now() / 1000) + 600;
@@ -60,12 +64,9 @@
       if ((await token.allowance(me, poolAddr)) >= amount) {
         data = iface.encodeFunctionData(action, action === "fund" ? [amount, seconds] : [amount]);
       } else {
-        let domain;
-        try { const d = await token.eip712Domain(); domain = { name: d[1], version: d[2], chainId: d[3], verifyingContract: d[4] }; }
-        catch { domain = { name: await token.name(), version: "1", chainId: (await provider.getNetwork()).chainId, verifyingContract: tokenAddr }; }
-        let nonce;
-        try { nonce = await token.nonces(me); }
-        catch { throw new Error("This token does not support gasless approval. Approve the pool once with a normal transaction, then retry."); }
+        const d = await token.eip712Domain();
+        const domain = { name: d[1], version: d[2], chainId: d[3], verifyingContract: d[4] };
+        const nonce = await token.nonces(me);
         const sig = ethers.Signature.from(await signer.signTypedData(domain, PERMIT_TYPES,
           { owner: me, spender: poolAddr, value: amount, nonce, deadline }));
         data = iface.encodeFunctionData(action === "fund" ? "fundWithPermit" : "stakeWithPermit",
@@ -78,7 +79,6 @@
     const { nonce: _omit, ...body } = request;
     return relayerCall(relayerUrl, "/forward", { request: { ...body, value: "0", signature } });
   }
-
-  const api = { detect, GASLESS_TYPES, gaslessDomain, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
+  const api = { detect, NETWORK_PROOF_TYPES, GASLESS_TYPES, gaslessDomain, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
   if (typeof module !== "undefined") module.exports = api; else root.ADAPTER = api;
 })(this);

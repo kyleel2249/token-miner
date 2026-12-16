@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#071629"><meta name="description" content="SIGMA proof-of-work mining, staking and Kaia network dashboard.">
+<meta name="theme-color" content="#071629"><meta name="description" content="SIGMA verified network-data mining, staking and Kaia network dashboard.">
 <title>SIGMA — Kaia Mining Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,14 +15,14 @@
 <div class="workspace-label">WORKSPACE</div>
 <nav class="nav-list" aria-label="Main navigation">
 <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Overview</button>
-<button class="nav-item" data-view="mining"><span class="nav-icon">⌁</span> Proof-of-work mining</button>
+<button class="nav-item" data-view="mining"><span class="nav-icon">⌁</span> Network data mining</button>
 <button class="nav-item" data-view="staking"><span class="nav-icon">◇</span> Staking pool</button>
 <button class="nav-item" data-view="contracts"><span class="nav-icon">▦</span> Contracts</button>
 <button class="nav-item" data-view="musd"><span class="nav-icon">$</span> mUSD payouts</button>
 <a class="nav-item" href="contributions.html"><span class="nav-icon">▣</span> Contributions</a>
 <a class="nav-item" href="admin.html"><span class="nav-icon">✓</span> Admin review</a>
 </nav>
-<div class="sidebar-bottom"><div class="network-card"><div class="network-top"><span class="pulse-dot"></span> Kaia network</div><p>Wallet transactions use KAIA for gas. Browser mining uses CPU workers.</p><span class="network-tag">SIGMA · CHAIN 8217 / 1001</span></div>
+<div class="sidebar-bottom"><div class="network-card"><div class="network-top"><span class="pulse-dot"></span> Kaia network</div><p>Wallet transactions use KAIA for gas. Mining rewards verified network data, not processor work.</p><span class="network-tag">SIGMA · CHAIN 8217 / 1001</span></div>
 <div class="profile"><div class="avatar">Σ</div><div><strong id="profileName">Wallet not connected</strong><small id="profileSub">Connect to Kaia</small></div></div></div>
 </aside>
 <main class="main-area">
@@ -38,27 +38,26 @@
 </div>
 <article class="panel usdt-reward-panel"><div class="panel-heading"><div><h2>USDT-primary reward valuation</h2><p>USDT is the primary accounting unit. KAIA and SIGMA are live indicative equivalents.</p></div><span class="status pending" id="rewardPriceStatus">Loading prices…</span></div><div class="reward-balance"><span>Verified USDT reward balance</span><strong>Not active</strong><small>Bandwidth verification and funded rewards are not connected yet. No earnings are being credited.</small></div><label for="usdtPreviewAmount">USDT amount to convert (preview only)</label><input id="usdtPreviewAmount" type="number" min="0" max="1000000000000" step="0.000001" value="1"><div class="wallet-line"><span>KAIA equivalent</span><strong id="usdtKaiaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>SIGMA equivalent</span><strong id="usdtSigmaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtKaiaRate">Loading…</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtSigmaRate">Loading…</strong></div><p class="fine-print" id="rewardPriceTimestamp">Market prices are indicative, not payout quotes. SIGMA remains unavailable until its exact market asset ID is configured.</p></article>
 <div class="content-grid">
-<article class="panel"><div class="panel-heading"><div><h2>Mining control</h2><p>CPU proof-of-work solver and on-chain submission.</p></div><span class="status demo">CPU WORKERS</span></div>
-<div class="chart-summary"><strong id="hashrate">Ready</strong><span>Current miner state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Maximum supply 21,000,000 SIGMA · Initial reward 50 SIGMA · Halving every 210,000 accepted submissions · target solve interval 60 seconds. Every on-chain submission may cost KAIA gas.</p></div>
-<button class="primary-button" id="start">Start SIGMA mining</button> <button class="secondary-button" id="stop">Stop miner</button>
+<article class="panel"><div class="panel-heading"><div><h2>Network mining control</h2><p>Independently verified bandwidth task and on-chain proof submission.</p></div><span class="status pending">NETWORK PROOFS</span></div>
+<div class="chart-summary"><strong id="hashrate">Awaiting task</strong><span>Verified network contribution state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Maximum supply 21,000,000 SIGMA · Initial reward 50 SIGMA · Halving every 210,000 verified GiB · reward proportional to accepted bytes. Every on-chain submission may cost KAIA gas.</p></div>
+<button class="primary-button" id="start">Start network contribution</button> <button class="secondary-button" id="stop">Stop miner</button>
 </article>
 <article class="panel"><div class="panel-heading"><div><h2>Account & network</h2><p>Connected wallet and configured chain.</p></div></div><div class="wallet-line"><span>Wallet</span><strong id="walletAddress">Not connected</strong></div><div class="wallet-line"><span>Network</span><strong id="networkName">—</strong></div><div class="wallet-line"><span>Token contract</span><strong id="tokenSummary">Not configured</strong></div><div class="wallet-line"><span>Pool contract</span><strong id="poolSummary">Not configured</strong></div></article>
 </div>
 <article class="panel table-panel"><div class="panel-heading"><div><h2>Platform modules</h2><p>Separate operational areas with independent controls.</p></div></div><div class="product-grid">
-<div class="product-card"><div class="product-art">⌁</div><h3>Proof-of-work</h3><p>CPU workers, challenge polling, nonce solving and verified on-chain submissions.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
+<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>network contribution proofs, challenge polling, nonce solving and verified on-chain submissions.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
 <div class="product-card"><div class="product-art">◇</div><h3>Staking</h3><p>Stake, withdraw and claim from a prefunded SIGMA reward pool.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="staking">Open staking</button></div></div>
 <div class="product-card"><div class="product-art">▦</div><h3>Contribution ledger</h3><p>Submit supporting records for review. Submissions start pending with zero eligible bytes.</p><div class="product-buy"><strong>Review gated</strong><a href="contributions.html">Open ledger</a></div></div>
 </div></article>
 </section>
 <section class="view" id="view-mining">
-<div class="page-heading"><div><div class="eyebrow">CPU SOLVER · ON-CHAIN REWARDS</div><h1>Proof-of-work <em>mining.</em></h1><p>Start or stop local CPU work and submit valid solutions to the selected SIGMA contract.</p></div></div>
-<div class="notice-card"><strong>Gas and worker usage</strong><p>Mining consumes device CPU. On-chain submissions require KAIA gas. Gasless submission is available only when a trusted relayer is configured.</p></div>
-<div class="token-layout"><article class="panel token-card"><div class="token-orb">Σ</div><h2>SIGMA Miner</h2><p>Kaia-native application token. Browser mining uses CPU workers, not GPU acceleration.</p><div class="token-balance"><span>Miner status</span><strong id="miningState">Stopped</strong></div></article>
+<div class="page-heading"><div><div class="eyebrow">VERIFIED NETWORK CONTRIBUTIONS · ON-CHAIN REWARDS</div><h1>Network data <em>mining.</em></h1><p>Contribute verified network capacity and receive SIGMA rewards for independently attested data delivery.</p></div></div>
+<div class="notice-card"><strong>Network contribution verification</strong><p>SIGMA mining does not use CPU hashing. Rewards require delivered network data, two independent auditor signatures and an on-chain proof. On-chain submissions require KAIA gas.</p></div>
+<div class="token-layout"><article class="panel token-card"><div class="token-orb">Σ</div><h2>SIGMA Miner</h2><p>Kaia-native application token. Network-data mining rewards independently verified bandwidth, not CPU or GPU work.</p><div class="token-balance"><span>Miner status</span><strong id="miningState">Stopped</strong></div></article>
 <article class="panel conversion-panel"><div class="panel-heading"><div><h2>Mining configuration</h2><p>Connect wallet and enter a deployed SIGMA token address.</p></div></div>
 <label for="token">SIGMA token address</label><input id="token" placeholder="0x…" autocomplete="off">
-<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign a mining solution for the configured SIGMA relayer</label><label for="feePct">Relayer fee (% of reward; max 25)</label><input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></div>
-<div class="conversion-rate"><span>Network</span><strong>Kaia Mainnet / Kairos</strong></div><button class="primary-button full-button" id="startMiningButton" type="button">Start SIGMA mining</button><button class="secondary-button full-button" id="stopMiningButton" type="button">Stop mining</button><p class="fine-print">Existing Start and Stop controls remain available in the dashboard overview.</p></article></div>
-<div class="panel"><div class="panel-heading"><div><h2>Miner output</h2><p>Live hash-rate and submission status.</p></div></div><p id="rateDetail">Stopped</p><p id="log" role="status" aria-live="polite"></p></div>
+<div class="conversion-rate"><span>Network</span><strong>Kaia Mainnet / Kairos</strong></div><button class="primary-button full-button" id="startMiningButton" type="button">Start network contribution</button><button class="secondary-button full-button" id="stopMiningButton" type="button">Stop mining</button><p class="fine-print">Existing Start and Stop controls remain available in the dashboard overview.</p></article></div>
+<div class="panel"><div class="panel-heading"><div><h2>Miner output</h2><p>Verified bytes, network task status and proof submission status.</p></div></div><p id="rateDetail">Stopped</p><p id="log" role="status" aria-live="polite"></p></div>
 </section>
 <section class="view" id="view-staking">
 <div class="page-heading"><div><div class="eyebrow">SIGMA LOCKUP · PREFUNDED REWARDS</div><h1>Staking <em>pool.</em></h1><p>Manage SIGMA deposits and claim rewards funded by the pool owner.</p></div></div>
@@ -69,7 +68,7 @@
 <section class="view" id="view-contracts">
 <div class="page-heading"><div><div class="eyebrow">DEPLOYMENT · CONTRACT ADDRESSES</div><h1>SIGMA <em>contracts.</em></h1><p>Deploy contracts on Kairos for testing or Kaia Mainnet after review.</p></div></div>
 <div class="notice-card"><strong>Deployment warning</strong><p>Contract deployment is an on-chain action that spends KAIA. Verify the selected chain and review constructor parameters before confirming.</p></div>
-<div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped proof-of-work issuance and halving schedule.</p><p>The token address is configured in Proof-of-work mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
+<div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped, verifier-attested network-data issuance and bandwidth-based halving.</p><p>The token address is configured in Network data mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
 </section>
 <section class="view" id="view-musd">
 <div class="page-heading"><div><div class="eyebrow">REWARDS · METAMASK USD</div><h1>mUSD <em>payouts.</em></h1><p>Register your MetaMask destination for future verified bandwidth rewards.</p></div></div>

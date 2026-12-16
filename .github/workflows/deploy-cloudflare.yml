@@ -17,6 +17,24 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Configure Cloudflare Pages build settings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add CLOUDFLARE_API_TOKEN as a GitHub Actions repository secret with Pages Write and D1 Edit permissions"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Add CLOUDFLARE_ACCOUNT_ID as a GitHub Actions repository secret"; exit 1; }
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/token-miner"
+          payload='{"build_config":{"build_command":"npm run build","destination_dir":"dist","root_dir":"/","build_caching":true}}'
+          result="$(curl --fail --silent --show-error -X PATCH "$api" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload")"
+          echo "$result" | jq -e '.success == true' >/dev/null
+          echo "$result" | jq '{build_config: .result.build_config}'
+      - name: Apply pending SIGMA D1 migrations
+        run: npx wrangler@4 d1 migrations apply sigma-db --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: npx wrangler@4 pages deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

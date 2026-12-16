@@ -1,6 +1,6 @@
-# SIGMA (SIGMA) — Kaia Proof-of-Work Token Miner
+# SIGMA (SIGMA) — Kaia Network-Data Mining Token
 
-This repository deploys and mines one application-level proof-of-work ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
+This repository deploys one application-level network-data-mined ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
 
 ## Network configuration
 
@@ -9,11 +9,11 @@ This repository deploys and mines one application-level proof-of-work ERC-20 tok
 | Kaia Mainnet | 8217 (`0x2019`) | https://public-en.node.kaia.io | https://kaiascan.io |
 | Kairos Testnet | 1001 (`0x3e9`) | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
 
-KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. Browser mining currently uses CPU, not GPU.
+KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. SIGMA rewards are based on independently verified bandwidth delivery; CPU/GPU hashing is not a source of rewards.
 
 ## Requirements
 
-- Node.js 20.6 or newer
+- Node.js 22 or newer
 - MetaMask or another EVM wallet configured for Kaia
 - Git and npm
 
@@ -22,22 +22,25 @@ KAIA pays deployment, mining and normal transaction gas. The dashboard includes 
 ```bash
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
-git checkout kaia-collective-only
+git checkout main
 npm install
 cp .env.example .env
 npm test
 npm run build
 ```
 
-The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new SIGMA token deployment is required; an existing Collective token cannot be renamed.
+The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new network-proof SIGMA token deployment is required. An already-deployed PoW token is immutable and cannot be converted in place.
 
 ## Token economics
 
 - Maximum supply: 21,000,000 SIGMA
-- Initial mining reward: 50 SIGMA
-- Halving interval: 210,000 successful submissions
-- Target solve interval: 60 seconds; difficulty retargets every 16 solves
-- Initial difficulty: 22 bits
+- Initial mining rate: 50 SIGMA per verified GiB
+- Halving interval: every 210,000 cumulative verified GiB
+- Reward: proportional to independently verified bytes delivered
+- Default minimum session: 60 seconds
+- Default quality threshold: 7,000 basis points (70%)
+- Default maximum accepted bytes per proof: 1 GiB
+- Proof expiry: 5 minutes from verifier issuance
 
 These are constructor defaults, not a promise of market value or mining income. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet.
 
@@ -140,3 +143,40 @@ The APK is debug-signed for direct device testing. A production Play Store relea
 ### Android wallet note
 
 The Android package embeds the current web application. The dashboard's injected-wallet connection currently expects a browser wallet provider (`window.ethereum`). A standalone WebView does not guarantee that MetaMask injects this provider, so wallet connection and signing need a separately tested MetaMask SDK or WalletConnect integration before treating the APK as a fully native wallet experience.
+
+
+## Network-data mining (CPU mining retired)
+
+SIGMA's new issuance path is based on verified network contribution, not processor work. The token contract rejects the legacy `mine`, `mineFor` and `mineWithSig` CPU proof-of-work entry points. No browser worker or local CPU hash rate can mint SIGMA.
+
+### Reward model
+- A reward is proportional to independently verified bytes delivered: `reward = current_SIGMA_per_GiB × verified_bytes / 1,073,741,824`.
+- The initial rate is configured as SIGMA per GiB at deployment (default 50 SIGMA/GiB).
+- Halving is based on cumulative verified GiB, not solve count (default every 210,000 GiB).
+- Each proof is bound to a miner wallet, unique task ID, byte count, duration, quality score, expiry and per-wallet nonce.
+- The contract accepts proofs only from an owner-authorised verifier, and enforces a hard supply cap.
+- A network task is not rewardable from self-reported traffic, screenshots or a speed test. The API requires two distinct allowlisted auditor signatures over the same receipt and a durable HTTPS evidence reference.
+
+### Network verifier API
+Apply `migrations/0005_network_data_mining.sql` after migrations 0001–0004. Configure Pages secrets:
+- `SIGMA_NETWORK_VERIFIER_PRIVATE_KEY`: dedicated EIP-712 proof signer key; add its address as an authorised verifier on the deployed token.
+- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated addresses for at least two independent network auditors.
+- `SIGMA_TOKEN_ADDRESS`: the new network-mining token contract.
+- `SIGMA_CHAIN_ID`: `8217` for Kaia Mainnet or `1001` for Kairos.
+- Optional policy vars: `SIGMA_MAX_PROOF_BYTES`, `SIGMA_MIN_SESSION_SECONDS`, `SIGMA_MIN_QUALITY_BPS`.
+
+Routes: `GET /api/network/status`, `POST /api/network/challenge`, `POST /api/network/tasks`, and `POST /api/network/attest`. The attest route verifies two auditor signatures and returns a short-lived EIP-712 proof for `submitNetworkProof`.
+
+The API is an attestation control plane, not a bandwidth data plane. A production node/edge service must deliver the actual customer-authorised data, collect independent measurements and have two separately operated auditors sign the same receipt. Do not configure auditor keys controlled by the same node operator. Until that service and the D1 migration are deployed, the dashboard must show network mining as pending and issue no rewards.
+
+### Deployment compatibility
+The new contract is not retroactive: an already-deployed immutable PoW token cannot be converted through a source update. Deploy the new contract on Kairos, configure the verifier, validate network proofs and staking, then plan a separately reviewed Kaia migration. Do not point existing live pools or payout systems at a new token until balances and integrations are migrated deliberately.
+
+
+### Cloudflare Pages deployment settings
+
+The Pages project `token-miner` must use root directory `/`, build command `npm run build`, and output directory `dist`. The manual `Deploy to Cloudflare Pages` workflow applies these settings through the Cloudflare Pages API before uploading the build. It requires GitHub Actions repository secrets:
+- `CLOUDFLARE_API_TOKEN` with Cloudflare Pages Write permission.
+- `CLOUDFLARE_ACCOUNT_ID`.
+
+Node.js 22 is pinned in `.nvmrc` and `.node-version`. GitHub CI separately runs the contract/API tests, static build and Wrangler Pages Functions bundle check. The Pages preview status itself still depends on the Cloudflare project settings and credentials above.

@@ -111,3 +111,22 @@ assert.match(androidWorkflow,/actions\/upload-artifact@v4/);
 assert.match(androidWorkflow,/softprops\/action-gh-release@v2/);
 assert.match(androidWorkflow,/app-debug\.apk/);
 console.log("PASS Capacitor Android project configuration and automatic GitHub APK workflow");
+
+const networkMigration=fs.readFileSync("migrations/0005_network_data_mining.sql","utf8");
+const networkApi=fs.readFileSync("functions/api/[[path]].js","utf8");
+const networkToken=fs.readFileSync("contracts/MineToken.sol","utf8");
+assert.match(networkMigration,/network_tasks/);
+assert.match(networkMigration,/network_attestations/);
+assert.match(networkApi,/requiredAuditors:2/);
+assert.match(networkApi,/auditorReceipts/);
+assert.match(networkApi,/SIGMA_NETWORK_VERIFIER_PRIVATE_KEY/);
+assert.match(networkApi,/verifyMessage\(message/);
+assert.match(networkToken,/submitNetworkProof/);
+assert.match(networkToken,/verifiedBytes \/ BYTES_PER_GIB/);
+assert.match(networkToken,/CPU mining disabled/);
+assert.doesNotMatch(networkApi,/\\\\n  if\(request\.method/);
+console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");
+
+assert.doesNotMatch(pkg.scripts.build,/build:pages-functions/);
+assert.match(pkg.scripts["build:pages-functions"],/wrangler@4 pages functions build/);
+assert.match(fs.readFileSync(".github/workflows/ci.yml","utf8"),/run: npm run build:pages-functions/);
