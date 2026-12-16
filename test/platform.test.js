@@ -271,3 +271,8 @@ assert.match(apiSource,/proof:responseProof/);
 assert.match(apiSource,/nonce:proof\.nonce\.toString\(\)/);
 assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
 console.log("PASS full-width uint256 nonce signing without JavaScript number truncation");
+
+assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
+assert.match(apiSource,/auditor\.toLowerCase\(\)===wallet\.toLowerCase\(\)/);
+assert.match(apiSource,/Trusted network evidence hosts are not configured/);
+console.log("PASS allowlisted evidence provenance and miner/auditor separation");
