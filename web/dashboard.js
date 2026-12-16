@@ -1,6 +1,5 @@
-// Static Android page architecture: all destinations exist in index.html before JS runs.
+// Android five-page navigation. One delegated handler owns every navigation control.
 (() => {
-  const dock = document.getElementById("mainPageNavigation");
   const pages = {
     overview: { id: "view-overview", label: "Home" },
     mining: { id: "view-mining", label: "Mine" },
@@ -8,13 +7,17 @@
     convert: { id: "view-convert", label: "Convert" },
     staking: { id: "view-staking", label: "Staking" }
   };
-  const pageNodes = Object.fromEntries(Object.entries(pages).map(([key, value]) => [key, document.getElementById(value.id)]));
-  if (!dock || Object.values(pageNodes).some(node => !node)) {
-    console.error("SIGMA navigation initialization failed: a static page or navigation dock is missing.");
+  const aliases = { home: "overview", mine: "mining" };
+  const pageNodes = Object.fromEntries(Object.entries(pages).map(([key, page]) => [key, document.getElementById(page.id)]));
+  const dock = document.getElementById("mainPageNavigation");
+  const missing = Object.entries(pageNodes).filter(([, node]) => !node).map(([key]) => key);
+  if (!dock || missing.length) {
+    console.error("SIGMA navigation unavailable", { dock: !!dock, missing });
     document.body.dataset.navigationStatus = "error";
     return;
   }
-  // Move existing feature modules into their permanent page containers without recreating page nodes.
+
+  // Move existing modules only after all destination roots have been verified.
   const overview = pageNodes.overview, mining = pageNodes.mining, wallet = pageNodes.wallet, convert = pageNodes.convert;
   const valuation = overview.querySelector(".usdt-reward-panel");
   if (valuation) {
@@ -51,15 +54,18 @@
   shortcuts.className = "panel wallet-shortcuts";
   shortcuts.innerHTML = '<div class="panel-heading"><div><h2>Wallet records</h2><p>Review your contribution history.</p></div></div><a class="secondary-button" href="contributions.html">Contribution records</a>';
   wallet.appendChild(shortcuts);
-  function showPage(name, updateHistory = true) {
-    const key = Object.hasOwn(pages, name) ? name : "overview";
-    Object.entries(pageNodes).forEach(([page, node]) => {
+
+  function showPage(requested, updateHistory = true) {
+    const requestedKey = aliases[requested] || requested;
+    const key = Object.prototype.hasOwnProperty.call(pages, requestedKey) ? requestedKey : "overview";
+    for (const [page, node] of Object.entries(pageNodes)) {
       const active = page === key;
       node.classList.toggle("active", active);
       node.setAttribute("aria-hidden", active ? "false" : "true");
-    });
-    dock.querySelectorAll("[data-view]").forEach(button => {
-      const active = button.dataset.view === key;
+    }
+    // Keep the bottom dock and any legacy/secondary navigation in sync.
+    document.querySelectorAll("[data-view]").forEach(button => {
+      const active = button.getAttribute("data-view") === key;
       button.classList.toggle("active", active);
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
@@ -67,23 +73,43 @@
     const crumb = document.getElementById("pageCrumb");
     if (crumb) crumb.textContent = pages[key].label;
     document.body.dataset.activePage = key;
-    if (updateHistory && location.hash !== "#" + key) history.pushState(null, "", "#" + key);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    document.body.dataset.navigationStatus = "ready";
+    if (updateHistory && location.hash !== "#" + key) {
+      try { history.pushState({ sigmaPage: key }, "", "#" + key); }
+      catch (error) { console.warn("SIGMA navigation history unavailable", error); }
+    }
+    try { window.scrollTo(0, 0); } catch (_) {}
+    return key;
   }
-  dock.addEventListener("click", event => {
-    const button = event.target.closest("button[data-view]");
-    if (button && dock.contains(button)) showPage(button.dataset.view);
-  });
+
+  // Capture-phase delegation makes taps work even when the icon/label is the tap target
+  // and prevents unrelated app handlers from swallowing navigation.
   document.addEventListener("click", event => {
-    const button = event.target.closest("[data-go]");
-    if (!button) return;
-    const target = button.dataset.go === "contracts" ? "mining" : button.dataset.go;
-    if (Object.hasOwn(pages, target)) showPage(target);
-  });
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const navButton = target?.closest("[data-view]");
+    if (navButton && (dock.contains(navButton) || navButton.closest(".nav-list"))) {
+      const requested = navButton.getAttribute("data-view");
+      if (Object.prototype.hasOwnProperty.call(pages, requested)) {
+        event.preventDefault();
+        showPage(requested);
+        return;
+      }
+    }
+    const shortcut = target?.closest("[data-go]");
+    if (shortcut) {
+      const requested = shortcut.getAttribute("data-go") === "contracts" ? "mining" : shortcut.getAttribute("data-go");
+      if (Object.prototype.hasOwnProperty.call(pages, requested)) {
+        event.preventDefault();
+        showPage(requested);
+      }
+    }
+  }, true);
+
   window.addEventListener("hashchange", () => showPage(location.hash.slice(1), false));
   window.addEventListener("popstate", () => showPage(location.hash.slice(1), false));
   showPage(location.hash.slice(1), false);
-  document.body.dataset.navigationStatus = "ready";
+  window.SIGMA_NAVIGATION = { showPage, pages: Object.keys(pages) };
+  console.info("SIGMA Android navigation ready", Object.keys(pages));
 })();
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 
