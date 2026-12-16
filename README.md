@@ -83,3 +83,24 @@ CORS closed unless `RELAYER_CORS_ORIGIN` is set. Run it behind HTTPS and add IP-
 Known limit: anyone can front-run a relayer's submission with the free `mineFor` call, which makes the relayer's
 transaction revert. Relayers should simulate right before sending and may use a private transaction endpoint.
 Relayers earn the fee in the mined token, so choose `RELAYER_MIN_FEE_BPS` against your real gas costs.
+
+## Gasless everything
+Mining is gasless (above). Staking is too, through an ERC-2771 trusted forwarder (`MinerForwarder`) and EIP-2612 permits:
+the user signs once, the relayer submits and pays. `stake`, `withdraw`, `claim` and `fund` are all supported, and for
+permit-capable tokens (every `MineToken`) the approval is part of the same signature, so a wallet with zero ETH can stake.
+A stake token without permit needs one normal approval first; the client says so.
+
+    RELAYER_URL=https://relayer.example.com node --env-file=.env scripts/stake.js stake 100 --gasless
+
+Run the relayer for both: `RELAYER_TOKENS=0xToken RELAYER_POOLS=0xPool node --env-file=.env scripts/relayer.js`.
+It only sponsors the six user actions on listed pools (never ownership changes or value transfers), simulates first,
+and rate limits per wallet. Unlike mining there is no reward fee on staking, so this is a subsidy by the relayer
+operator: cap it with `RELAYER_MAX_PER_MINER_HOUR` and fund the relayer accordingly.
+
+Gasless deployment: someone has to pay for the contracts, but it need not be the owner. A sponsor runs
+`POOL_OWNER=0xTheirAddress node --env-file=.env scripts/deploy.js`; the pool belongs to `POOL_OWNER`, and the token has no owner.
+The script also deploys the forwarder and prints `FORWARDER_ADDRESS` (set it to reuse one forwarder for several pools).
+Pools deployed before this version have no forwarder and cannot be used gaslessly.
+
+Contract changes in this version: `MineToken` is now ERC20Permit; `StakePool` takes `(stakeToken, rewardToken, owner, forwarder)`.
+Use a trusted forwarder address only from this repo's `MinerForwarder`. A malicious forwarder could impersonate any staker.

@@ -13,9 +13,9 @@
 <button id="deployPool">Deploy staking pool</button></section>
 <section><h2>Mine (proof-of-work)</h2>
 <p>Uses this device’s CPU and battery, only after you press Start. Each solution needs a wallet confirmation and gas, unless gasless mode is on.</p>
-<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign for free and let a relayer pay the gas</label>
+<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign for free and let a relayer pay the gas (mining and staking)</label>
 <label>Relayer fee, % of each reward (max 25) <input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label>
-<p>Works for tokens deployed from the current contract. Other tokens still use normal transactions.</p></div>
+<p>Works for tokens and pools deployed from the current contracts. Others still use normal transactions.</p></div>
 <label>More mineable tokens on the same network, one address per line <textarea id="extra" rows="3"></textarea></label>
 <button id="start">Start mining</button><button id="stop">Stop</button>
 <p id="rate" role="status">Stopped</p></section>

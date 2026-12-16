@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 import "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
 /// ERC-20 whose only issuance is proof-of-work.
 /// Gasless mining: the work hash is bound to the miner's address, so anyone (a relayer) may pay gas to
 /// submit a solution; the reward always goes to the miner, never to the submitter. A miner who wants a
 /// relayer to be paid can sign an EIP-712 message that releases a capped share of the reward to it.
-contract MineToken is ERC20, EIP712 {
+/// ERC20Permit (EIP-2612) lets holders approve spenders, such as the staking pool, without paying gas.
+contract MineToken is ERC20, ERC20Permit {
     uint256 public constant ADJUST_EVERY = 16;
     uint256 public constant MAX_RELAYER_FEE_BPS = 5000; // a relayer can never be granted more than 50%
     bytes32 private constant MINE_TYPEHASH =
@@ -28,7 +29,7 @@ contract MineToken is ERC20, EIP712 {
     event Relayed(address indexed miner, address indexed relayer, uint256 fee);
 
     constructor(string memory n, string memory s, uint256 cap, uint256 reward_,
-        uint256 halving, uint256 seconds_, uint8 bits) ERC20(n, s) EIP712(n, "1")
+        uint256 halving, uint256 seconds_, uint8 bits) ERC20(n, s) ERC20Permit(n)
     {
         require(cap > 0 && reward_ > 0 && halving > 0 && seconds_ > 0, "bad config");
         maxSupply = cap;

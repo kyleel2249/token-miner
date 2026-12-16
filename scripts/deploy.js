@@ -13,5 +13,10 @@ const { compile, signer, ethers } = require("./common");
     console.log("TOKEN_ADDRESS=" + token);
   }
   const stakeToken = e.STAKE_TOKEN || token;
-  console.log("POOL_ADDRESS=" + await deploy(c.StakePool, [stakeToken, e.REWARD_TOKEN || token]));
+  // A sponsor can pay for the deployment while someone else owns the pool: set POOL_OWNER
+  const owner = ethers.getAddress(e.POOL_OWNER || await w.getAddress());
+  let forwarder = e.FORWARDER_ADDRESS;
+  if (!forwarder) { forwarder = await deploy(c.MinerForwarder, []); console.log("FORWARDER_ADDRESS=" + forwarder); }
+  console.log("POOL_ADDRESS=" + await deploy(c.StakePool, [stakeToken, e.REWARD_TOKEN || token, owner, forwarder]));
+  console.log("POOL_OWNER=" + owner);
 })().catch(e => { console.error(e.shortMessage || e.message); process.exit(1); });

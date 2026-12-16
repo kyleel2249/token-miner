@@ -1,9 +1,10 @@
 const { compile, env, signer, send, ethers } = require("./common");
 const erc20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
 (async () => {
-  const [cmd, amount, days] = process.argv.slice(2);
+  const gasless = process.argv.includes("--gasless");
+  const [cmd, amount, days] = process.argv.slice(2).filter(a => a !== "--gasless");
   if (!["stake", "withdraw", "claim", "fund", "status"].includes(cmd))
-    return console.log("Usage: npm run stake -- status | stake <amt> | withdraw <amt> | claim | fund <amt> <days>");
+    return console.log("Usage: npm run stake -- status | stake <amt> | withdraw <amt> | claim | fund <amt> <days> [--gasless]");
   const w = signer(), me = await w.getAddress();
   const pool = new ethers.Contract(env("POOL_ADDRESS"), compile().StakePool.abi, w);
   const token = async fn => new ethers.Contract(await pool[fn](), erc20, w);
@@ -13,6 +14,13 @@ const erc20 = ["function approve(address,uint256) returns (bool)", "function dec
     return console.log({ staked: ethers.formatUnits(await pool.staked(me), sd), earned: ethers.formatUnits(await pool.earned(me), rd), totalStaked: ethers.formatUnits(await pool.totalStaked(), sd) });
   if (cmd !== "claim" && !(Number(amount) > 0)) throw new Error("Enter an amount above 0");
   if (cmd === "fund" && !(Number(days) > 0)) throw new Error("Enter the number of days");
+  if (gasless) {
+    // No gas needed: sign locally, the relayer at RELAYER_URL submits. Only the key is needed to sign.
+    if (cmd === "claim" && (await pool.earned(me)) === 0n) return console.log("Nothing to claim yet. Wait for another block.");
+    const out = await require("../web/adapter").poolGasless({ ethers, signer: w.signer ?? w, relayerUrl: env("RELAYER_URL"), pool, action: cmd,
+      amount: cmd === "claim" ? 0n : ethers.parseUnits(amount, cmd === "fund" ? rd : sd), seconds: Math.round(Number(days || 0) * 86400) });
+    return console.log("Confirmed gaslessly", out.txHash);
+  }
   let tx;
   if (cmd === "claim" && (await pool.earned(me)) === 0n) return console.log("Nothing to claim yet. Wait for another block.");
   if (cmd === "claim") tx = await send(pool, "claim");

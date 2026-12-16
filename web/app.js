@@ -53,12 +53,25 @@ async function deploy(art, args, id) {
   log("Confirm the deployment in your wallet…");
   const c = await new ethers.ContractFactory(art.abi, art.bytecode, signer).deploy(...args);
   await c.waitForDeployment();
-  $(id).value = await c.getAddress(); save(id);
-  log(`Deployed ${id} at ${$(id).value}`);
+  const address = await c.getAddress();
+  if (id) { $(id).value = address; save(id); log(`Deployed ${id} at ${address}`); }
+  return address;
 }
 
 async function poolAction(action) {
   const p = pool();
+  if (RELAYER && $("gasless").checked) {
+    // Gasless: sign (including the token approval when supported) and let the relayer pay
+    if (action === "claim" && (await p.earned(me)) === 0n) return log("Nothing to claim yet. Wait for another block.");
+    const t = new ethers.Contract(await p[action === "fund" ? "rewardToken" : "stakeToken"](), ERC20, signer);
+    const units = action === "claim" ? 0n : ethers.parseUnits($("amount").value.trim() || "0", await t.decimals());
+    if (action !== "claim" && units <= 0n) throw new Error("Enter an amount above 0");
+    const seconds = Math.round(Number($("days").value) * 86400);
+    if (action === "fund" && !(seconds > 0)) throw new Error("Enter the number of days");
+    log("Sign in your wallet (no gas)…");
+    const out = await ADAPTER.poolGasless({ ethers, signer, relayerUrl: RELAYER, pool: p, action, amount: units, seconds });
+    return log(`${action} confirmed gaslessly (${out.txHash.slice(0, 10)}…)`);
+  }
   if (action === "claim") {
     if ((await p.earned(me)) === 0n) return log("Nothing to claim yet. Wait for another block.");
     await send(p, "claim");
@@ -172,9 +185,14 @@ on("deployToken", () => {
   if (!(bits >= 1 && bits <= 200)) throw new Error("Difficulty bits must be 1 to 200");
   return deploy(CONTRACTS.MineToken, [$("name").value, $("symbol").value, ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60n, bits], "token");
 });
+// The forwarder is what lets stakers use the pool without gas; the connected wallet owns the pool
+async function deployPoolWithForwarder(stake, reward) {
+  const forwarder = await deploy(CONTRACTS.MinerForwarder, [], null);
+  return deploy(CONTRACTS.StakePool, [stake, reward, me, forwarder], "pool");
+}
 on("deployPool", () => {
   const reward = addr("token"), stake = $("stakeToken").value.trim() ? addr("stakeToken") : reward;
-  return deploy(CONTRACTS.StakePool, [stake, reward], "pool");
+  return deployPoolWithForwarder(stake, reward);
 });
 for (const a of ["stake", "withdraw", "claim", "fund"]) on(a, () => poolAction(a));
 $("start").onclick = () => startMining().catch(e => { stopMining(); fail(e); });

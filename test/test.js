@@ -97,6 +97,54 @@ const { solve } = require("../scripts/miner");
   assert.equal(limited, 1); ok("per-miner rate limit protects relayer gas");
   const { detect } = require("../web/adapter");
   assert.equal((await detect(ethers, gAddr, a)).gasless, true); ok("adapter detects gasless-capable tokens");
+  // ---- gasless staking: forwarder + permit, owner differs from deployer ----
+  const { poolGasless, FORWARD_TYPES } = require("../web/adapter");
+  const fwd = await deploy(c.MinerForwarder, []), fwdAddr = await fwd.getAddress();
+  const poolOwner = ethers.Wallet.createRandom().connect(p), staker = ethers.Wallet.createRandom().connect(p);
+  const gp = await deploy(c.StakePool, [gAddr, gAddr, poolOwner.address, fwdAddr]), gpAddr = await gp.getAddress();
+  assert.equal(await gp.owner(), poolOwner.address); ok("pool owner can differ from the deployer who paid gas");
+  await (await g.connect(a).transfer(poolOwner.address, e("20"))).wait();
+  await (await g.connect(a).transfer(staker.address, e("30"))).wait();
+  const relayer2 = createRelayer({ wallet: new ethers.NonceManager(b), pools: [gpAddr], maxPerMinerPerHour: 50 });
+  const server2 = await startServer(relayer2, { port: 0 });
+  const url2 = `http://127.0.0.1:${server2.address().port}`;
+  const act = (signer, action, amount = 0n, seconds = 0) => poolGasless({ ethers, signer, relayerUrl: url2, pool: gp, action, amount, seconds });
+
+  await act(poolOwner, "fund", e("20"), 1000);
+  assert((await gp.rate()) > 0n); assert.equal(await p.getBalance(poolOwner.address), 0n); ok("owner funds rewards with no gas (permit + forward in one signature)");
+  await act(staker, "stake", e("30"));
+  assert.equal(await gp.staked(staker.address), e("30")); assert.equal(await p.getBalance(staker.address), 0n);
+  assert.equal(await g.balanceOf(staker.address), 0n); ok("staker stakes with no gas and no prior approval");
+  await new Promise(r => setTimeout(r, 2500)); await chain.request({ method: "evm_mine", params: [] });
+  const owed = await gp.earned(staker.address); assert(owed > 0n);
+  await act(staker, "claim");
+  assert((await g.balanceOf(staker.address)) >= owed); ok("claim rewards with no gas");
+  const body = async (w, to, data, value = "0") => {
+    const info = await (await fetch(`${url2}/forward-info?pool=${gpAddr}&from=${w.address}`)).json();
+    const req = { from: w.address, to, value: 0, gas: 400000, nonce: info.nonce, deadline: Math.floor(Date.now() / 1000) + 600, data };
+    const { nonce: _n, ...rest } = req;
+    return { request: { ...rest, value, signature: await w.signTypedData(info.domain, FORWARD_TYPES, req) } };
+  };
+  const post2 = b2 => fetch(url2 + "/forward", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b2) });
+  const wd = gp.interface.encodeFunctionData("withdraw", [e("1")]);
+  const okBody = await body(staker, gpAddr, wd);
+  assert.equal((await post2(okBody)).status, 200);
+  assert.equal(await gp.staked(staker.address), e("29")); ok("withdraw with no gas");
+  assert.equal((await post2(okBody)).status, 422); ok("a forwarded request cannot be replayed");
+  const stranger = ethers.Wallet.createRandom();
+  const forged = await body(staker, gpAddr, gp.interface.encodeFunctionData("withdraw", [e("1")]));
+  forged.request.from = stranger.address;
+  assert.equal((await post2(forged)).status, 422); ok("request signed by someone else is rejected");
+  const own = await body(poolOwner, gpAddr, gp.interface.encodeFunctionData("transferOwnership", [stranger.address]));
+  assert.equal((await post2(own)).status, 403); ok("relayer refuses to sponsor ownership changes");
+  assert.equal((await post2(await body(staker, gpAddr, wd, "1"))).status, 400); ok("relayer refuses value transfers");
+  assert.equal((await post2(await body(staker, gAddr, wd))).status, 403); ok("relayer refuses unlisted targets");
+  const viaB = await (async () => { // allowance already in place: plain stake call is forwarded, no permit needed
+    await (await g.connect(a).approve(gpAddr, e("5"))).wait();
+    return poolGasless({ ethers, signer: a, relayerUrl: url2, pool: gp, action: "stake", amount: e("5") });
+  })();
+  assert.equal(await gp.staked(a.address), e("5")); ok("existing allowance path forwards a plain stake");
+  await viaB; server2.close();
   server.close();
 
   const r = await deploy(c.MineToken, ["R", "R", e("10000"), e("1"), 1000n, 600n, 4]);
@@ -106,7 +154,7 @@ const { solve } = require("../scripts/miner");
   }
   assert((await r.difficultyTarget()) < start); ok("difficulty rises when solves are fast");
 
-  const pool = await deploy(c.StakePool, [await t.getAddress(), await t.getAddress()]);
+  const pool = await deploy(c.StakePool, [await t.getAddress(), await t.getAddress(), a.address, ethers.ZeroAddress]);
   const addr = await pool.getAddress();
   await (await t.transfer(b.address, e("50"))).wait();
   await (await t.approve(addr, e("100"))).wait();
