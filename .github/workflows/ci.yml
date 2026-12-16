@@ -16,7 +16,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install --no-audit --no-fund
-      - run: npm test
+      - run: npm run check
       - run: npm run build
       - name: Compile Cloudflare Pages Functions
         run: npm run build:pages-functions
