@@ -1,12 +1,12 @@
 {
   "id": "/",
-  "name": "SIGMA — Kaia Mining Network",
+  "name": "SIGMA Kaia Mining Workspace",
   "short_name": "SIGMA",
-  "description": "Proof-of-work mining and staking dashboard for SIGMA on Kaia.",
+  "description": "SIGMA proof-of-work mining and staking on Kaia.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "background_color": "#071629",
   "theme_color": "#071629",
   "icons": [
