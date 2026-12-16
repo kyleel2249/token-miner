@@ -92,6 +92,36 @@
 </section>
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Network-Data Mining · SIGMA v1.1.0</span></footer>
 </main></div>
+<nav class="mobile-page-dock" aria-label="Main pages">
+  <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
+  <button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span><span>Mine</span></button>
+  <button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span><span>Wallet</span></button>
+  <button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span><span>Convert</span></button>
+  <button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span><span>Staking</span></button>
+</nav>
+<script>
+(() => {
+  const dock = document.querySelector(".mobile-page-dock");
+  if (!dock) return;
+  dock.addEventListener("click", event => {
+    const button = event.target.closest("[data-view]");
+    if (!button) return;
+    const target = button.dataset.view;
+    const view = document.getElementById("view-" + target);
+    if (!view) return;
+    document.querySelectorAll(".view").forEach(node => node.classList.toggle("active", node === view));
+    dock.querySelectorAll("[data-view]").forEach(node => {
+      const active = node === button;
+      node.classList.toggle("active", active);
+      if (active) node.setAttribute("aria-current", "page");
+      else node.removeAttribute("aria-current");
+    });
+    const crumb = document.getElementById("pageCrumb");
+    if (crumb) crumb.textContent = button.textContent.trim();
+    if (location.hash !== "#" + target) history.pushState(null, "", "#" + target);
+  });
+})();
+</script>
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 

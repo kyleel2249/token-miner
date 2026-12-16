@@ -41,7 +41,7 @@
  document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
  window.addEventListener("hashchange",()=>show(location.hash.slice(1),false));window.addEventListener("popstate",()=>show(location.hash.slice(1),false));
  const initial=location.hash.slice(1);show(labels[initial]?initial:"overview",false);
- dock=document.createElement("nav");dock.className="mobile-page-dock";dock.setAttribute("aria-label","Main pages");dock.innerHTML=sourceNav.innerHTML;dock.querySelectorAll("[data-view]").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));document.body.appendChild(dock);
+ dock=document.querySelector(".mobile-page-dock");if(!dock){dock=document.createElement("nav");dock.className="mobile-page-dock";dock.setAttribute("aria-label","Main pages");dock.innerHTML=sourceNav.innerHTML;document.body.appendChild(dock);}else if(!dock.querySelector("[data-view]"))dock.innerHTML=sourceNav.innerHTML;dock.querySelectorAll("[data-view]").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
 })();
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 

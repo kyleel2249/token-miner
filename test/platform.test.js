@@ -365,3 +365,16 @@ assert.match(walletAppSource,/eth_requestAccounts/);
 assert.match(walletAppSource,/wallet_switchEthereumChain/);
 assert.match(fs.readFileSync("functions/_middleware.js","utf8"),/capacitor:\/\/localhost/);
 console.log("PASS 1 SIGMA + 1,000 mUSD + 1,000 USDT economics, five Android-only pages and MetaMask handoff");
+
+
+// Android mobile navigation must exist in the HTML before application scripts execute.
+const androidNavHtml = fs.readFileSync("web/index.html", "utf8");
+const androidDashboardJs = fs.readFileSync("web/dashboard.js", "utf8");
+const androidServiceWorker = fs.readFileSync("web/service-worker.js", "utf8");
+for (const destination of ["overview", "mining", "wallet", "convert", "staking"]) {
+  assert.ok(androidNavHtml.includes('data-view="' + destination + '"'), "Missing static Android navigation destination: " + destination);
+}
+assert.match(androidNavHtml, /class="mobile-page-dock"/);
+assert.match(androidDashboardJs, /document\.querySelector\("\.mobile-page-dock"\)/);
+assert.match(androidServiceWorker, /sigma-shell-v5/);
+console.log("PASS static five-page Android navigation and refreshed offline app shell");
