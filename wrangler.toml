@@ -1,4 +1,8 @@
 name = "token-miner"
-pages_build_output_dir = "dist"
+pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Pages discovers Functions from ./functions at the repository root.
+# SIGMA_DB is attached to the Pages project as a D1 binding after creating
+# a dedicated database. Never reuse the DataX production database.
