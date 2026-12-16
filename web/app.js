@@ -1,3 +1,5 @@
+const API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
+const apiUrl=path=>API_BASE+path;
 const $ = id => document.getElementById(id);
 const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replace(/\/$/, "");
 
@@ -199,21 +201,21 @@ async function startMining() {
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
   if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
   await miningToken.totalVerifiedBytes();
-  const statusResponse = await fetch("/api/network/status", { cache: "no-store" });
+  const statusResponse = await fetch(apiUrl("/api/network/status", { cache: "no-store" });
   const status = await statusResponse.json().catch(() => ({}));
   if (!statusResponse.ok) throw new Error(status.error || "Network mining service is unavailable.");
   if (!status.verifierConfigured || !status.auditorsConfigured) {
     $("rate").textContent = "Network mining is awaiting verifier and auditor configuration";
     throw new Error("CPU mining is disabled. Configure the SIGMA network verifier, token address and at least two independent auditor addresses before issuing network mining proofs.");
   }
-  const challengeResponse = await fetch("/api/network/challenge", {
+  const challengeResponse = await fetch(apiUrl("/api/network/challenge", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ wallet: me })
   });
   const challenge = await challengeResponse.json();
   if (!challengeResponse.ok) throw new Error(challenge.error || "Could not create a network task challenge.");
   const signature = await signer.signMessage(challenge.message);
-  const taskResponse = await fetch("/api/network/tasks", {
+  const taskResponse = await fetch(apiUrl("/api/network/tasks", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ wallet: me, challengeId: challenge.challengeId, signature })
   });
