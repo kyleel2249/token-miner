@@ -126,3 +126,6 @@ assert.match(networkToken,/verifiedBytes \/ BYTES_PER_GIB/);
 assert.match(networkToken,/CPU mining disabled/);
 assert.doesNotMatch(networkApi,/\\\\n  if\(request\.method/);
 console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");
+
+assert.match(pkg.scripts.build,/build:pages-functions/);
+assert.match(pkg.scripts["build:pages-functions"],/wrangler@4 pages functions build/);
