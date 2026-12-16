@@ -81,7 +81,6 @@
     const balance = await t.balanceOf(wallet);
     balanceNode.textContent = ethers.formatUnits(balance, 6) + " mUSD";
     addressNode.textContent = wallet + " · Linea Mainnet";
-    if (!$("musdRecipient").value.trim()) $("musdRecipient").value = wallet;
     return balance;
   }
   async function register() {
@@ -174,7 +173,6 @@
     window.ethereum.on("accountsChanged", accounts => {
       wallet = accounts?.[0] ? ethers.getAddress(accounts[0]) : null;
       balanceNode.textContent = wallet ? "Refresh to check balance" : "Wallet disconnected";
-      if (wallet) $("musdRecipient").value = wallet;
       else { addressNode.textContent = "No payout wallet registered."; setStatus("NOT CONNECTED"); }
     });
     window.ethereum.on("chainChanged", () => {
