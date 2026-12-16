@@ -1,17 +1,39 @@
 package io.sigma.miner;
 
+import android.Manifest;
 import android.content.Intent;
+import android.os.Build;
+import com.getcapacitor.PermissionState;
 import android.net.Uri;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(name = "SigmaBackground")
+@CapacitorPlugin(name = "SigmaBackground", permissions = { @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }) })
 public class SigmaBackgroundPlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "startAfterNotificationPermission");
+            return;
+        }
+        startForegroundMining(call);
+    }
+
+    @PermissionCallback
+    private void startAfterNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.reject("Notification permission is required to show background SIGMA mining status.");
+            return;
+        }
+        startForegroundMining(call);
+    }
+
+    private void startForegroundMining(PluginCall call) {
         Intent intent = new Intent(getContext(), SigmaForegroundService.class);
         intent.setAction(SigmaForegroundService.ACTION_START);
         intent.putExtra(SigmaForegroundService.EXTRA_STATUS, call.getString("status", "Network task pending"));
