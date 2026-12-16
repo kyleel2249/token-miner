@@ -16,10 +16,15 @@ const { verifyChain, ensureRpc } = require("./chains");
   let token = e.TOKEN_ADDRESS;
   if (token) {
     if (!ethers.isAddress(token)) throw new Error("TOKEN_ADDRESS is invalid");
-    const existing = new ethers.Contract(token, ["function name() view returns(string)", "function symbol() view returns(string)"], w);
+    const existing = new ethers.Contract(token, [
+      "function name() view returns(string)", "function symbol() view returns(string)",
+      "function totalVerifiedBytes() view returns(uint256)", "function submitNetworkProof(bytes32,address,uint256,uint32,uint16,uint64,uint64,uint256,address,bytes)"
+    ], w);
     if (await existing.name() !== "SIGMA" || await existing.symbol() !== "SIGMA")
       throw new Error("TOKEN_ADDRESS must be the SIGMA (SIGMA) token. Other tokens are not supported.");
-    console.log("Using existing SIGMA token:", token);
+    try { await existing.totalVerifiedBytes(); }
+    catch { throw new Error("TOKEN_ADDRESS is a legacy token without network-data mining. Deploy a new network-proof SIGMA contract; existing immutable proof-of-work contracts cannot be converted."); }
+    console.log("Using existing network-mined SIGMA token:", token);
   } else {
     const qualityBps = Number(e.MIN_QUALITY_BPS || 7000);
     const minSessionSeconds = Number(e.MIN_SESSION_SECONDS || 60);
