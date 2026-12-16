@@ -16,7 +16,7 @@ async function sigmaDexMarket(tokenAddress,env){
  const minimumTrades=Number.isSafeInteger(Number(env.SIGMA_MIN_POOL_TRADES_24H))?Math.max(0,Number(env.SIGMA_MIN_POOL_TRADES_24H)):10;
  const maxDeviationBps=Number.isSafeInteger(Number(env.SIGMA_MAX_POOL_PRICE_DEVIATION_BPS))?Math.min(5000,Math.max(100,Number(env.SIGMA_MAX_POOL_PRICE_DEVIATION_BPS))):1500;
  const url="https://api.geckoterminal.com/api/v2/networks/kaia/tokens/"+tokenAddress+"/pools?include=base_token,quote_token,dex";
- const response=await fetch(url,{headers:{accept:"application/json;version=20230302"},signal:AbortSignal.timeout(8000)});
+ const response=await fetch(url,{headers:{accept:"application/json;version=20230203"},signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw new Error("Kaia DEX market provider returned HTTP "+response.status);
  const payload=await response.json(),pools=Array.isArray(payload?.data)?payload.data:[];
  const qualified=[];
