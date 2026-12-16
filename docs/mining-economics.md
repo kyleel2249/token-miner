@@ -1,52 +1,46 @@
-# SIGMA mining economics
+# SIGMA network mining economics
 
-## Initial reference conversion
+## Fixed supply and allocation
 
-The canonical initial relationship is:
+SIGMA has a permanent maximum supply of **21,000,000 SIGMA**, with 18 decimals. The constructor creates the entire supply once and holds it in the token contract's reserve. There is no external mint function and no owner or mining-application mint privilege.
 
-**50 SIGMA = 1 MetaMask USD (mUSD) = 1 GiB** of independently verified network delivery.
+- **45% / 9,450,000 SIGMA:** verified network-mining reserve. Mining rewards are transferred from this reserve after an accepted EIP-712 proof.
+- **55% / 11,550,000 SIGMA:** ecosystem reserve. The owner can release reviewed amounts for staking, Silo operations, liquidity and ecosystem distribution.
+- Holders may burn their own tokens. Burns permanently reduce totalSupply and do not replenish either reserve.
+- Owner and authorized mining applications can administer verified reward distribution, but cannot create new SIGMA. The owner allowlists the verifier/mining application; a valid signature, task ID, nonce, proof window, quality threshold and session duration are required.
 
-- 1 GiB = 1,073,741,824 bytes.
-- Initial emission: 50 SIGMA per verified GiB.
-- Initial mUSD reference allocation: 1.000000 mUSD per verified GiB.
-- Initial derived ratio: 0.020000 mUSD per SIGMA.
-- mUSD uses 6 decimal places, so the contract's reference values are expressed in micro-mUSD (1 mUSD = 1,000,000 micro-mUSD).
-- 1 MiB initially represents 0.048828125 SIGMA and approximately 0.000976 mUSD when rounded down to the nearest micro-mUSD.
+## Initial verified-network reward schedule
 
-The contract exposes `INITIAL_SIGMA_PER_GIB`, `REFERENCE_MUSD_MICRO_PER_GIB`, `REFERENCE_MUSD_MICRO_PER_SIGMA`, and `referenceMusdMicrosForBytes(bytes)`. The byte conversion follows the current SIGMA emission rate, so the mUSD reference allocation halves in step with SIGMA issuance. Constructor validation rejects an initial SIGMA reward other than 50 SIGMA/GiB.
+The current target relationship per 1 GiB (1,073,741,824 independently verified bytes) is:
 
-## Halving and supply cap
+- **1 SIGMA** transferred to the miner from the pre-minted mining reserve.
+- **1,000 MetaMask USD (mUSD)** as a separate reference reward, settled on Linea.
+- **1,000 USDT** as a separate reference reward, requiring a separately configured USDT settlement rail.
 
-The default halving interval remains 210,000 cumulative verified GiB. At each halving, both the SIGMA reward per GiB and its linked mUSD reference allocation are halved. For example:
+At the initial rate, 1 SIGMA corresponds to 1,000 mUSD and 1,000 USDT reference units. Both stablecoin references use six-decimal base units. Amounts accrue only from independently attested delivered bytes and are subject to proof quality, session duration, replay protection, reserve availability and halving policy.
 
-| Era | SIGMA per GiB | mUSD reference per GiB |
-|---|---:|---:|
-| Initial | 50 | 1.000000 |
-| First halving | 25 | 0.500000 |
-| Second halving | 12.5 | 0.250000 |
-| Third halving | 6.25 | 0.125000 |
+The default halving interval is 210,000 cumulative verified GiB. SIGMA and both stablecoin reference amounts halve together. The contract event records exact reference values for off-chain reconciliation.
 
-Actual rewards remain proportional to accepted bytes and subject to integer precision, the hard SIGMA supply cap, verifier authorization, quality threshold, proof expiry, nonce/replay protection and per-proof byte cap.
+## Silo bandwidth credits
 
-## MetaMask USD settlement boundary
+After a valid mining proof, the SIGMA contract records the same verified byte count as a credit in SigmaBandwidthSilo. Credits are held in an account ledger and cannot be forged by a user. A user can request a quantity of bandwidth; the Silo debits credits and emits a request for the connected gateway. A gateway operator marks the request fulfilled only after real network service is provisioned and a service receipt is supplied. If service cannot be provided, the request can be cancelled and the byte credits are restored.
 
-MetaMask identifies mUSD as its USD-pegged stablecoin. The configured Linea Mainnet mUSD token is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA` (chain ID 59144, 6 decimals). SIGMA issuance is on Kaia (chain IDs 8217 / 1001); mUSD settlement is on Linea. A Kaia SIGMA contract cannot directly transfer a Linea token.
+The Silo stores verified byte entitlements and redemption state; it does not store internet packets, create bandwidth capacity or itself deliver network service. Actual conversion back into usable bandwidth requires a real ISP/network gateway with capacity, routing, metering and independent fulfilment evidence. A ledger credit is not proof that a future service is already available.
 
-Accordingly, `referenceMusdMicrosForBytes` is a cross-chain payout reference calculation only. It does not mint, escrow, bridge or transfer mUSD. Actual mUSD payouts still require:
-- a network-data proof independently validated and confirmed on Kaia;
-- a corresponding funded reward-ledger entry and an eligible wallet registered on Linea;
-- a valid quote with itemized conversion, network and gas fees;
-- a funded Linea mUSD treasury and sufficient native ETH for gas;
-- the separately deployed and enabled payout Worker.
+## Stablecoin settlement is separate
 
-The existing payout queue only pays funded ledger entries; changing mining economics does not activate the reward producer or create a payable balance. No mainnet deployment, D1 migration, treasury funding, or secret configuration is performed by this source change.
+SIGMA is issued on Kaia (chain IDs 8217/1001). The configured mUSD token is settled on Linea Mainnet (59144). These are separate chains. The SIGMA contract records mUSD and USDT reference amounts only; it cannot transfer Linea mUSD from Kaia or transfer USDT without a separate payout rail. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. The USDT rail also requires a verified token/custody route, reserve funding and its own payout worker.
 
-## Financial and accounting safety
+Both stablecoin references are accounting targets, not guaranteed immediate payouts, reserves, redeemable balances or promises that either asset will always trade at USD 1.00. The app must not label a reference amount as cash, available balance or paid until its own funded payout is confirmed on-chain. Net payout must be gross earned amount minus the applicable conversion, network and transaction costs.
 
-The mUSD reference allocation is not a market quote, reserve, collateral, guaranteed redemption, guaranteed payout or promise that mUSD will always trade at exactly USD 1.00. MetaMask describes mUSD as USD-pegged, but market price, issuer terms, liquidity, fees and treasury availability remain external conditions. The reference must never be displayed as cash already earned or paid.
+## Wallet and Android behavior
 
-Live SIGMA market prices remain provider-sourced indicative data and must not be inferred from the mUSD reference ratio.
+The Android app launches MetaMask Mobile using its dapp deep link when no injected EVM provider is available. The user must approve wallet connection in MetaMask. Once connected, the app requests Kaia Mainnet for SIGMA mining/staking and Linea Mainnet for mUSD balance/settlement actions. Switching networks, signing messages and confirming transactions remain explicit wallet prompts. The app never requests a seed phrase or private key.
 
-## Deployment compatibility
+## Existing deployments
 
-Solidity contracts are immutable after deployment. Updating repository source does not change existing deployed token bytecode or constructor values. The previous USD 1,000,000/GiB reference contract is incompatible with this new mUSD reference and must not be reused. Deploy a new contract on Kairos, configure the verifier, test proof and mUSD reference calculations, validate the Linea payout process end-to-end with a funded test treasury, and review staking and integrations before planning a deliberate mainnet migration. Never silently repoint an existing pool, payout worker or user balance to a replacement token.
+Solidity contracts are immutable. This source change does not modify an already deployed token or staking pool. A fresh deployment is required for the fixed-supply reserve design. Do not repoint an existing pool or user balance to a new contract without an explicit migration and reconciliation plan.
+
+## Funding and operational gates
+
+The reference schedule does not create stablecoins. Automatic mUSD/USDT payouts require sufficient reserves on their respective networks, a treasury signer with restricted permissions, a verified token contract and decimals, gas reserves, reliable payout workers, atomic/idempotent reservation, retry and reconciliation procedures, anti-fraud controls and legal/compliance review. Until those prerequisites exist, the mUSD and USDT figures remain reference rewards only.

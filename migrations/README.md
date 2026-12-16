@@ -1,18 +1,43 @@
 # D1 migrations
 
-Apply the SQL migration to a newly created SIGMA-only D1 database:
+The application uses the existing SIGMA-only Cloudflare D1 database:
 
-npx wrangler d1 create sigma-platform-db
-npx wrangler d1 migrations apply sigma-platform-db --local
-npx wrangler d1 migrations apply sigma-platform-db --remote
+- Database name: `sigma-db`
+- Database ID: `03c3da62-9055-4cb4-9b88-e3627db833f6`
+- Pages binding: `SIGMA_DB`
+- mUSD payout Worker binding: `SIGMA_DB`
 
-Attach the new database to the Cloudflare Pages project as a D1 binding named SIGMA_DB. Do not reuse the DataX D1 database.
-\nApply the additional MetaMask payout schema after migration 0002:\n\n`npx wrangler d1 migrations apply sigma-platform-db --remote`\n
-Apply the MetaMask USD payout schema after migration 0002:
+The database ID is configured in both `wrangler.toml` and `wrangler.musd-payout.toml`. Keep them identical. Do not create a replacement database for routine deployments and do not reuse another product's D1 database.
+
+## Check and apply migrations
 
 ```bash
-npx wrangler d1 migrations apply sigma-platform-db --remote
+npx wrangler@4 d1 migrations list sigma-db --remote
+npx wrangler@4 d1 migrations apply sigma-db --remote
 ```
 
+Migrations are applied in order from `0001` through `0006`. The Cloudflare Pages manual deployment workflow runs the remote migration command before publishing the Pages build. Review pending migration names and SQL before production execution.
 
-Apply `0005_network_data_mining.sql` after 0001–0004 to create network task, auditor receipt, nonce and signed-proof records. Do not enable the API signer until the token contract verifier address and two independent auditor addresses are configured.
+## What the migration groups add
+
+- `0001`: wallet challenges, contributions, SIGMA ledger, audit log and marketplace schema.
+- `0002`: USDT-primary reward accounting and bandwidth reward policy.
+- `0003`: mUSD destination registration and payout queue.
+- `0004`: itemized mUSD fees, net payout and gas reconciliation.
+- `0005`: network tasks, independent auditor attestations and verifier-proof records.
+- `0006`: reversible bandwidth silo ledger, redemption queue and wallet authorization challenges.
+
+The silo stores verified byte-denominated credits, not physical bandwidth. Credits may be created only from on-chain-confirmed SIGMA mining proofs. Redemption reserves credits and queues equivalent network-data delivery for a configured provider. Failed or cancelled provider deliveries restore the reserved credits. Configure `SIGMA_BANDWIDTH_PROVIDER_SECRET` on the Pages Functions environment before accepting provider settlement callbacks; no provider capacity is implied until a real delivery partner is connected.
+
+The mUSD payout Worker is deployed separately from Pages and requires its own secrets and funded treasury. Applying D1 migrations does not activate contribution rewards, create a payable balance, or send a payout.
+
+## Bandwidth silo provider activation
+
+The Android Mine page exposes the silo balance, proof confirmation, crediting and redemption controls. To activate provider settlement after a real bandwidth-delivery partner has been contracted:
+
+1. Apply migration `0006_bandwidth_silo.sql` to the existing `sigma-db` D1 database using the migration command above.
+2. Set the Pages Functions secret with `npx wrangler@4 pages secret put SIGMA_BANDWIDTH_PROVIDER_SECRET --project-name token-miner`. Do not commit the secret.
+3. Configure the provider to call `POST /api/silo/provider/update` with `Authorization: Bearer <secret>` and JSON containing `redemptionId`, `status` (`fulfilling`, `fulfilled`, `failed` or `cancelled`), and a provider reference. A fulfilled delivery must include a durable HTTPS `evidenceRef`.
+4. Failed or cancelled deliveries restore the reserved bytes through an idempotent ledger entry. Fulfilled deliveries remain consumed and are recorded in redemption history.
+
+A provider secret alone does not create bandwidth capacity or a provider relationship. Do not enable real redemption until the provider has agreed to supply and measure the corresponding network-data delivery.

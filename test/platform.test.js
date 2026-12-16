@@ -91,6 +91,9 @@ assert.match(musdWorker,/fee_quote_expires_at/);
 
 const capacitorConfig=JSON.parse(fs.readFileSync("capacitor.config.json","utf8"));
 assert.equal(capacitorConfig.appId,"com.sigma.net");
+const androidFirebaseConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
+assert.equal(androidFirebaseConfig.client[0].client_info.android_client_info.package_name,capacitorConfig.appId);
+assert.equal(androidFirebaseConfig.project_info.project_id,"sigma-data-network");
 assert.equal(capacitorConfig.appName,"SIGMA");
 assert.equal(capacitorConfig.webDir,"dist");
 assert.equal(pkg.dependencies["@capacitor/core"],"8.7.1");
@@ -100,7 +103,6 @@ assert.match(pkg.scripts["android:build"],/build-android\.js/);
 const androidWorkflow=fs.readFileSync(".github/workflows/android-apk.yml","utf8");
 assert.match(androidWorkflow,/branches: \[main\]/);
 assert.match(androidWorkflow,/pull_request:/);
-assert.match(androidWorkflow,/deployment:/);
 const androidBuildScript=fs.readFileSync("scripts/build-android.js","utf8");
 assert.match(androidBuildScript,/assembleDebug/);
 assert.match(androidBuildScript,/MAVEN_CENTRAL_MIRROR/);
@@ -108,7 +110,14 @@ assert.match(androidBuildScript,/mavenCentral\(\)/);
 assert.match(androidBuildScript,/max-workers=2/);
 assert.ok(androidBuildScript.includes(String.raw`*(\.[A-Za-z]`));
 assert.ok(androidBuildScript.includes(String.raw`source.match(/android\s*\{`));
-assert.ok(androidBuildScript.includes(String.raw`+ "\n    namespace "`));
+assert.match(androidBuildScript,/const quote = kotlin/);
+assert.match(androidBuildScript,/namespace/);
+assert.ok(!androidBuildScript.includes('const replacement = "$1" + quote'));
+assert.match(androidBuildScript,/applicationId/);
+assert.match(androidBuildScript,/defaultConfig/);
+assert.match(androidWorkflow,/npm ci --no-audit --no-fund/);
+assert.ok(androidWorkflow.includes("actions/checkout@v5"));
+assert.ok(androidWorkflow.includes("actions/setup-node@v5"));
 assert.match(androidWorkflow,/npm run android:build/);
 assert.match(androidWorkflow,/actions\/upload-artifact@v4/);
 assert.match(androidWorkflow,/softprops\/action-gh-release@v2/);
@@ -177,9 +186,9 @@ assert.match(musdClient,/wallet_watchAsset/);
 assert.match(musdClient,/refreshRegistrationStatus/);
 assert.match(musdClient,/withdraw/);
 assert.match(api,/musdPayoutWalletStatus/);
-assert.match(api,/payouts\/musd\/wallet":\{GET:/);
-assert.match(appClient,/NetworkContributionMined\(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros\)/);
-assert.match(appClient,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256\)/);
+assert.match(api,/GET.*payouts\/musd\/wallet/);
+assert.match(appClient,/NetworkContributionMined\(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros,uint256 referenceUsdtMicros\)/);
+assert.match(appClient,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256,uint256\)/);
 assert.match(appClient,/SIGMA_FIREBASE_READY/);
 assert.match(appClient,/SigmaBackground/);
 assert.match(indexHtml,/id="amountMined"/);
@@ -194,15 +203,217 @@ const economicsContract=fs.readFileSync("contracts/MineToken.sol","utf8");
 const economicsDeploy=fs.readFileSync("scripts/deploy.js","utf8");
 const economicsDoc=fs.readFileSync("docs/mining-economics.md","utf8");
 const economicsUi=fs.readFileSync("web/reward-values.js","utf8");
-assert.match(economicsContract,/INITIAL_SIGMA_PER_GIB = 50 ether/);
-assert.match(economicsContract,/REFERENCE_MUSD_MICRO_PER_GIB = 1_000_000/);
-assert.match(economicsContract,/REFERENCE_MUSD_MICRO_PER_SIGMA = 20_000/);
+assert.match(economicsContract,/INITIAL_SIGMA_PER_GIB = 1 ether/);
+assert.match(economicsContract,/REFERENCE_MUSD_MICRO_PER_GIB = 1_000_000_000/);
+assert.match(economicsContract,/REFERENCE_MUSD_MICRO_PER_SIGMA = 1_000_000_000/);
 assert.match(economicsContract,/referenceMusdMicrosForBytes/);
-assert.match(economicsContract,/rewardPerGiB == INITIAL_SIGMA_PER_GIB/);
-assert.match(economicsDeploy,/REWARD_PER_GIB is fixed at 50/);
-assert.match(economicsDoc,/not a market quote/);
-assert.match(economicsUi,/50 SIGMA = 1\.000000 MetaMask USD \(mUSD\) = 1 GiB/);
+assert.match(economicsContract,/FIXED_MAX_SUPPLY = 21_000_000 ether/);
+assert.match(economicsContract,/_mint\(address\(this\), FIXED_MAX_SUPPLY\)/);
+assert.match(economicsContract,/_transfer\(address\(this\), proof\.miner, reward\)/);
+assert.match(economicsContract,/miningReserveRemaining/);
+assert.doesNotMatch(economicsContract,/function mint\(/);
+assert.match(economicsDeploy,/maximum supply is permanently fixed at 21,000,000/);
+assert.match(economicsDeploy,/setBandwidthSilo/);
+assert.match(economicsDeploy,/setVerifier/);
+assert.match(economicsDoc,/Stablecoin settlement is separate/);
+assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \(mUSD\) \+ 1,000 USDT reference = 1 GiB/);
 assert.match(economicsUi,/does not transfer mUSD/);
-assert.match(economicsDoc,/both the SIGMA reward per GiB and its linked mUSD reference allocation are halved/);
-assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
-console.log("PASS enforced 50 SIGMA = 1 mUSD reference = 1 GiB economics");
+assert.match(economicsDoc,/SIGMA and both stablecoin reference amounts halve together/);
+assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
+assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_SIGMA = 1_000_000_000/);
+console.log("PASS fixed 21M supply and verified network mining reference economics");
+console.log("PASS enforced 1 SIGMA + 1,000 mUSD + 1,000 USDT reference per GiB economics");
+
+
+const serviceWorker=fs.readFileSync("web/service-worker.js","utf8");
+const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
+assert.match(indexHtml,/id="appSplash"/);
+assert.match(indexHtml,/assets\/favicon\.svg/);
+assert.match(indexHtml,/dismissSplash/);
+assert.match(serviceWorker,/sigma-shell-v7/);
+assert.match(serviceWorker,/assets\/favicon\.svg/);
+assert.match(relayerSource,/SIGMA staking gas sponsor/);
+assert.match(relayerSource,/forward-info/);
+assert.doesNotMatch(relayerSource,/mineWithSig|difficultyTarget|challenge\(\)/);
+assert.doesNotMatch(relayerSource,/url\.pathname === "\/relay"/);
+console.log("PASS SIGMA splash lifecycle, cache invalidation and pool-only gas sponsorship");
+
+const ciWorkflow=fs.readFileSync(".github/workflows/ci.yml","utf8");
+const deployWorkflow=fs.readFileSync(".github/workflows/deploy-cloudflare.yml","utf8");
+assert.ok(ciWorkflow.includes("actions/checkout@v5"));
+assert.ok(ciWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("actions/checkout@v5"));
+assert.ok(deployWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("d1 migrations apply sigma-db --remote"));
+assert.ok(androidWorkflow.includes("contents: read"));
+assert.ok(androidWorkflow.includes("release-apk:"));
+assert.ok(androidWorkflow.includes("contents: write"));
+assert.doesNotMatch(androidWorkflow,/^  deployment:/m);
+console.log("PASS current Actions runtimes, least-privilege Android release job and Cloudflare migration workflow");
+
+const architectureDoc=fs.readFileSync("docs/platform-architecture.md","utf8");
+const migrationDoc=fs.readFileSync("migrations/README.md","utf8");
+assert.match(architectureDoc,/sigma-db/);
+assert.match(architectureDoc,/03c3da62-9055-4cb4-9b88-e3627db833f6/);
+assert.match(migrationDoc,/migrations list sigma-db --remote/);
+assert.match(migrationDoc,/0005/);
+assert.doesNotMatch(architectureDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/\\\\n/);
+console.log("PASS Cloudflare D1 documentation matches the configured database and migration sequence");
+
+assert.ok(relayerSource.includes("!/^" + String.fromCharCode(92) + "d{1,9}$/"));
+assert.ok(relayerSource.includes("!/^" + String.fromCharCode(92) + "d{1,12}$/"));
+console.log("PASS relayer gas and deadline decimal validation");
+
+const packageConfig=JSON.parse(fs.readFileSync("package.json","utf8"));
+assert.match(packageConfig.scripts["deploy:cloudflare"],/d1 migrations apply sigma-db --remote/);
+assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy --project-name=token-miner --branch=main/);
+assert.match(deployWorkflow,/pages deploy --project-name=token-miner --branch=main/);
+console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
+
+const apiSource=fs.readFileSync("functions/api/[[path]].js","utf8");
+assert.match(apiSource,/nonce:BigInt\(rpcResult\.result\)/);
+assert.match(apiSource,/proof:responseProof/);
+assert.match(apiSource,/nonce:proof\.nonce\.toString\(\)/);
+assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
+console.log("PASS full-width uint256 nonce signing without JavaScript number truncation");
+
+assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
+assert.match(apiSource,/auditor\.toLowerCase\(\)===wallet\.toLowerCase\(\)/);
+assert.match(apiSource,/Trusted network evidence hosts are not configured/);
+console.log("PASS allowlisted evidence provenance and miner/auditor separation");
+
+assert.ok(deployWorkflow.includes("npm run check"));
+assert.ok(deployWorkflow.includes("npm run build:pages-functions"));
+console.log("PASS Cloudflare deployment preflight includes app and Pages Functions checks");
+
+assert.match(relayerSource,/executionGasLimit = estimate \+ estimate \/ 5n/);
+assert.match(relayerSource,/executionGasLimit > maxForwardGas/);
+console.log("PASS relayer gas cap includes its execution safety margin");
+
+const envExample=fs.readFileSync(".env.example","utf8");
+assert.doesNotMatch(envExample,/^(THREADS|RELAYER_TOKENS|RELAYER_MIN_FEE_BPS|MINER_PRIVATE_KEY|MINER_FEE_BPS|MINER_MAX_FEE_BPS)=/m);
+assert.match(envExample,/RELAYER_POOLS=/);
+assert.match(envExample,/RELAYER_MAX_FORWARD_GAS=600000/);
+assert.match(envExample,/RELAYER_MAX_PER_MINUTE=60/);
+console.log("PASS environment template contains only supported network-mining and staking-relayer settings");
+
+assert.match(apiSource,/body\.decision!=="verify"&&body\.decision!=="reject"/);
+assert.match(apiSource,/Trusted contribution evidence hosts are not configured/);
+assert.match(apiSource,/Evidence host is not on the trusted contribution evidence allowlist/);
+console.log("PASS strict admin decision values and trusted evidence provenance");
+
+const headersConfig=fs.readFileSync("web/_headers","utf8");
+const androidTemplateReadme=fs.readFileSync("android-template/README.md","utf8");
+const androidGoogleServicesConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
+assert.match(headersConfig,/script-src 'self' https:\/\/www\.gstatic\.com/);
+assert.match(headersConfig,/https:\/\/identitytoolkit\.googleapis\.com/);
+assert.match(headersConfig,/https:\/\/firestore\.googleapis\.com/);
+assert.match(headersConfig,/https:\/\/rpc\.linea\.build/);
+assert.match(headersConfig,/wss:\/\/firestore\.googleapis\.com/);
+assert.match(androidTemplateReadme,/com\.sigma\.net/);
+assert.doesNotMatch(androidTemplateReadme,/io\.sigma\.miner/);
+assert.equal(androidGoogleServicesConfig.client[0].client_info.android_client_info.package_name,"com.sigma.net");
+console.log("PASS production CSP permits configured Firebase and Linea services; Android Firebase package matches Capacitor");
+
+assert.match(musdWorker,/UPDATE usdt_reward_ledger SET status='paid',updated_at=\? WHERE id=\? AND status='funded'/);
+assert.match(musdWorker,/musd\.payout\.paid/);
+assert.match(musdWorker,/Post-payment ledger reconciliation failed/);
+console.log("PASS confirmed mUSD payout reconciles the funded reward ledger and audit trail");
+
+const navigation=fs.readFileSync("web/dashboard.js","utf8");
+const appShell=fs.readFileSync("web/index.html","utf8");
+const navigationStyles=fs.readFileSync("web/styles.css","utf8");
+for(const label of ["Home","Mine","Wallet","Convert"])assert.ok(appShell.includes("> "+label+"</button>")||navigation.includes("> "+label+"</button>"));
+assert.match(navigation,/view-wallet/);
+assert.match(navigation,/view-convert/);
+assert.match(appShell,/id="mainPageNavigation"/);
+assert.match(navigation,/history\.pushState/);
+assert.match(navigation,/popstate/);
+assert.match(appShell,/class="mobile-page-dock"/);
+assert.match(appShell,/id="view-staking"/);
+assert.match(navigationStyles,/\.mobile-page-dock/);
+assert.match(navigationStyles,/safe-area-inset-bottom/);
+console.log("PASS five-page Android navigation, mobile dock, browser history and retained mining modules");
+
+const appConfigSource=fs.readFileSync("web/config.js","utf8");
+assert.match(appConfigSource,/apiBaseUrl: "https:\/\/token-miner\.pages\.dev"/);
+const walletAppSource=fs.readFileSync("web/app.js","utf8");
+assert.match(walletAppSource,/referenceUsdtMicros/);
+assert.match(walletAppSource,/wallet_switchEthereumChain/);
+assert.match(walletAppSource,/ethers.parseEther\("1"\)/);
+assert.match(fs.readFileSync("web/reward-values.js","utf8"),/1,000 USDT reference/);
+const corsMiddleware=fs.readFileSync("functions/_middleware.js","utf8");
+assert.match(corsMiddleware,/capacitor:\/\/localhost/);
+assert.match(corsMiddleware,/Access-Control-Allow-Origin/);
+assert.match(appShell,/data-view="staking"/);
+assert.match(navigation,/Connect MetaMask/);
+console.log("PASS Android API origin, MetaMask handoff, five destinations and revised mining economics");
+
+const miningContract=fs.readFileSync("contracts/MineToken.sol","utf8");
+const deployScript=fs.readFileSync("scripts/deploy.js","utf8");
+assert.match(miningContract,/INITIAL_SIGMA_PER_GIB = 1 ether/);
+assert.match(miningContract,/REFERENCE_MUSD_MICRO_PER_GIB = 1_000_000_000/);
+assert.match(miningContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
+assert.match(deployScript,/ethers\.parseEther\("21000000"\)/);
+assert.doesNotMatch(deployScript,/parseEther\("50"\)|50 SIGMA\/GiB|20_000n/);
+assert.match(fs.readFileSync(".env.example","utf8"),/MAX_SUPPLY=21000000/);
+assert.match(appShell,/data-view="staking"/);
+assert.match(appShell,/id="view-staking"/);
+assert.match(navigation,/Android five-page navigation/);
+assert.match(navigationStyles,/font-weight:900/);
+assert.match(navigationStyles,/grid-template-columns:repeat\(5/);
+assert.match(navigationStyles,/display:none!important/);
+assert.match(walletAppSource,/openMetaMaskDapp/);
+assert.match(walletAppSource,/eth_requestAccounts/);
+assert.match(walletAppSource,/wallet_switchEthereumChain/);
+assert.match(fs.readFileSync("functions/_middleware.js","utf8"),/capacitor:\/\/localhost/);
+console.log("PASS 1 SIGMA + 1,000 mUSD + 1,000 USDT economics, five Android-only pages and MetaMask handoff");
+
+
+// Android mobile navigation must exist in the HTML before application scripts execute.
+const androidNavHtml = fs.readFileSync("web/index.html", "utf8");
+const androidDashboardJs = fs.readFileSync("web/dashboard.js", "utf8");
+const androidServiceWorker = fs.readFileSync("web/service-worker.js", "utf8");
+for (const destination of ["overview", "mining", "wallet", "convert", "staking"]) {
+  assert.ok(androidNavHtml.includes('data-view="' + destination + '"'), "Missing static Android navigation destination: " + destination);
+}
+assert.match(androidNavHtml, /class="mobile-page-dock"/);
+assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
+assert.match(androidServiceWorker, /sigma-shell-v7/);
+console.log("PASS static five-page Android navigation and refreshed offline app shell");
+
+
+assert.match(fs.readFileSync("web/index.html", "utf8"), /id="mainPageNavigation"/);
+for (const page of ["overview", "mining", "wallet", "convert", "staking"]) {
+  assert.ok(fs.readFileSync("web/index.html", "utf8").includes('id="view-' + page + '"'), "Missing static page: " + page);
+}
+assert.match(fs.readFileSync("web/dashboard.js", "utf8"), /document\.getElementById\("mainPageNavigation"\)/);
+assert.match(fs.readFileSync("web/styles.css", "utf8"), /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+console.log("PASS static Android five-page navigation, persistent page roots and five-column bottom dock");
+
+assert.ok(androidDashboardJs.includes('document.addEventListener("click"'));
+assert.ok(androidDashboardJs.includes("showPage(requested)"));
+assert.ok(androidDashboardJs.includes("aria-current"));
+assert.ok(androidDashboardJs.includes("SIGMA_NAVIGATION"));
+assert.ok(androidDashboardJs.includes("event.preventDefault()"));
+console.log("PASS delegated Android navigation taps, page switching and active-tab accessibility");
+
+const siloMigration=fs.readFileSync("migrations/0006_bandwidth_silo.sql","utf8");
+const siloApi=fs.readFileSync("functions/api/silo/[[path]].js","utf8");
+const siloDashboard=fs.readFileSync("web/dashboard.js","utf8");
+assert.match(siloMigration,/bandwidth_silo_ledger/);
+assert.match(siloMigration,/source_ref TEXT NOT NULL UNIQUE/);
+assert.match(siloMigration,/bandwidth_silo_redemptions/);
+assert.match(siloApi,/status!==\"confirmed\"/);
+assert.match(siloApi,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256,uint256\)/);
+assert.match(siloApi,/redemption_reserve/);
+assert.match(siloApi,/redemption_release/);
+assert.match(siloApi,/SIGMA_BANDWIDTH_PROVIDER_SECRET/);
+assert.match(siloApi,/idempotencyKey/);
+assert.match(siloDashboard,/Network bandwidth silo/);
+assert.match(siloDashboard,/siloConfirmCredit/);
+assert.match(siloDashboard,/siloRedeem/);
+assert.match(pkg.scripts.check,/functions\/api\/silo\/\[\[path\]\]\.js/);
+console.log("PASS reversible bandwidth silo ledger, on-chain proof confirmation, wallet authorization and provider redemption controls");

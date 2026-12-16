@@ -23,33 +23,40 @@ KAIA pays deployment, mining and normal transaction gas. The dashboard includes 
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
 git checkout main
-npm install
+npm ci
 cp .env.example .env
-npm test
+npm run check
 npm run build
+npm run deploy:kairos
+# After Kairos testing and independent review only:
+# set CHAIN=kaia and CONFIRM_MAINNET=YES in .env
+# npm run deploy:mainnet
 ```
 
 The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new network-proof SIGMA token deployment is required. An already-deployed PoW token is immutable and cannot be converted in place.
 
 ## Token economics
 
-The initial network-mining reference is **50 SIGMA = 1 MetaMask USD (mUSD) = 1 GiB** (1,073,741,824 independently verified bytes).
+The fixed-supply token distributes **1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB** (1,073,741,824 independently verified bytes). The SIGMA reward is transferred from a pre-minted reserve, not newly minted.
 
-- Maximum supply: 21,000,000 SIGMA
-- Initial SIGMA emission: exactly 50 SIGMA per verified GiB
-- Initial mUSD reference allocation: 1.000000 mUSD per verified GiB (mUSD has 6 decimal places)
-- Initial derived ratio: 0.020000 mUSD per SIGMA
-- Halving interval: every 210,000 cumulative verified GiB; both the SIGMA emission and its linked mUSD reference allocation halve together
-- Reward calculations are proportional to independently verified bytes and subject to integer precision, supply cap and verifier policy
+- Maximum supply: exactly 21,000,000 SIGMA, created once at deployment and held in contract reserves
+- 45% (9,450,000 SIGMA) is the mining reserve; 55% (11,550,000 SIGMA) is the owner-controlled ecosystem reserve
+- No public mint function exists; mining rewards transfer from the pre-minted mining reserve, so reward distribution never increases totalSupply
+- Initial SIGMA reward: exactly 1 SIGMA transferred per verified GiB
+- mUSD reference allocation: 1,000 mUSD per verified GiB (6-decimal micro-mUSD accounting)
+- USDT reference allocation: 1,000 USDT per verified GiB (6-decimal micro-USDT accounting)
+- Reference ratio: 1,000 mUSD and 1,000 USDT per SIGMA
+- Halving interval: every 210,000 cumulative verified GiB; SIGMA issuance and both reference amounts halve together
+- Reward calculations are proportional to independently verified bytes and subject to integer precision, available mining reserve and verifier policy. Burning permanently reduces totalSupply and does not replenish reserves
 - Default minimum session: 60 seconds; default quality threshold: 70%; default maximum proof: 1 GiB
 
-MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records the mUSD reference amount only; it cannot transfer Linea mUSD from Kaia. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
+MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records mUSD and USDT reference amounts only; it cannot transfer Linea mUSD from Kaia or transfer USDT without a separately configured payout rail. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
 
-The mUSD reference is an accounting target, not a guarantee that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
+Both stablecoin references are accounting targets, not guarantees that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
 
 ## Mining and staking
 
-Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, plus `SIGMA_API_URL`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
+CPU proof-of-work mining and its legacy token relay are retired. `scripts/miner.js` exits with an explanatory message by design. Network issuance requires a real bandwidth-serving node, two independent auditors and the verifier service described below. The optional EIP-712 relayer sponsors SIGMA staking-pool actions only; it does not mint tokens or relay mining proofs.
 
 The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 
@@ -61,23 +68,23 @@ Every submitted record starts as pending with zero eligible bytes. A wallet sign
 
 ### Cloudflare setup
 
-1. Create a separate D1 database: `npx wrangler d1 create sigma-db`.
-2. In Cloudflare Pages → token-miner → Settings → Functions → D1 database bindings, add binding name `SIGMA_DB` and select the new database.
+1. Use the SIGMA-only D1 database already configured in `wrangler.toml` (database name `sigma-db`; do not create a replacement database for routine deployment).
+2. In Cloudflare Pages → token-miner → Settings → Bindings → D1 database, verify binding name `SIGMA_DB` points to that same database ID.
 3. Set the Pages variable `SIGMA_ADMIN_WALLETS` to comma-separated administrator wallet addresses.
-4. Apply schema: `npx wrangler d1 migrations apply sigma-db --remote`.
-5. Build and deploy: `npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner`.
+4. Review pending migrations, then apply them with `npx wrangler@4 d1 migrations apply sigma-db --remote`.
+5. Build and deploy with `npm run check && npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner --branch=main`.
 6. Check `/api/health` and test on Kairos before production use.
 
-`wrangler.toml` names the D1 database `sigma-db`; confirm that its `database_id` belongs to your Cloudflare account. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
+The repository contains the configured SIGMA D1 binding. The Android app calls the Cloudflare Pages API through APP_CONFIG.apiBaseUrl (default https://token-miner.pages.dev); verify the Pages project is deployed and the Android WebView CORS origin is allowed before release.
 
 Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
 
 
-## DataX-aligned application and Cloudflare architecture
+## Android application and Cloudflare backend architecture
 
 The SIGMA web application now uses the same presentation and deployment approach as the DataX application while retaining SIGMA's mining, staking, wallet and contract behavior.
 
-- **Dashboard/framework:** responsive, vanilla HTML/CSS/JavaScript dashboard using the DataX design system (dark workspace shell, sidebar navigation, metric cards, panels, responsive tables and mobile layout). No Vite, React or framework build step is introduced.
+- **Dashboard/framework:** Android-first vanilla HTML/CSS/JavaScript interface packaged with Capacitor. The supported application UI is a mobile-only five-destination layout: Home, Mine, Wallet, Convert and Staking, with fixed bottom navigation, large touch targets and responsive typography. Cloudflare Pages remains the API/backend host and build source; desktop layout is not a supported app target.
 - **Static application:** the `web/` directory contains the dashboard, supporting pages, PWA manifest, service worker, offline page and SVG app icon.
 - **Build pipeline:** `npm run build` runs `npm run check` first, then stages the web app into a clean `dist/` directory, compiles the existing Solidity artifacts, copies the ethers browser bundle and validates required local assets. Contract compilation and the existing mining scripts remain intact.
 - **Cloudflare Pages:** repository root is the project root; use framework preset `None`, build command `npm run build`, and output directory `dist`. The root-level `functions/` directory remains the Pages Functions source.
@@ -96,7 +103,7 @@ The SIGMA web application now uses the same presentation and deployment approach
 | Build output directory | `dist` |
 | Node.js | `22` |
 
-Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. Create a separate SIGMA D1 database and attach it in **Workers & Pages → token-miner → Settings → Bindings → D1 database** with variable name `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
+Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. The SIGMA-only database is named `sigma-db` and its ID is pinned in `wrangler.toml` and `wrangler.musd-payout.toml`. Verify that Cloudflare Pages and the payout Worker both bind this same database as `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
 
 The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia network-data-mined token with its capped supply, verifier-attested issuance, gasless relayer and prefunded staking pool.
 
@@ -165,7 +172,8 @@ SIGMA's new issuance path is based on verified network contribution, not process
 ### Network verifier API
 Apply `migrations/0005_network_data_mining.sql` after migrations 0001–0004. Configure Pages secrets:
 - `SIGMA_NETWORK_VERIFIER_PRIVATE_KEY`: dedicated EIP-712 proof signer key; add its address as an authorised verifier on the deployed token.
-- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated addresses for at least two independent network auditors.
+- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated addresses for at least two independent network auditors; the miner wallet cannot act as its own auditor.
+- `SIGMA_NETWORK_EVIDENCE_HOSTS`: comma-separated exact HTTPS hostnames allowed for auditor evidence (no wildcards or untrusted arbitrary URLs). The attestation endpoint refuses to sign proofs until this allowlist is configured.
 - `SIGMA_TOKEN_ADDRESS`: the new network-mining token contract.
 - `SIGMA_CHAIN_ID`: `8217` for Kaia Mainnet or `1001` for Kairos.
 - Optional policy vars: `SIGMA_MAX_PROOF_BYTES`, `SIGMA_MIN_SESSION_SECONDS`, `SIGMA_MIN_QUALITY_BPS`.
@@ -217,9 +225,7 @@ The Capacitor build script generates the native Android project, copies the Java
 
 Android keeps the notification and service alive while the app is backgrounded, subject to Android battery, notification and foreground-service policies. The service reports status; it does not perform CPU mining or replace the independently operated bandwidth-serving node and auditor services. Mined totals are calculated from the `NetworkContributionMined` event logs scanned since the configured token deployment block; set `sigmaTokenStartBlock` in `web/config.js` to the actual deployment block for complete lifetime totals. If left at `0`, the initial scan is limited to the latest 50,000 blocks.
 
-## Operations
 
-- [Deployment](DEPLOYMENT.md)
-- [API and command line tools](docs/api.md)
-- [Testing](TESTING.md)
-- [Security](SECURITY.md)
+## Fixed-supply Kaia contract deployment
+
+The fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md) and the [step-by-step Kaia deployment runbook](docs/kaia-deployment-runbook.md). Use `npm run deploy:kairos` for testnet, `npm run deploy:mainnet` for explicitly confirmed Mainnet deployment, and `npm run verify:deployment` to check deployed contract links and configuration. The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n

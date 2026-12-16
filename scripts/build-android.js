@@ -78,26 +78,52 @@ function insertDependencies(source, kotlin) {
 function patchAndroidPackage(directory) {
   const capacitorConfig = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
   const packageName = capacitorConfig.appId;
-  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) throw new Error("Invalid Android application ID: " + packageName);
-  const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+    throw new Error("Invalid Android application ID: " + packageName);
+  }
+
+  const appGradle = ["app/build.gradle.kts", "app/build.gradle"]
+    .map(name => path.join(directory, name))
+    .find(fs.existsSync);
   if (!appGradle) throw new Error("Generated Android app Gradle file is missing.");
-  let source = fs.readFileSync(appGradle, "utf8");
+
   const kotlin = appGradle.endsWith(".kts");
-  const quote = kotlin ? `"${packageName}"` : `"${packageName}"`;
+  let source = fs.readFileSync(appGradle, "utf8");
+  const quote = kotlin ? '"' : "'";
+  const declaration = key => new RegExp(
+    "^(\\s*" + key + "\\s*(?:=\\s*)?)([\\\"'])([^\\\"']*)\\2",
+    "m"
+  );
+
   for (const key of ["namespace", "applicationId"]) {
-    const pattern = new RegExp("(^\\s*" + key + "\\s+)[\\\"\\\'][^\\\"\\\']+[\\\"\\\']", "m");
-    const replacement = "$1" + quote;
-    if (pattern.test(source)) source = source.replace(pattern, replacement);
-    else if (key === "namespace") {
+    const pattern = declaration(key);
+    if (pattern.test(source)) {
+      source = source.replace(pattern, (_match, prefix) => prefix + quote + packageName + quote);
+      continue;
+    }
+
+    if (key === "namespace") {
       const androidBlock = source.match(/android\s*\{/);
       if (!androidBlock) throw new Error("Could not locate Android Gradle configuration block.");
       const index = androidBlock.index + androidBlock[0].length;
-      source = source.slice(0, index) + "\n    namespace " + quote + source.slice(index);
+      const statement = kotlin
+        ? "\n    namespace = " + quote + packageName + quote
+        : "\n    namespace " + quote + packageName + quote;
+      source = source.slice(0, index) + statement + source.slice(index);
+      continue;
     }
+
+    const defaultConfig = source.match(/defaultConfig\s*\{/);
+    if (!defaultConfig) throw new Error("Could not locate defaultConfig block to set applicationId.");
+    const index = defaultConfig.index + defaultConfig[0].length;
+    const statement = kotlin
+      ? "\n        applicationId = " + quote + packageName + quote
+      : "\n        applicationId " + quote + packageName + quote;
+    source = source.slice(0, index) + statement + source.slice(index);
   }
+
   fs.writeFileSync(appGradle, source);
 }
-
 function patchFirebaseGradle(directory) {
   const rootGradle = ["build.gradle.kts", "build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
   const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
@@ -146,9 +172,37 @@ function patchAndroidManifest(directory) {
     const declaration = '<uses-permission android:name="' + permission + '" />';
     if (!source.includes(permission)) source = source.replace("<application", declaration + "\n    <application");
   }
+  source = source.replaceAll("io.sigma.miner.SigmaForegroundService", "com.sigma.net.SigmaForegroundService");
   if (!source.includes("SigmaForegroundService")) {
     source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
+  fs.writeFileSync(manifest, source);
+}
+
+
+function installLauncherIcon(directory) {
+  const res = path.join(directory, "app", "src", "main", "res");
+  const mipmap = path.join(res, "mipmap-anydpi-v26");
+  const legacyMipmap = path.join(res, "mipmap-anydpi");
+  const vector = path.join(res, "drawable");
+  fs.mkdirSync(mipmap, { recursive: true });
+  fs.mkdirSync(legacyMipmap, { recursive: true });
+  fs.mkdirSync(vector, { recursive: true });
+  const foreground = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#0B1D32" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/><path android:fillColor="#DCE8F2" android:pathData="M343,156l65,-67 17,17 -65,67z"/></vector>`;
+  const background = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/></vector>`;
+  const adaptive = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/sigma_launcher_background"/><foreground android:drawable="@drawable/sigma_launcher_foreground"/></adaptive-icon>`;
+  fs.writeFileSync(path.join(vector, "sigma_launcher_foreground.xml"), foreground);
+  fs.writeFileSync(path.join(vector, "sigma_launcher_background.xml"), background);
+  fs.writeFileSync(path.join(mipmap, "ic_launcher.xml"), adaptive);
+  fs.writeFileSync(path.join(mipmap, "ic_launcher_round.xml"), adaptive);
+  const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/></vector>`;
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher.xml"), legacy);
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher_round.xml"), legacy);
+  const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
+  let source = fs.readFileSync(manifest, "utf8");
+  source = source.replace(/android:icon="[^"]+"/, 'android:icon="@mipmap/ic_launcher"');
+  if (/android:roundIcon="[^"]+"/.test(source)) source = source.replace(/android:roundIcon="[^"]+"/, 'android:roundIcon="@mipmap/ic_launcher_round"');
+  else source = source.replace(/android:icon="@mipmap\/ic_launcher"/, 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"');
   fs.writeFileSync(manifest, source);
 }
 
@@ -178,6 +232,7 @@ copyAndroidTemplates();
 patchAndroidPackage(androidDir);
 patchFirebaseGradle(androidDir);
 patchAndroidManifest(androidDir);
+installLauncherIcon(androidDir);
 patchMavenRepositories(androidDir);
 if (!fs.existsSync(gradle)) {
   throw new Error("Capacitor sync completed without creating the Android Gradle wrapper.");

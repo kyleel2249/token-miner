@@ -1,213 +1,196 @@
-// Gas-sponsoring relayer for SIGMA. It submits auditor-approved network proofs (the reward always mints to
-// proof.miner) and staking actions signed by users. The relayer key never signs anything on a user's behalf.
+// Pool-only gas sponsor for SIGMA staking. CPU/proof-of-work mining relay endpoints are retired.
 const http = require("http");
 const { ethers } = require("ethers");
 
-const MAX_FEE_BPS = 5000; // retained export; network proofs are sponsored without a miner fee
-const PROOF = "(bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce)";
-const ABI = [
-  "function name() view returns (string)", "function symbol() view returns (string)",
-  "function currentReward() view returns (uint256)", "function totalVerifiedBytes() view returns (uint256)",
-  `function submitNetworkProof(${PROOF} proof,address verifier,bytes signature)`,
-];
-const bad = (status, error) => Object.assign(new Error(error), { status });
-
 const FORWARDER_ABI = [
   "function execute((address from,address to,uint256 value,uint256 gas,uint48 deadline,bytes data,bytes signature) request) payable",
-  "function verify((address from,address to,uint256 value,uint256 gas,uint48 deadline,bytes data,bytes signature) request) view returns (bool)",
   "function nonces(address) view returns (uint256)",
   "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
 ];
 const POOL_ABI = [
-  "function trustedForwarder() view returns (address)", "function stakeToken() view returns (address)", "function rewardToken() view returns (address)",
-  "function stake(uint256)", "function stakeWithPermit(uint256,uint256,uint8,bytes32,bytes32)", "function withdraw(uint256)",
-  "function claim()", "function fund(uint256,uint256)", "function fundWithPermit(uint256,uint256,uint256,uint8,bytes32,bytes32)",
+  "function trustedForwarder() view returns (address)",
+  "function stakeToken() view returns (address)",
+  "function rewardToken() view returns (address)",
+  "function stake(uint256)",
+  "function stakeWithPermit(uint256,uint256,uint8,bytes32,bytes32)",
+  "function withdraw(uint256)",
+  "function claim()",
+  "function fund(uint256,uint256)",
+  "function fundWithPermit(uint256,uint256,uint256,uint8,bytes32,bytes32)",
 ];
-// Only user-level pool actions are sponsored. Ownership transfers and anything else are refused.
 const SPONSORED = new Set(["stake", "stakeWithPermit", "withdraw", "claim", "fund", "fundWithPermit"]);
+const bad = (status, error) => Object.assign(new Error(error), { status });
 
-function createRelayer({ wallet, tokens = [], pools = [], maxForwardGas = 600000n, minBalance = 0n, maxGas = 400000n, maxPerMinerPerHour = 120,
-  maxPerMinute = 60, maxDeadlineSeconds = 3600, now = () => Date.now() }) {
-  if (!tokens.length && !pools.length) throw new Error("Configure the SIGMA RELAYER_TOKENS and/or RELAYER_POOLS address.");
-  if (tokens.length > 1 || pools.length > 1) throw new Error("SIGMA relayer accepts only one SIGMA token and one SIGMA pool.");
-  const allowed = new Map(tokens.map(t => [ethers.getAddress(t), new ethers.Contract(t, ABI, wallet)]));
+function createRelayer({
+  wallet, pools = [], maxForwardGas = 600000n, minBalance = 0n,
+  maxPerMinerPerHour = 120, maxPerMinute = 60, maxDeadlineSeconds = 3600,
+  now = () => Date.now()
+}) {
+  if (!pools.length) throw new Error("Configure RELAYER_POOLS with the SIGMA staking pool address.");
+  if (pools.length > 1) throw new Error("SIGMA relayer accepts only one SIGMA staking pool.");
   const poolIface = new ethers.Interface(POOL_ABI);
-  const allowedPools = new Map(pools.map(a => [ethers.getAddress(a), new ethers.Contract(a, POOL_ABI, wallet)]));
-  const forwarders = new Map(); // pool address -> forwarder contract, read from the pool itself
-  const forwarderFor = async addr => {
-    if (!ethers.isAddress(addr || "")) throw bad(400, "Invalid pool address");
-    const key = ethers.getAddress(addr), pool = allowedPools.get(key);
+  const allowedPools = new Map(pools.map(address => [ethers.getAddress(address), new ethers.Contract(address, POOL_ABI, wallet)]));
+  const forwarders = new Map();
+  const forwarderFor = async address => {
+    if (!ethers.isAddress(address || "")) throw bad(400, "Invalid pool address");
+    const key = ethers.getAddress(address), pool = allowedPools.get(key);
     if (!pool) throw bad(403, "Pool is not sponsored by this relayer");
     if (!forwarders.has(key)) {
       const [stakeAddress, rewardAddress] = await Promise.all([pool.stakeToken(), pool.rewardToken()]);
       if (stakeAddress.toLowerCase() !== rewardAddress.toLowerCase()) throw bad(422, "Pool must stake and reward only SIGMA (SIGMA).");
       const sigma = new ethers.Contract(stakeAddress, ["function name() view returns(string)", "function symbol() view returns(string)"], wallet);
       if (await sigma.name() !== "SIGMA" || await sigma.symbol() !== "SIGMA") throw bad(422, "Pool is not a SIGMA (SIGMA) pool.");
-      const f = await pool.trustedForwarder();
-      if (f === ethers.ZeroAddress) throw bad(422, "Pool has no trusted forwarder");
-      forwarders.set(key, new ethers.Contract(f, FORWARDER_ABI, wallet));
+      const forwarderAddress = await pool.trustedForwarder();
+      if (forwarderAddress === ethers.ZeroAddress) throw bad(422, "Pool has no trusted forwarder");
+      forwarders.set(key, new ethers.Contract(forwarderAddress, FORWARDER_ABI, wallet));
     }
     return forwarders.get(key);
   };
+
   const seen = new Map(), all = [];
   let queue = Promise.resolve();
-
-  // Sliding-window limits protect the gas budget. The per-user quota is charged only after a request
-  // simulates successfully, so junk sent in someone else's name cannot lock them out.
-  function limitGlobal() {
-    const t = now();
-    while (all.length && all[0] < t - 60000) all.shift();
+  function limit(miner) {
+    const time = now(), cutoff = time - 3600000;
+    while (all.length && all[0] < time - 60000) all.shift();
+    const mine = (seen.get(miner) || []).filter(value => value > cutoff);
     if (all.length >= maxPerMinute) throw bad(429, "Relayer busy, retry shortly");
-    all.push(t);
-  }
-  function limitMiner(miner) {
-    const t = now(), cut = t - 3600000;
-    for (const [key, times] of seen) if (times[times.length - 1] <= cut) seen.delete(key);
-    const mine = (seen.get(miner) || []).filter(x => x > cut);
-    if (mine.length >= maxPerMinerPerHour) throw bad(429, "Hourly limit for this miner reached");
-    mine.push(t); seen.set(miner, mine);
-  }
-  const token = addr => {
-    if (!ethers.isAddress(addr || "")) throw bad(400, "Invalid token address");
-    const c = allowed.get(ethers.getAddress(addr));
-    if (!c) throw bad(403, "Token is not sponsored by this relayer");
-    return c;
-  };
-  async function assertSIGMA(c) {
-    if (await c.name() !== "SIGMA" || await c.symbol() !== "SIGMA") throw bad(403, "Only SIGMA (SIGMA) is supported.");
+    if (mine.length >= maxPerMinerPerHour) throw bad(429, "Hourly limit for this wallet reached");
+    mine.push(time);
+    all.push(time);
+    seen.set(miner, mine);
   }
 
-  async function info(addr) {
-    const c = token(addr);
-    await assertSIGMA(c);
-    const [reward, total, network] = await Promise.all([c.currentReward(), c.totalVerifiedBytes(), wallet.provider.getNetwork()]);
-    if (Number(network.chainId) !== 8217 && Number(network.chainId) !== 1001) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
-    return { token: await c.getAddress(), relayer: await wallet.getAddress(), chainId: Number(network.chainId),
-      reward: reward.toString(), totalVerifiedBytes: total.toString(), method: "submitNetworkProof" };
-  }
-
-  // Sponsors a verifier-signed network proof. The contract checks every field; simulation costs nothing.
-  async function relay(body) {
-    const c = token(body?.token);
-    await assertSIGMA(c);
-    const chain = await wallet.provider.getNetwork();
-    if (![8217n, 1001n].includes(chain.chainId)) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
-    const q = body.proof;
-    if (!q || typeof q !== "object") throw bad(400, "Missing network proof");
-    if (!/^0x[0-9a-fA-F]{64}$/.test(q.taskId || "")) throw bad(400, "Invalid task ID");
-    if (!ethers.isAddress(q.miner || "") || !ethers.isAddress(body.verifier || "")) throw bad(400, "Invalid miner or verifier address");
-    const proof = { taskId: q.taskId, miner: ethers.getAddress(q.miner) };
-    for (const key of ["verifiedBytes", "durationSeconds", "qualityBps", "issuedAt", "expiresAt", "nonce"]) {
-      if (!/^\d{1,20}$/.test(String(q[key]))) throw bad(400, "Invalid " + key);
-      proof[key] = BigInt(q[key]);
-    }
-    if (!/^0x([0-9a-fA-F]{2}){1,2048}$/.test(body.signature || "")) throw bad(400, "Invalid signature");
-    const args = [proof, ethers.getAddress(body.verifier), body.signature];
-    limitGlobal();
-    let gas;
-    try { gas = await c.submitNetworkProof.estimateGas(...args); }
-    catch (e) { throw bad(422, e.reason || e.shortMessage || "Proof rejected"); }
-    if (gas > maxGas) throw bad(422, "Gas estimate above relayer limit");
-    limitMiner(proof.miner);
-    return (queue = queue.catch(() => {}).then(async () => {
-      if (minBalance > 0n && (await wallet.provider.getBalance(await wallet.getAddress())) < minBalance)
-        throw bad(503, "Relayer is out of gas funds");
-      try {
-        const receipt = await (await c.submitNetworkProof(...args, { gasLimit: gas + gas / 5n })).wait();
-        return { txHash: receipt.hash, status: receipt.status };
-      } catch (e) { wallet.reset?.(); throw bad(502, e.shortMessage || "Submission failed"); }
-    }));
-  }
   async function forwardInfo(pool, from) {
-    const f = await forwarderFor(pool);
-    if (!ethers.isAddress(from || "")) throw bad(400, "Invalid address");
-    const [nonce, d] = await Promise.all([f.nonces(from), f.eip712Domain()]);
-    return { nonce: nonce.toString(), domain: { name: d[1], version: d[2], chainId: Number(d[3]), verifyingContract: d[4] } };
+    if (!ethers.isAddress(from || "")) throw bad(400, "Invalid wallet address");
+    const forwarder = await forwarderFor(pool);
+    const network = await wallet.provider.getNetwork();
+    if (![8217n, 1001n].includes(network.chainId)) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
+    const [nonce, domain] = await Promise.all([forwarder.nonces(from), forwarder.eip712Domain()]);
+    return {
+      nonce: nonce.toString(),
+      domain: { name: domain[1], version: domain[2], chainId: Number(domain[3]), verifyingContract: domain[4] }
+    };
   }
 
   async function forward(body) {
-    const q = body?.request;
-    if (!q || typeof q !== "object") throw bad(400, "Missing request");
+    const request = body?.request;
+    if (!request || typeof request !== "object") throw bad(400, "Missing forward request");
     const network = await wallet.provider.getNetwork();
-    if (network.chainId !== 8217n && network.chainId !== 1001n) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
-    const f = await forwarderFor(q.to);
-    if (!ethers.isAddress(q.from || "")) throw bad(400, "Invalid from address");
-    if (String(q.value) !== "0") throw bad(400, "Value transfers are not sponsored");
-    if (!/^\d{1,9}$/.test(String(q.gas)) || !/^\d{1,12}$/.test(String(q.deadline))) throw bad(400, "Invalid gas or deadline");
-    if (BigInt(q.gas) > maxForwardGas) throw bad(400, "Gas above relayer limit");
-    if (!/^0x([0-9a-fA-F]{2}){4,2048}$/.test(q.data || "")) throw bad(400, "Invalid call data");
-    if (!/^0x([0-9a-fA-F]{2}){1,2048}$/.test(q.signature || "")) throw bad(400, "Invalid signature");
-    let parsed; try { parsed = poolIface.parseTransaction({ data: q.data }); } catch { parsed = null; }
-    if (!parsed || !SPONSORED.has(parsed.name)) throw bad(403, "This action is not sponsored");
-    const sec = BigInt(Math.floor(now() / 1000)), deadline = BigInt(q.deadline);
-    if (deadline < sec + 10n) throw bad(400, "Deadline too close or in the past");
-    if (deadline > sec + BigInt(maxDeadlineSeconds)) throw bad(400, "Deadline too far in the future");
-    const req = { from: ethers.getAddress(q.from), to: ethers.getAddress(q.to), value: 0n, gas: BigInt(q.gas),
-      deadline, data: q.data, signature: q.signature };
+    if (![8217n, 1001n].includes(network.chainId)) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
+    const forwarder = await forwarderFor(request.to);
+    if (!ethers.isAddress(request.from || "")) throw bad(400, "Invalid sender address");
+    if (String(request.value) !== "0") throw bad(400, "Value transfers are not sponsored");
+    if (!/^\d{1,9}$/.test(String(request.gas)) || !/^\d{1,12}$/.test(String(request.deadline))) throw bad(400, "Invalid gas or deadline");
+    if (BigInt(request.gas) > maxForwardGas) throw bad(400, "Gas above relayer limit");
+    if (!/^0x([0-9a-fA-F]{2}){4,2048}$/.test(request.data || "")) throw bad(400, "Invalid call data");
+    if (!/^0x([0-9a-fA-F]{2}){1,2048}$/.test(request.signature || "")) throw bad(400, "Invalid signature");
 
-    limitGlobal();
-    // Free simulation: wrong signer, stale nonce or a call that would revert costs the relayer nothing
-    let gas;
-    try { gas = await f.execute.estimateGas(req); }
-    catch (e) { throw bad(422, e.reason || e.shortMessage || "Request rejected"); }
-    limitMiner(req.from);
+    let parsed;
+    try { parsed = poolIface.parseTransaction({ data: request.data }); } catch { parsed = null; }
+    if (!parsed || !SPONSORED.has(parsed.name)) throw bad(403, "This action is not sponsored");
+
+    const seconds = BigInt(Math.floor(now() / 1000)), deadline = BigInt(request.deadline);
+    if (deadline < seconds + 10n) throw bad(400, "Deadline too close or in the past");
+    if (deadline > seconds + BigInt(maxDeadlineSeconds)) throw bad(400, "Deadline too far in the future");
+
+    const signedRequest = {
+      from: ethers.getAddress(request.from), to: ethers.getAddress(request.to),
+      value: 0n, gas: BigInt(request.gas), deadline,
+      data: request.data, signature: request.signature
+    };
+    limit(signedRequest.from);
+
+    let estimate;
+    try { estimate = await forwarder.execute.estimateGas(signedRequest); }
+    catch (error) { throw bad(422, error.reason || error.shortMessage || "Forward request rejected"); }
+    const executionGasLimit = estimate + estimate / 5n;
+    if (executionGasLimit > maxForwardGas) throw bad(422, "Estimated gas plus safety margin exceeds the relayer limit");
+
     return (queue = queue.catch(() => {}).then(async () => {
-      if (minBalance > 0n && (await wallet.provider.getBalance(await wallet.getAddress())) < minBalance)
+      if (minBalance > 0n && await wallet.provider.getBalance(await wallet.getAddress()) < minBalance) {
         throw bad(503, "Relayer is out of gas funds");
+      }
       try {
-        const receipt = await (await f.execute(req, { gasLimit: gas + gas / 5n })).wait();
+        const receipt = await (await forwarder.execute(signedRequest, { gasLimit: executionGasLimit })).wait();
+        if (!receipt || receipt.status !== 1) throw new Error("Forwarded transaction was reverted");
         return { txHash: receipt.hash, status: receipt.status, action: parsed.name };
-      } catch (e) { wallet.reset?.(); throw bad(502, e.shortMessage || "Submission failed"); }
+      } catch (error) {
+        wallet.reset?.();
+        throw bad(502, error.shortMessage || error.message || "Submission failed");
+      }
     }));
   }
-  return { info, relay, forwardInfo, forward, address: () => wallet.getAddress() };
+
+  return { forwardInfo, forward, address: () => wallet.getAddress() };
 }
 
 function startServer(relayer, { port = 8787, host = "127.0.0.1", corsOrigin = "" } = {}) {
-  const server = http.createServer(async (req, res) => {
-    const send = (status, obj) => {
-      const h = { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" };
-      if (corsOrigin) { h["access-control-allow-origin"] = corsOrigin; h["vary"] = "origin"; }
-      res.writeHead(status, h); res.end(JSON.stringify(obj));
+  const server = http.createServer(async (request, response) => {
+    const send = (status, body) => {
+      const headers = { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+      if (corsOrigin) { headers["access-control-allow-origin"] = corsOrigin; headers.vary = "origin"; }
+      response.writeHead(status, headers);
+      response.end(JSON.stringify(body));
     };
     try {
-      if (req.method === "OPTIONS") {
-        res.writeHead(204, corsOrigin ? { "access-control-allow-origin": corsOrigin, "access-control-allow-methods": "GET,POST",
-          "access-control-allow-headers": "content-type", vary: "origin" } : {}); return res.end();
+      if (request.method === "OPTIONS") {
+        response.writeHead(204, corsOrigin ? {
+          "access-control-allow-origin": corsOrigin,
+          "access-control-allow-methods": "GET,POST",
+          "access-control-allow-headers": "content-type",
+          vary: "origin"
+        } : {});
+        return response.end();
       }
-      const url = new URL(req.url, "http://x");
-      if (req.method === "GET" && url.pathname === "/health") return send(200, { ok: true, relayer: await relayer.address() });
-      if (req.method === "GET" && url.pathname === "/info") return send(200, await relayer.info(url.searchParams.get("token")));
-      if (req.method === "GET" && url.pathname === "/forward-info")
+      const url = new URL(request.url, "http://localhost");
+      if (request.method === "GET" && url.pathname === "/health") {
+        return send(200, { ok: true, service: "SIGMA staking gas sponsor", relayer: await relayer.address() });
+      }
+      if (request.method === "GET" && url.pathname === "/forward-info") {
         return send(200, await relayer.forwardInfo(url.searchParams.get("pool"), url.searchParams.get("from")));
-      if (req.method === "POST" && (url.pathname === "/relay" || url.pathname === "/forward")) {
-        if (!String(req.headers["content-type"] || "").startsWith("application/json")) throw bad(415, "Send application/json");
-        let size = 0; const chunks = [];
-        for await (const ch of req) { if ((size += ch.length) > 4096) throw bad(413, "Body too large"); chunks.push(ch); }
-        let body; try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { throw bad(400, "Invalid JSON"); }
-        return send(200, await (url.pathname === "/forward" ? relayer.forward(body) : relayer.relay(body)));
       }
-      send(404, { error: "Not found" });
-    } catch (e) { send(e.status || 500, { error: e.status ? e.message : "Internal error" }); }
+      if (request.method === "POST" && url.pathname === "/forward") {
+        if (!String(request.headers["content-type"] || "").startsWith("application/json")) throw bad(415, "Send application/json");
+        let size = 0;
+        const chunks = [];
+        for await (const chunk of request) {
+          size += chunk.length;
+          if (size > 4096) throw bad(413, "Body too large");
+          chunks.push(chunk);
+        }
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString()); }
+        catch { throw bad(400, "Invalid JSON"); }
+        return send(200, await relayer.forward(body));
+      }
+      return send(404, { error: "Not found" });
+    } catch (error) {
+      return send(error.status || 500, { error: error.status ? error.message : "Internal error" });
+    }
   });
-  return new Promise(r => server.listen(port, host, () => r(server)));
+  return new Promise(resolve => server.listen(port, host, () => resolve(server)));
 }
 
-module.exports = { createRelayer, startServer, MAX_FEE_BPS };
+module.exports = { createRelayer, startServer };
 
 if (require.main === module) (async () => {
   const { env, signer } = require("./common");
   await require("./chains").ensureRpc();
   const wallet = signer(process.env.RELAYER_PRIVATE_KEY ? "RELAYER_PRIVATE_KEY" : "PRIVATE_KEY");
-  const list = v => (process.env[v] || "").split(",").map(s => s.trim()).filter(Boolean);
-  const tokens = list("RELAYER_TOKENS"), pools = list("RELAYER_POOLS");
-  if (tokens.length > 1 || pools.length > 1) throw new Error("Configure only one SIGMA token and one SIGMA pool.");
-  const relayer = createRelayer({ wallet, tokens, pools,
+  const pools = (process.env.RELAYER_POOLS || "").split(",").map(value => value.trim()).filter(Boolean);
+  const relayer = createRelayer({
+    wallet,
+    pools,
     minBalance: ethers.parseEther(process.env.RELAYER_MIN_BALANCE || "0"),
-    maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120) });
-  await require("./chains").verifyChain(wallet.provider)
-    .then(() => startServer(relayer, { port: Number(process.env.RELAYER_PORT || 8787), host: process.env.RELAYER_HOST || "127.0.0.1",
-      corsOrigin: process.env.RELAYER_CORS_ORIGIN || "" }))
-    .then(async s => console.log(`Relayer ${await relayer.address()} sponsoring ${tokens.length} token(s) and ${pools.length} pool(s) on port ${s.address().port}`))
-    .catch(e => { console.error(e.message); process.exit(1); });
-})().catch(e => { console.error(e.message); process.exit(1); });
+    maxForwardGas: BigInt(process.env.RELAYER_MAX_FORWARD_GAS || "600000"),
+    maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120),
+    maxPerMinute: Number(process.env.RELAYER_MAX_PER_MINUTE || 60)
+  });
+  await require("./chains").verifyChain(wallet.provider);
+  const server = await startServer(relayer, {
+    port: Number(process.env.RELAYER_PORT || 8787),
+    host: process.env.RELAYER_HOST || "127.0.0.1",
+    corsOrigin: process.env.RELAYER_CORS_ORIGIN || ""
+  });
+  console.log(`SIGMA staking relayer ${await relayer.address()} sponsoring ${pools.length} pool(s) on port ${server.address().port}`);
+})().catch(error => { console.error(error.message); process.exit(1); });

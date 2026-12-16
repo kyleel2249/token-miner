@@ -67,12 +67,18 @@ export async function processQueue(env,deps={}){
    if(!transfer)throw new Error("Receipt did not contain the expected net mUSD Transfer event.");
    const actualGasWei=receipt.gasUsed*(receipt.gasPrice??tx.gasPrice??maxFeePerGas);
    const actualGasMicrousd=estimateGasFeeMicrousd(1n,actualGasWei,ethUsdPriceE8);
-   await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=?,gas_used=?,effective_gas_price_wei=?,actual_gas_cost_wei=?,actual_gas_cost_microusd=? WHERE id=? AND status='submitted' AND tx_hash=?").bind(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),receipt.gasUsed.toString(),(receipt.gasPrice??tx.gasPrice??maxFeePerGas).toString(),actualGasWei.toString(),actualGasMicrousd.toString(),row.id,tx.hash).run();
-   await markLedgerPaid(env,row);
+   const paidAt=Math.floor(Date.now()/1000);
+   const queuePaid=await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=?,gas_used=?,effective_gas_price_wei=?,actual_gas_cost_wei=?,actual_gas_cost_microusd=? WHERE id=? AND status='submitted' AND tx_hash=?").bind(paidAt,paidAt,receipt.gasUsed.toString(),(receipt.gasPrice??tx.gasPrice??maxFeePerGas).toString(),actualGasWei.toString(),actualGasMicrousd.toString(),row.id,tx.hash).run();
+   if(!queuePaid.meta?.changes)throw new Error("Confirmed payout could not be finalized in the payout queue; manual reconciliation required.");
+   const ledgerPaid=await env.SIGMA_DB.prepare("UPDATE usdt_reward_ledger SET status='paid',updated_at=? WHERE id=? AND status='funded'").bind(paidAt,row.reward_ledger_id).run();
+   if(!ledgerPaid.meta?.changes)throw new Error("Payout is confirmed but the funded reward ledger could not be marked paid; manual reconciliation required.");
+   await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),treasury,"musd.payout.paid",row.id,JSON.stringify({wallet:row.wallet,txHash:tx.hash,netAmountMicromusd:net.toString(),actualGasCostMicrousd:actualGasMicrousd.toString()}),paidAt).run();
   }catch(error){
+   console.error("mUSD payout processing failed",row.id,error?.message||"Unknown error");
    const current=await env.SIGMA_DB.prepare("SELECT status FROM musd_payout_queue WHERE id=?").bind(row.id).first();
    if(current?.status==="sending")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Unknown send failure").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
    else if(current?.status==="submitted")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET failure_reason=?,updated_at=? WHERE id=? AND status='submitted'").bind(String(error?.message||"Receipt pending or failed").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
+   else if(current?.status==="paid")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET failure_reason=?,updated_at=? WHERE id=? AND status='paid'").bind(String(error?.message||"Post-payment ledger reconciliation failed").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
   }
  }
 }

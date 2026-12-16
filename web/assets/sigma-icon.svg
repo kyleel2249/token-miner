@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SIGMA">
-<rect width="512" height="512" fill="#071629"/>
-<rect x="136" y="256" width="56" height="128" rx="24" fill="#56d6d1"/>
-<rect x="228" y="128" width="56" height="256" rx="24" fill="#4ba8ff"/>
-<rect x="320" y="200" width="56" height="184" rx="24" fill="#56d6d1"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><radialGradient id="bg"><stop stop-color="#173b5d"/><stop offset="1" stop-color="#061326"/></radialGradient><linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff0a3"/><stop offset=".42" stop-color="#ffc43d"/><stop offset="1" stop-color="#a65b08"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="256" cy="256" r="207" fill="none" stroke="#138bd0" stroke-width="10" opacity=".45"/>
+<circle cx="256" cy="256" r="185" fill="#0b1d32" stroke="url(#gold)" stroke-width="19"/>
+<circle cx="256" cy="256" r="157" fill="none" stroke="#ffdf83" stroke-width="5" opacity=".75"/>
+<path d="M155 157h202v43H218l77 56-77 56h139v43H155v-25l91-74-91-74z" fill="url(#gold)" stroke="#75420a" stroke-width="7" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M343 156l65-67" stroke="#e8f1fa" stroke-width="24" stroke-linecap="round"/><path d="M343 156l65-67" stroke="#b77a18" stroke-width="7" stroke-linecap="round"/>
+<path d="M377 78q38-23 72 8l-19 23-65-8z" fill="#dce8f2" stroke="#a56a12" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="397" cy="180" r="7" fill="#70d9ff" filter="url(#glow)"/>
 </svg>

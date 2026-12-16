@@ -1,33 +1,37 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071629"><meta name="description" content="SIGMA verified network-data mining, staking and Kaia network dashboard.">
 <title>SIGMA — Network Mining Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="assets/sigma-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/sigma-icon-192.png">
+<link rel="icon" type="image/svg+xml" href="./assets/favicon.svg"><link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
+<div id="appSplash" class="app-splash" role="status" aria-live="polite" aria-label="Loading SIGMA">
+  <div class="splash-content">
+    <img src="./assets/favicon.svg" alt="" width="88" height="88">
+    <strong class="splash-brand">SIGMA</strong>
+    <span class="splash-subtitle">KAIA MINING NETWORK</span>
+    <span class="splash-progress" aria-hidden="true"><span></span></span>
+  </div>
+</div>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar">
 <a class="brand" href="#overview" aria-label="SIGMA home"><span class="brand-mark"><span></span><span></span><span></span></span><span>sig<span class="brand-x">ma</span><small>KAIA MINING NETWORK</small></span></a>
 <div class="workspace-label">WORKSPACE</div>
 <nav class="nav-list" aria-label="Main navigation">
-<button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Overview</button>
-<button class="nav-item" data-view="mining"><span class="nav-icon">⌁</span> Network data mining</button>
-<button class="nav-item" data-view="staking"><span class="nav-icon">◇</span> Staking pool</button>
-<button class="nav-item" data-view="contracts"><span class="nav-icon">▦</span> Contracts</button>
-<button class="nav-item" data-view="musd"><span class="nav-icon">$</span> mUSD payouts</button>
-<a class="nav-item" href="contributions.html"><span class="nav-icon">▣</span> Contributions</a>
-<a class="nav-item" href="admin.html"><span class="nav-icon">✓</span> Admin review</a>
+<button class="nav-item active" type="button" data-view="overview"><span class="nav-icon">⌂</span> Home</button>
+<button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span> Mine</button>
+<button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span> Wallet</button>
+<button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span> Convert</button>
 </nav>
 <div class="sidebar-bottom"><div class="network-card"><div class="network-top"><span class="pulse-dot"></span> Kaia network</div><p>Wallet transactions use KAIA for gas. Mining rewards verified network data, not processor work.</p><span class="network-tag">SIGMA · CHAIN 8217 / 1001</span></div>
 <div class="profile"><div class="avatar">Σ</div><div><strong id="profileName">Wallet not connected</strong><small id="profileSub">Connect to Kaia</small></div></div></div>
 </aside>
 <main class="main-area">
-<header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Overview</strong></div><div class="top-actions"><span class="environment-pill"><i></i> Kaia · SIGMA</span></div></header>
+<header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Home</strong></div><div class="top-actions"><span class="environment-pill"><i></i> Kaia · SIGMA</span></div></header>
 <div class="demo-banner"><span class="banner-icon">ⓘ</span><span><strong>Network notice:</strong> Mining and staking submit real blockchain transactions. Confirm the network, contract addresses and KAIA gas costs before signing.</span></div>
 <section class="view active" id="view-overview">
 <div class="page-heading"><div><div class="eyebrow">KAIA · VERIFIED NETWORK CONTRIBUTIONS · SIGMA</div><h1>Mining <em>dashboard.</em></h1><p>Monitor your SIGMA miner, wallet connection and staking position.</p></div><button class="primary-button" id="connect"><span>＋</span> Connect wallet</button></div>
@@ -42,13 +46,13 @@
 <article class="panel usdt-reward-panel"><div class="panel-heading"><div><h2>USDT-primary reward valuation</h2><p>USDT is the primary accounting unit. KAIA and SIGMA are live indicative equivalents.</p></div><span class="status pending" id="rewardPriceStatus">Loading prices…</span></div><div class="reward-balance"><span>Verified USDT reward balance</span><strong>Not active</strong><small>Bandwidth verification and funded rewards are not connected yet. No earnings are being credited.</small></div><label for="usdtPreviewAmount">USDT amount to convert (preview only)</label><input id="usdtPreviewAmount" type="number" min="0" max="1000000000000" step="0.000001" value="1"><div class="wallet-line"><span>KAIA equivalent</span><strong id="usdtKaiaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>SIGMA equivalent</span><strong id="usdtSigmaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtKaiaRate">Loading…</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtSigmaRate">Loading…</strong></div><p class="fine-print" id="rewardPriceTimestamp">Market prices are indicative, not payout quotes. SIGMA remains unavailable until its exact market asset ID is configured.</p></article>
 <div class="content-grid">
 <article class="panel"><div class="panel-heading"><div><h2>Network mining control</h2><p>Independently verified bandwidth task and on-chain proof submission.</p></div><span class="status pending">NETWORK PROOFS</span></div>
-<div class="chart-summary"><strong id="hashrate">Awaiting task</strong><span>Verified network contribution state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Initial reference: 50 SIGMA = 1.000000 mUSD = 1 verified GiB · mUSD reference and SIGMA emission halve together every 210,000 verified GiB. mUSD settlement is separate on Linea and requires an activated, funded payout service.</p></div>
-<div class="heading-actions"><button class="primary-button" id="start">Start network contribution</button><button class="secondary-button" id="stop">Stop miner</button></div>
+<div class="chart-summary"><strong id="hashrate">Awaiting task</strong><span>Verified network contribution state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Target reference: 1 SIGMA + 1,000 mUSD + 1,000 USDT per 1 verified GiB. These are three separate asset amounts, not guaranteed automatic payouts. mUSD and USDT require independently funded settlement services.</p></div>
+<button class="primary-button" id="start">Start network contribution</button> <button class="secondary-button" id="stop">Stop miner</button>
 </article>
 <article class="panel"><div class="panel-heading"><div><h2>Account & network</h2><p>Connected wallet and configured chain.</p></div></div><div class="wallet-line"><span>Wallet</span><strong id="walletAddress">Not connected</strong></div><div class="wallet-line"><span>Network</span><strong id="networkName">—</strong></div><div class="wallet-line"><span>Token contract</span><strong id="tokenSummary">Not configured</strong></div><div class="wallet-line"><span>Pool contract</span><strong id="poolSummary">Not configured</strong></div></article>
 </div>
 <article class="panel table-panel"><div class="panel-heading"><div><h2>Platform modules</h2><p>Separate operational areas with independent controls.</p></div></div><div class="product-grid">
-<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>Network contribution tasks, auditor attestation and verified on-chain proof submission.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
+<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>network task status, independently audited delivery and verifier-signed on-chain proofs.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
 <div class="product-card"><div class="product-art">◇</div><h3>Staking</h3><p>Stake, withdraw and claim from a prefunded SIGMA reward pool.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="staking">Open staking</button></div></div>
 <div class="product-card"><div class="product-art">▦</div><h3>Contribution ledger</h3><p>Submit supporting records for review. Submissions start pending with zero eligible bytes.</p><div class="product-buy"><strong>Review gated</strong><a href="contributions.html">Open ledger</a></div></div>
 </div></article>
@@ -75,7 +79,7 @@
 <div class="notice-card"><strong>Deployment warning</strong><p>Contract deployment is an on-chain action that spends KAIA. Verify the selected chain and review constructor parameters before confirming.</p></div>
 <div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped, verifier-attested network-data issuance and bandwidth-based halving.</p><p>The token address is configured in Network data mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
 </section>
-<section class="view" id="view-musd">
+<section class="view" id="view-wallet">
 <div class="page-heading"><div><div class="eyebrow">REWARDS · METAMASK USD</div><h1>mUSD <em>payouts.</em></h1><p>Register your MetaMask destination for future verified bandwidth rewards.</p></div></div>
 <div class="notice-card"><strong>Linea Mainnet settlement</strong><p>MetaMask USD (mUSD) is the payout token. SIGMA mining runs on Kaia, but mUSD payouts are settled separately on Linea Mainnet (chain ID 59144). Registration only verifies wallet ownership; it does not create a reward or send funds.</p></div>
 <article class="panel settings-panel"><div class="panel-heading"><div><h2>MetaMask payout destination</h2><p>Connect the wallet that should receive mUSD.</p></div><span class="status pending" id="musdWalletStatus">NOT REGISTERED</span></div>
@@ -88,9 +92,33 @@
 <button class="primary-button full-button" id="withdrawMusd" type="button">Withdraw / send mUSD</button>
 <p class="fine-print" id="musdTxStatus">Transfers are sent directly from your connected wallet on Linea. MetaMask will display the transaction for your approval; ETH is required for gas.</p></article>
 </section>
+<section class="view" id="view-convert" aria-label="Convert"><div class="page-heading"><div><div class="eyebrow">ASSET CONVERSION</div><h1>Convert <em>assets.</em></h1><p>Review indicative values and eligible conversion routes.</p></div></div></section>
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Network-Data Mining · SIGMA v1.1.0</span></footer>
 </main></div>
+<nav class="mobile-page-dock" id="mainPageNavigation" aria-label="Main pages">
+  <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
+  <button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span><span>Mine</span></button>
+  <button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span><span>Wallet</span></button>
+  <button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span><span>Convert</span></button>
+  <button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span><span>Staking</span></button>
+</nav>
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 
+<script>
+(() => {
+  const splash = document.getElementById("appSplash");
+  if (!splash) return;
+  let dismissed = false;
+  const dismissSplash = () => {
+    if (dismissed) return;
+    dismissed = true;
+    splash.classList.add("is-hidden");
+    window.setTimeout(() => splash.remove(), 450);
+  };
+  window.addEventListener("load", dismissSplash, { once: true });
+  window.setTimeout(dismissSplash, 6000);
+  if (document.readyState === "complete") dismissSplash();
+})();
+</script>
 </body></html>
