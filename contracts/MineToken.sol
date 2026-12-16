@@ -22,8 +22,8 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
     uint256 public immutable initialReward;
     /// @notice Number of verified GiB per reward halving era.
     uint256 public immutable halvingInterval;
-    uint32 public immutable minimumSessionSeconds;
-    uint16 public immutable minimumQualityBps;
+    uint32 public minimumSessionSeconds;
+    uint16 public minimumQualityBps;
     uint256 public maxBytesPerProof;
 
     uint256 public totalVerifiedBytes;
@@ -81,8 +81,9 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         require(maxBytes > 0 && maxBytes <= 1_099_511_627_776, "invalid byte cap");
         require(minSessionSeconds > 0 && minQualityBps <= MAX_QUALITY_BPS, "invalid policy");
         maxBytesPerProof = maxBytes;
-        // Immutable constructor thresholds remain the floor; policy updates can only tighten them.
         require(minSessionSeconds >= minimumSessionSeconds && minQualityBps >= minimumQualityBps, "policy cannot be weakened");
+        minimumSessionSeconds = minSessionSeconds;
+        minimumQualityBps = minQualityBps;
         emit NetworkPolicyUpdated(maxBytes, minSessionSeconds, minQualityBps);
     }
 
