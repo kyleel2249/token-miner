@@ -216,3 +216,10 @@ body{font-size:17px;font-weight:700;-webkit-text-size-adjust:100%}
 .silo-history-row span{overflow-wrap:anywhere;color:var(--muted)}
 .silo-history-row strong{color:var(--cyan);white-space:nowrap}
 @media(max-width:420px){.silo-balance-grid{grid-template-columns:1fr}.silo-balance{padding:13px}}
+
+/* SIGMA market-price quality details */
+.market-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:16px 0;padding:12px;background:rgba(5,19,33,.24);border:1px solid var(--line);border-radius:10px}
+.market-detail{min-width:0;display:flex;flex-direction:column;gap:4px}
+.market-detail span{font-size:9px;color:var(--muted)}
+.market-detail strong{font:600 13px var(--display);color:var(--text);overflow-wrap:anywhere}
+@media(max-width:760px){.market-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.market-detail strong{font-size:12px}}
