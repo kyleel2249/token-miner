@@ -11,13 +11,13 @@
   "theme_color": "#071629",
   "icons": [
     {
-      "src": "./assets/sigma-icon.svg",
+      "src": "./assets/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "./assets/sigma-icon.svg",
+      "src": "./assets/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
