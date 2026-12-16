@@ -171,7 +171,7 @@ assert.match(api,/GET.*payouts\/musd\/wallet/);
 assert.match(appClient,/NetworkContributionMined/);
 assert.match(appClient,/SIGMA_FIREBASE_READY/);
 assert.match(appClient,/SigmaBackground/);
-assert.match(indexHtml,/id="withdrawMusd"/);
+assert.match(indexHtml,/id="amountMined"/);\nassert.match(indexHtml,/id="connectionStatus"/);\nassert.match(indexHtml,/id="withdrawMusd"/);
 assert.match(indexHtml,/id="openInMetaMask"/);
 assert.match(indexHtml,/firebase\.js/);
 console.log("PASS Firebase persistence, Linea MUSD wallet transfers, MetaMask deeplink and Android foreground service invariants");
