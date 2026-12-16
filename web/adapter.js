@@ -9,7 +9,7 @@
     "function currentReward() view returns (uint256)",
     "function rewardForBytes(uint256) view returns (uint256)",
     "function verifiers(address) view returns (bool)",
-    "function submitNetworkProof(bytes32,address,uint256,uint32,uint16,uint64,uint64,uint256,address,bytes)",
+    "function submitNetworkProof((bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce),address,bytes)",
     "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])"
   ];
   async function detect(ethers, address, signer) {
