@@ -149,7 +149,8 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
 
         emit NetworkContributionMined(
             proof.taskId, proof.miner, verifier, proof.verifiedBytes,
-            proof.durationSeconds, proof.qualityBps, reward, totalVerifiedBytes
+            proof.durationSeconds, proof.qualityBps, reward, totalVerifiedBytes,
+            referenceMusdMicrosForReward(reward)
         );
     }
 
