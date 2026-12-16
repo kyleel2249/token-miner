@@ -1,29 +1,24 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Token Miner</title><link rel="stylesheet" href="style.css"></head><body><main>
-<h1>Token Miner</h1>
+<title>Collective Miner</title><link rel="stylesheet" href="style.css"></head><body><main>
+<h1>Collective Miner</h1>
+<p>Proof-of-work mining for Collective (CLT) on Kaia.</p>
 <button id="connect">Connect wallet</button> <span id="account">Not connected</span>
-<section><h2>Contracts</h2>
-<label>Token address <input id="token" placeholder="0x…"></label>
-<label>Pool address <input id="pool" placeholder="0x…"></label>
-<label>Name for a new token <input id="name" value="Collective"></label>
-<label>Symbol <input id="symbol" value="CLT"></label>
-<label>Difficulty bits (higher is harder) <input id="bits" type="number" value="22" min="1" max="200"></label>
-<button id="deployToken">Deploy new mineable token</button>
-<label>Existing token to stake (blank uses the token above) <input id="stakeToken" placeholder="0x…"></label>
-<button id="deployPool">Deploy staking pool</button></section>
-<section><h2>Mine (proof-of-work)</h2>
-<p>Uses this device’s CPU and battery, only after you press Start. Each solution needs a wallet confirmation and gas, unless gasless mode is on.</p>
-<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign for free and let a relayer pay the gas (mining and staking)</label>
-<label>Relayer fee, % of each reward (max 25) <input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label>
-<p>Works for tokens and pools deployed from the current contracts. Others still use normal transactions.</p></div>
-<label>More mineable tokens on the same network, one address per line <textarea id="extra" rows="3"></textarea></label>
-<button id="start">Start mining</button><button id="stop">Stop</button>
+<section><h2>Collective contracts</h2>
+<label>Collective (CLT) token address <input id="token" placeholder="0x…"></label>
+<label>Collective staking pool address <input id="pool" placeholder="0x…"></label>
+<button id="deployToken">Deploy Collective (CLT)</button>
+<button id="deployPool">Deploy Collective staking pool</button></section>
+<section><h2>Mine Collective</h2>
+<p>This browser uses your device CPU only after you press Start. Each accepted solution is an on-chain transaction and requires KAIA gas unless gasless mode is configured.</p>
+<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign a mining solution and let the Collective relayer submit it</label>
+<label>Relayer fee, % of reward (max 25) <input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label></div>
+<button id="start">Start Collective mining</button><button id="stop">Stop</button>
 <p id="rate" role="status">Stopped</p></section>
-<section><h2>Stake (rewards)</h2>
-<p id="stats">Connect and enter a pool address.</p>
-<label>Amount <input id="amount" inputmode="decimal"></label>
-<button id="stake">Stake</button><button id="withdraw">Withdraw</button><button id="claim">Claim rewards</button>
+<section><h2>Collective staking</h2>
+<p id="stats">Connect wallet and enter the Collective pool address.</p>
+<label>Amount of CLT <input id="amount" inputmode="decimal"></label>
+<button id="stake">Stake CLT</button><button id="withdraw">Withdraw CLT</button><button id="claim">Claim CLT rewards</button>
 <label>Days (pool owner funding only) <input id="days" type="number" value="30" min="1"></label>
-<button id="fund">Fund rewards</button></section>
+<button id="fund">Fund CLT rewards</button></section>
 <p id="log" role="status" aria-live="polite"></p></main>
 <script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script></body></html>
