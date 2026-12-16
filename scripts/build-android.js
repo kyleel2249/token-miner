@@ -89,10 +89,10 @@ function patchAndroidPackage(directory) {
     const replacement = "$1" + quote;
     if (pattern.test(source)) source = source.replace(pattern, replacement);
     else if (key === "namespace") {
-      const androidBlock = source.match(/android\\s*\\{/);
+      const androidBlock = source.match(/android\s*\{/);
       if (!androidBlock) throw new Error("Could not locate Android Gradle configuration block.");
       const index = androidBlock.index + androidBlock[0].length;
-      source = source.slice(0, index) + "\\n    namespace " + quote + source.slice(index);
+      source = source.slice(0, index) + "\n    namespace " + quote + source.slice(index);
     }
   }
   fs.writeFileSync(appGradle, source);
