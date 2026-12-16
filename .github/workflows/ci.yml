@@ -15,7 +15,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-audit --no-fund
+      - name: Regenerate the npm lockfile from package.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install exactly from the lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Upload resolved lockfile for repository sync
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolved-package-lock
+          path: package-lock.json
+          retention-days: 1
       - run: npm run check
       - run: npm run build
       - name: Compile Cloudflare Pages Functions
