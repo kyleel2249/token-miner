@@ -11,7 +11,7 @@ const erc20 = ["function approve(address,uint256) returns (bool)", "function dec
   const pool = new ethers.Contract(env("POOL_ADDRESS"), compile().StakePool.abi, w);
   const token = async fn => new ethers.Contract(await pool[fn](), erc20, w);
   const st = await token("stakeToken"), rw = await token("rewardToken");
-  if ((await pool.stakeToken()).toLowerCase() !== (await pool.rewardToken()).toLowerCase() || await st.name() !== "Collective" || await st.symbol() !== "CLT" || await rw.name() !== "Collective" || await rw.symbol() !== "CLT") throw new Error("Only Collective (CLT)-to-Collective staking pools are supported.");
+  if ((await pool.stakeToken()).toLowerCase() !== (await pool.rewardToken()).toLowerCase() || await st.name() !== "SIGMA" || await st.symbol() !== "SIGMA" || await rw.name() !== "SIGMA" || await rw.symbol() !== "SIGMA") throw new Error("Only SIGMA (SIGMA)-to-SIGMA staking pools are supported.");
   const [sd, rd] = [await st.decimals(), await rw.decimals()];
   if (cmd === "status")
     return console.log({ staked: ethers.formatUnits(await pool.staked(me), sd), earned: ethers.formatUnits(await pool.earned(me), rd), totalStaked: ethers.formatUnits(await pool.totalStaked(), sd) });
