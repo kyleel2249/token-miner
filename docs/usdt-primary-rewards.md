@@ -28,3 +28,7 @@ Never credit a reward from a client-reported byte counter or a wallet signature 
 - The price endpoint does not require a D1 write or a token contract deployment.
 
 No wallet transaction, contract deployment, reserve funding or payout is performed by this feature.
+
+
+## Revised target economics
+The target schedule is 1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB of independently verified network data. The SIGMA token's initial on-chain emission rate is 1 SIGMA/GiB, and the contract exposes corresponding 6-decimal reference amounts for mUSD and USDT. These are reference liabilities, not automatic transfers. The existing mUSD payout service handles only separately funded queue entries; an equivalent USDT payout rail, verified token contract, funded reserve and audited reconciliation are not implemented by this policy change. Until both payout rails are independently funded and verified, the app must not display these references as available cash or mark rewards paid.
