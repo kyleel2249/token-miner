@@ -397,7 +397,7 @@ console.log("PASS delegated Android navigation taps, page switching and active-t
 
 const siloMigration=fs.readFileSync("migrations/0006_bandwidth_silo.sql","utf8");
 const siloApi=fs.readFileSync("functions/api/silo/[[path]].js","utf8");
-const dashboard=fs.readFileSync("web/dashboard.js","utf8");
+const siloDashboard=fs.readFileSync("web/dashboard.js","utf8");
 assert.match(siloMigration,/bandwidth_silo_ledger/);
 assert.match(siloMigration,/source_ref TEXT NOT NULL UNIQUE/);
 assert.match(siloMigration,/bandwidth_silo_redemptions/);
@@ -407,8 +407,8 @@ assert.match(siloApi,/redemption_reserve/);
 assert.match(siloApi,/redemption_release/);
 assert.match(siloApi,/SIGMA_BANDWIDTH_PROVIDER_SECRET/);
 assert.match(siloApi,/idempotencyKey/);
-assert.match(dashboard,/Network bandwidth silo/);
-assert.match(dashboard,/siloConfirmCredit/);
-assert.match(dashboard,/siloRedeem/);
+assert.match(siloDashboard,/Network bandwidth silo/);
+assert.match(siloDashboard,/siloConfirmCredit/);
+assert.match(siloDashboard,/siloRedeem/);
 assert.match(pkg.scripts.check,/functions\/api\/silo\/\[\[path\]\]\.js/);
 console.log("PASS reversible bandwidth silo ledger, on-chain proof confirmation, wallet authorization and provider redemption controls");
