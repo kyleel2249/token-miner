@@ -56,11 +56,13 @@ Every submitted record starts as pending with zero eligible bytes. A wallet sign
 ### Cloudflare setup
 
 1. Create a separate D1 database: `npx wrangler d1 create sigma-platform-db`.
-2. Replace the placeholder `database_id` in `wrangler.toml` with the ID returned by Cloudflare.
+2. In Cloudflare Pages → token-miner → Settings → Functions → D1 database bindings, add binding name `SIGMA_DB` and select the new database.
 3. Set the Pages variable `SIGMA_ADMIN_WALLETS` to comma-separated administrator wallet addresses.
 4. Apply schema: `npx wrangler d1 migrations apply sigma-platform-db --remote`.
 5. Build and deploy: `npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner`.
 6. Check `/api/health` and test on Kairos before production use.
+
+The repository does not contain a fabricated D1 database ID. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
 
 Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
 
