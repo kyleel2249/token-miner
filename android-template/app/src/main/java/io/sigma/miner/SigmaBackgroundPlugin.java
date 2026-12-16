@@ -1,6 +1,7 @@
 package io.sigma.miner;
 
 import android.content.Intent;
+import android.net.Uri;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -31,6 +32,23 @@ public class SigmaBackgroundPlugin extends Plugin {
         intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT, amount);
         ContextCompat.startForegroundService(getContext(), intent);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void openMetaMask(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://")) {
+            call.reject("Only an HTTPS SIGMA app URL can be opened in MetaMask.");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW,
+            Uri.parse("https://link.metamask.io/dapp/" + Uri.encode(url)));
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Could not open MetaMask. Install MetaMask Mobile and try again.", error);
+        }
     }
 
     @PluginMethod
