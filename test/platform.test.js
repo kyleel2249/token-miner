@@ -342,7 +342,7 @@ assert.match(fs.readFileSync("web/reward-values.js","utf8"),/1,000 USDT referenc
 const corsMiddleware=fs.readFileSync("functions/_middleware.js","utf8");
 assert.match(corsMiddleware,/capacitor:\/\/localhost/);
 assert.match(corsMiddleware,/Access-Control-Allow-Origin/);
-assert.match(navigation,/data-view=\\\"staking\\\"/);
+assert.match(navigation,/data-view="staking"/);
 assert.match(navigation,/Connect MetaMask/);
 console.log("PASS Android API origin, MetaMask handoff, five destinations and revised mining economics");
 
