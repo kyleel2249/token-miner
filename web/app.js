@@ -143,7 +143,10 @@ on("deployToken", async () => {
   log(`Collective (CLT) deployed: ${address}`);
 });
 on("deployPool", async () => {
-  const token = addr("token"), forwarder = await deploy(CONTRACTS.MinerForwarder, [], null);
+  const token = addr("token");
+  const clt = new ethers.Contract(token, CONTRACTS.MineToken.abi, signer);
+  if (await clt.name() !== "Collective" || await clt.symbol() !== "CLT") throw new Error("Only Collective (CLT) can be used for staking.");
+  const forwarder = await deploy(CONTRACTS.MinerForwarder, [], null);
   const poolAddress = await deploy(CONTRACTS.StakePool, [token, token, me, forwarder], "pool");
   log(`Collective staking pool deployed: ${poolAddress}`);
 });
