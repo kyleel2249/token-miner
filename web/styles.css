@@ -161,3 +161,39 @@ body{font-size:17px;font-weight:700;-webkit-text-size-adjust:100%}
 .view button,.panel button,.view a,.panel a{min-height:50px;font-size:16px;font-weight:900}
 .view input,.view select,.view textarea{min-height:52px;font-size:16px;font-weight:800;max-width:100%}
 @media(min-width:721px){body{max-width:480px;margin:0 auto}.main-area{max-width:480px!important}.mobile-page-dock{max-width:480px;left:50%!important;right:auto!important;width:100%;transform:translateX(-50%)}}
+
+
+/* Navigation hotfix: the Android dock is a real, always-visible five-button control. */
+.mobile-page-dock{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  position:fixed!important;
+  inset:auto 0 0 0!important;
+  z-index:10000!important;
+  width:100%!important;
+  max-width:100%!important;
+  transform:none!important;
+  pointer-events:auto!important;
+  touch-action:manipulation;
+  padding:8px max(6px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))!important;
+}
+.mobile-page-dock .nav-item{
+  display:flex!important;
+  min-width:0!important;
+  min-height:60px!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:3px!important;
+  padding:5px 1px!important;
+  font-size:clamp(10px,2.8vw,13px)!important;
+  font-weight:900!important;
+  line-height:1.15!important;
+  white-space:nowrap!important;
+  pointer-events:auto!important;
+  touch-action:manipulation;
+}
+.mobile-page-dock .nav-item .nav-icon{font-size:21px!important;line-height:1.1}
+.mobile-page-dock .nav-item.active{background:#183451!important;color:#ffc43d!important;box-shadow:inset 0 2px #56d6d1!important}
+.main-area{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+@media(min-width:721px){.mobile-page-dock{max-width:480px!important;left:50%!important;right:auto!important;width:100%!important;transform:translateX(-50%)!important}}
