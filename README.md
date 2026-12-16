@@ -1,6 +1,6 @@
 # SIGMA (SIGMA) — Kaia Proof-of-Work Token Miner
 
-This repository deploys and mines one application-level proof-of-work ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
+This repository deploys one application-level network-data-mined ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
 
 ## Network configuration
 
@@ -9,7 +9,7 @@ This repository deploys and mines one application-level proof-of-work ERC-20 tok
 | Kaia Mainnet | 8217 (`0x2019`) | https://public-en.node.kaia.io | https://kaiascan.io |
 | Kairos Testnet | 1001 (`0x3e9`) | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
 
-KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. Browser mining currently uses CPU, not GPU.
+KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. SIGMA rewards are based on independently verified bandwidth delivery; CPU/GPU hashing is not a source of rewards.
 
 ## Requirements
 
