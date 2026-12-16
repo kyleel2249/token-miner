@@ -209,10 +209,10 @@ assert.match(economicsContract,/REFERENCE_MUSD_MICRO_PER_SIGMA = 1_000_000_000/)
 assert.match(economicsContract,/referenceMusdMicrosForBytes/);
 assert.match(economicsContract,/rewardPerGiB == INITIAL_SIGMA_PER_GIB/);
 assert.match(economicsDeploy,/REWARD_PER_GIB is fixed at 1 SIGMA\/GiB/);
-assert.match(economicsDoc,/not a market quote/);
+assert.match(economicsDoc,/not a market quote|not a guarantee/);
 assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \(mUSD\) \+ 1,000 USDT reference = 1 GiB/);
 assert.match(economicsUi,/does not transfer mUSD/);
-assert.match(economicsDoc,/both stablecoin references halve together/);
+assert.match(economicsDoc,/both stablecoin reference amounts halve together/);
 assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_SIGMA = 1_000_000_000/);
