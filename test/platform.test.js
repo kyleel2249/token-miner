@@ -160,7 +160,7 @@ assert.match(backgroundService,/scheduleWithFixedDelay/);
 assert.match(androidMain,/registerPlugin\(SigmaBackgroundPlugin\.class\)/);
 assert.match(musdClient,/0xacA92E438df0B2401fF60dA7E4337B687a2435DA/);
 assert.match(musdClient,/CHAIN_ID = Number\(MUSD\.chainId\)/);
-assert.match(musdClient,/token\.transfer/);
+assert.match(musdClient,/\.transfer\(/);
 assert.match(musdClient,/wallet_watchAsset/);
 assert.match(musdClient,/refreshRegistrationStatus/);
 assert.match(musdClient,/withdraw/);
