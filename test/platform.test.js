@@ -230,3 +230,16 @@ assert.match(relayerSource,/forward-info/);
 assert.doesNotMatch(relayerSource,/mineWithSig|difficultyTarget|challenge\(\)/);
 assert.doesNotMatch(relayerSource,/url\.pathname === "\/relay"/);
 console.log("PASS SIGMA splash lifecycle, cache invalidation and pool-only gas sponsorship");
+
+const ciWorkflow=fs.readFileSync(".github/workflows/ci.yml","utf8");
+const deployWorkflow=fs.readFileSync(".github/workflows/deploy-cloudflare.yml","utf8");
+assert.ok(ciWorkflow.includes("actions/checkout@v5"));
+assert.ok(ciWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("actions/checkout@v5"));
+assert.ok(deployWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("d1 migrations apply sigma-db --remote"));
+assert.ok(androidWorkflow.includes("contents: read"));
+assert.ok(androidWorkflow.includes("release-apk:"));
+assert.ok(androidWorkflow.includes("contents: write"));
+assert.doesNotMatch(androidWorkflow,/^  deployment:/m);
+console.log("PASS current Actions runtimes, least-privilege Android release job and Cloudflare migration workflow");
