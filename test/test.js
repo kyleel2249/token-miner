@@ -66,12 +66,13 @@ const { ethers, compile } = require("../scripts/common");
     verifiedBytes: gib, durationSeconds: 60, qualityBps: 9000,
     issuedAt: BigInt(replayBlock.timestamp), expiresAt: BigInt(replayBlock.timestamp + 300), nonce: 0n };
   await assert.rejects(token.connect(user).submitNetworkProof(replayProof, ownerAddress, "0x"), /invalid network nonce/);
+  const boundaryMined = await mineNetwork(ownerAddress, gib);
+  assert.equal(boundaryMined.referenceMusdMicros, 1_000_000n);
+  assert.equal(await token.currentReward(), unit("25"));
   const halvingMined = await mineNetwork(ownerAddress, gib);
   assert.equal(halvingMined.referenceMusdMicros, 500_000n);
-  assert.equal(await token.currentReward(), unit("25"));
   assert.equal(await token.referenceMusdMicrosForBytes(gib), 500_000n);
   assert.equal(await token.referenceMusdMicrosForReward(unit("25")), 500_000n);
-  await mineNetwork(ownerAddress, gib);
   assert.equal(await token.balanceOf(ownerAddress), unit("125"));
   await mineNetwork(ownerAddress, gib);
   assert.equal(await token.totalSupply(), unit("150"));
