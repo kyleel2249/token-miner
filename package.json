@@ -1,6 +1,6 @@
 {
-  "name": "token-miner",
-  "version": "1.0.0",
+  "name": "collective-kaia-miner",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "test": "node test/test.js",
@@ -9,10 +9,8 @@
     "stake": "node scripts/stake.js",
     "build": "node scripts/build-web.js",
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
-    "mine:multi": "node scripts/multiminer.js",
     "relayer": "node scripts/relayer.js",
-    "mine:gasless": "node scripts/gaslessminer.js",
-    "mine:coin": "node scripts/coinminer.js"
+    "mine:gasless": "node scripts/gaslessminer.js"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
