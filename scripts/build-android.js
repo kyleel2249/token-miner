@@ -80,13 +80,13 @@ function patchFirebaseGradle(directory) {
       const classpath = rootKotlin
         ? 'classpath("com.google.gms:google-services:4.6.0")'
         : "classpath 'com.google.gms:google-services:4.6.0'";
-      const dependencyBlock = /(buildscript\\s*\\{[\\s\\S]*?dependencies\\s*\\{)/;
+      const dependencyBlock = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
       if (!dependencyBlock.test(rootSource)) throw new Error("Could not locate root buildscript dependencies for Google Services.");
-      rootSource = rootSource.replace(dependencyBlock, "$1\\n        " + classpath);
+      rootSource = rootSource.replace(dependencyBlock, "$1\n        " + classpath);
     } else {
-      const block = rootSource.match(/plugins\\s*\\{[\\s\\S]*?\\}/);
-      if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\\}\\s*$/, "    " + plugin + "\\n}"));
-      else rootSource = "plugins {\\n    " + plugin + "\\n}\\n\\n" + rootSource;
+      const block = rootSource.match(/plugins\s*\{[\s\S]*?\}/);
+      if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\}\s*$/, "    " + plugin + "\n}"));
+      else rootSource = "plugins {\n    " + plugin + "\n}\n\n" + rootSource;
     }
     fs.writeFileSync(rootGradle, rootSource);
   }
