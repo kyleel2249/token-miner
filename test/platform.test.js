@@ -62,3 +62,16 @@ assert.ok(musdClient.includes("wallet_switchEthereumChain"));
 assert.ok(musdClient.includes("personal_sign"));
 assert.ok(musdClient.includes("/api/payouts/musd/wallet"));
 console.log("PASS MetaMask mUSD destination registration and payout safety invariants");
+
+const feeMigration=fs.readFileSync("migrations/0004_musd_net_fees.sql","utf8");
+assert.match(feeMigration,/net_amount_micromusd/);
+assert.match(feeMigration,/actual_gas_cost_wei/);
+assert.match(feeMigration,/fee_breakdown_json/);
+assert.match(payoutAdapter,/gross!==fee\+net/);
+assert.match(payoutAdapter,/networkFee\+gasReserve/);
+assert.match(payoutAdapter,/netAmountMicrousd/);
+assert.match(musdWorker,/token.transfer\(row.wallet,net/);
+assert.match(musdWorker,/requiredGasReserve/);
+assert.match(musdWorker,/actual_gas_cost_microusd/);
+assert.match(musdWorker,/gas_used/);
+console.log("PASS net mUSD payouts deduct itemized network and gas reserves and audit actual gas");
