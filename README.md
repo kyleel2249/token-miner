@@ -33,7 +33,7 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 ## Token economics
 
-The target network-mining schedule is **1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB** (1,073,741,824 independently verified bytes).
+The fixed-supply token distributes **1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB** (1,073,741,824 independently verified bytes). The SIGMA reward is transferred from a pre-minted reserve, not newly minted.
 
 - Maximum supply: 21,000,000 SIGMA
 - Initial SIGMA emission: exactly 1 SIGMA per verified GiB
@@ -41,7 +41,7 @@ The target network-mining schedule is **1 SIGMA + 1,000 MetaMask USD (mUSD) refe
 - USDT reference allocation: 1,000 USDT per verified GiB (6-decimal micro-USDT accounting)
 - Reference ratio: 1,000 mUSD and 1,000 USDT per SIGMA
 - Halving interval: every 210,000 cumulative verified GiB; SIGMA issuance and both reference amounts halve together
-- Reward calculations are proportional to independently verified bytes and subject to integer precision, supply cap and verifier policy
+- Reward calculations are proportional to independently verified bytes and subject to integer precision, available mining reserve and verifier policy. Burning permanently reduces totalSupply and does not replenish reserves
 - Default minimum session: 60 seconds; default quality threshold: 70%; default maximum proof: 1 GiB
 
 MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records mUSD and USDT reference amounts only; it cannot transfer Linea mUSD from Kaia or transfer USDT without a separately configured payout rail. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
@@ -216,3 +216,4 @@ The web SDK works with the provided web app configuration. The Android build inc
 The Capacitor build script generates the native Android project, copies the Java plugin and foreground service from `android-template/`, adds notification and foreground-service permissions, and configures Firebase Gradle dependencies for either Groovy or Kotlin DSL. The foreground service displays connection state and on-chain confirmed SIGMA mining rewards in an ongoing notification. It is started only after the user starts a network contribution session and stopped when the user stops it.
 
 Android keeps the notification and service alive while the app is backgrounded, subject to Android battery, notification and foreground-service policies. The service reports status; it does not perform CPU mining or replace the independently operated bandwidth-serving node and auditor services. Mined totals are calculated from the `NetworkContributionMined` event logs scanned since the configured token deployment block; set `sigmaTokenStartBlock` in `web/config.js` to the actual deployment block for complete lifetime totals. If left at `0`, the initial scan is limited to the latest 50,000 blocks.
+\n\n## Fixed-supply Kaia contract deployment\n\nThe fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md). The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
