@@ -105,20 +105,5 @@
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 
-<script>
-(() => {
-  const splash = document.getElementById("appSplash");
-  if (!splash) return;
-  let dismissed = false;
-  const dismissSplash = () => {
-    if (dismissed) return;
-    dismissed = true;
-    splash.classList.add("is-hidden");
-    window.setTimeout(() => splash.remove(), 450);
-  };
-  window.addEventListener("load", dismissSplash, { once: true });
-  window.setTimeout(dismissSplash, 6000);
-  if (document.readyState === "complete") dismissSplash();
-})();
-</script>
+<script src="splash.js"></script>
 </body></html>

@@ -9,10 +9,10 @@
     "audit": "node scripts/auditor.js",
     "stake": "node scripts/stake.js",
     "build": "node scripts/build-web.js",
-    "deploy:cloudflare": "npm run check && npm run build && npx wrangler@4 d1 migrations apply sigma-db --remote && npx wrangler@4 pages deploy --project-name=token-miner --branch=main",
+    "deploy:cloudflare": "npm run check && npm run build && npm run build:pages-functions && npx wrangler@4 d1 migrations apply sigma-db --remote --config wrangler.toml && npx wrangler@4 pages deploy dist --project-name=token-miner --branch=main --config wrangler.toml",
     "relayer": "node scripts/relayer.js",
     "mine:gasless": "node scripts/gaslessminer.js",
-    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check web/config.js && node --check web/dashboard.js && node --check web/reward-values.js && node --check web/musd-payout.js && node --check web/firebase.js && node --check workers/musd-payout-worker.js && node --check functions/lib/musd-payout.js && node --check functions/api/prices.js && node --check web/service-worker.js && node --check scripts/build-web.js && node --check scripts/build-android.js && node --check scripts/common.js && node --check scripts/deploy.js && node --check scripts/deploy-testnet.js && node --check scripts/deploy-mainnet.js && node --check scripts/verify-deployment.js && node --check scripts/miner.js && node --check scripts/relayer.js && node --check scripts/stake.js && node --check 'functions/api/[[path]].js' && node --check 'functions/api/silo/[[path]].js' && node --check functions/api/health.js && node --check functions/api/contributions.js && node --check functions/api/contributions/challenge.js && node --check functions/api/admin/contributions/pending.js && node --check functions/api/admin/contributions/review.js && npm test",
+    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check web/config.js && node --check web/dashboard.js && node --check web/reward-values.js && node --check web/musd-payout.js && node --check web/firebase.js && node --check workers/musd-payout-worker.js && node --check functions/lib/musd-payout.js && node --check functions/api/prices.js && node --check web/service-worker.js && node --check scripts/build-web.js && node --check scripts/build-android.js && node --check scripts/common.js && node --check scripts/deploy.js && node --check scripts/deploy-testnet.js && node --check scripts/deploy-mainnet.js && node --check scripts/verify-deployment.js && node --check scripts/miner.js && node --check scripts/relayer.js && node --check scripts/stake.js && node --check 'functions/api/[[path]].js' && node --check 'functions/api/silo/[[path]].js' && node --check functions/api/health.js && node --check functions/api/contributions.js && node --check functions/api/contributions/challenge.js && node --check functions/api/admin/contributions/pending.js && node --check functions/api/admin/contributions/review.js && npm test && node --check scripts/activate-mainnet.js",
     "dev": "npm run build && npx wrangler@4 pages dev dist",
     "android:build": "npm run build && node scripts/build-android.js",
     "android:sync": "npm run build && npx cap sync android",
@@ -20,7 +20,9 @@
     "build:pages-functions": "npx wrangler@4 pages functions build ./functions --outdir ./.wrangler/pages-functions",
     "deploy:kairos": "node scripts/deploy-testnet.js",
     "deploy:mainnet": "node scripts/deploy-mainnet.js",
-    "verify:deployment": "node scripts/verify-deployment.js"
+    "verify:deployment": "node scripts/verify-deployment.js",
+    "ops:mainnet": "node scripts/activate-mainnet.js",
+    "deploy:musd-worker": "npx wrangler@4 deploy --config wrangler.musd-payout.toml"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",

@@ -31,10 +31,6 @@
     { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
     { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
   ] };
-  const GASLESS_TYPES = { Mine: [
-    { name: "miner", type: "address" }, { name: "nonce", type: "uint256" }, { name: "challenge", type: "bytes32" },
-    { name: "feeBps", type: "uint256" }, { name: "deadline", type: "uint256" } ] };
-  const gaslessDomain = (name, chainId, verifyingContract) => ({ name, version: "1", chainId: Number(chainId), verifyingContract });
   const FORWARD_TYPES = { ForwardRequest: [
     { name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" },
     { name: "gas", type: "uint256" }, { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint48" },
@@ -79,10 +75,7 @@
     const { nonce: _omit, ...body } = request;
     return relayerCall(relayerUrl, "/forward", { request: { ...body, value: "0", signature } });
   }
-  // Lets a relayer pay the gas for a signed network proof; the reward still mints to proof.miner.
-  async function relayProof({ relayerUrl, token, proof, verifier, signature }) {
-    return relayerCall(relayerUrl, "/relay", { token, proof, verifier, signature });
-  }
-  const api = { relayProof, detect, NETWORK_PROOF_TYPES, GASLESS_TYPES, gaslessDomain, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
+  // Network proofs are submitted directly by the miner; only staking actions use the trusted forwarder.
+  const api = { detect, NETWORK_PROOF_TYPES, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
   if (typeof module !== "undefined") module.exports = api; else root.ADAPTER = api;
 })(this);

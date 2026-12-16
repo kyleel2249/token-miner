@@ -116,32 +116,19 @@ async function tokenRead(config,signatureText,argument){
  if(typeof result!=="string"||!/^0x[0-9a-f]+$/i.test(result))throw new HttpError("Could not read the SIGMA contract from the Kaia RPC.",503);
  return BigInt(result);
 }
-// Signs a short-lived on-chain proof for an audited measurement.
-async function signProof(env,config,measurement){
- const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
- if(!await tokenRead(config,"verifiers(address)",verifierAddress))throw new HttpError("The API signer is not an authorised verifier on the SIGMA contract.",503);
- if(await tokenRead(config,"usedTaskIds(bytes32)",measurement.taskId))throw new HttpError("This task has already been rewarded on-chain.",409);
- const nonce=await tokenRead(config,"networkNonces(address)",measurement.wallet);
- const issuedAt=now()-15,expiresAt=issuedAt+600; // backdated: block time can trail server time
- const proof={taskId:measurement.taskId,miner:measurement.wallet,verifiedBytes:measurement.verifiedBytes,durationSeconds:measurement.durationSeconds,qualityBps:measurement.qualityBps,issuedAt,expiresAt,nonce:Number(nonce)};
- const domain={name:"SIGMA",version:"1",chainId:config.chainId,verifyingContract:config.tokenAddress};
- const types={NetworkProof:[
-  {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
-  {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
-  {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
- return {proof,signature:await verifier.signTypedData(domain,types,proof),verifierAddress};
-}
 // Only one unexpired proof per wallet nonce can exist. Settle older rows first.
 async function releaseStaleProofs(env,config,wallet){
  const nonce=await tokenRead(config,"networkNonces(address)",wallet);
- await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE wallet=? AND status IN ('signed','submitted') AND CAST(nonce AS INTEGER)<?").bind(wallet,Number(nonce)).run();
- await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
- const active=await env.SIGMA_DB.prepare("SELECT task_id,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).first();
+ const rows=await env.SIGMA_DB.prepare("SELECT task_id,nonce,status,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).all();
+ for(const row of rows.results||[]){
+  if(BigInt(row.nonce)<nonce){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(row.task_id).run();
+  }else if(row.status==="signed"&&Number(row.expires_at)<=now()){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(row.task_id).run();
+  }
+ }
+ const active=await env.SIGMA_DB.prepare("SELECT task_id FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted') LIMIT 1").bind(wallet).first();
  if(active)throw new HttpError("This wallet already has an unsubmitted proof (task "+active.task_id+"). Submit it or wait for it to expire.",409);
-}
-function proofResponse(config,signed,status=201){
- return json({taskId:signed.proof.taskId,wallet:signed.proof.miner,verifiedBytes:signed.proof.verifiedBytes,durationSeconds:signed.proof.durationSeconds,qualityBps:signed.proof.qualityBps,issuedAt:signed.proof.issuedAt,expiresAt:signed.proof.expiresAt,nonce:signed.proof.nonce,proof:signed.proof,verifier:signed.verifierAddress,
-  chainId:config.chainId,tokenAddress:config.tokenAddress,signature:signed.signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},status);
 }
 async function attestNetworkTask(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
@@ -153,6 +140,7 @@ async function attestNetworkTask(request,env) {
  if(!Number.isInteger(durationSeconds)||durationSeconds<Number(env.SIGMA_MIN_SESSION_SECONDS||60)||durationSeconds>86400)return fail("Network session duration is below the policy threshold.");
  if(!Number.isInteger(qualityBps)||qualityBps<Number(env.SIGMA_MIN_QUALITY_BPS||7000)||qualityBps>10000)return fail("Network quality is below the policy threshold.");
  if(!Number.isSafeInteger(observedAt)||Math.abs(now()-observedAt)>300)return fail("Network measurement is stale.");
+ if(observedAt<Number(task.issued_at)||durationSeconds>observedAt-Number(task.issued_at))return fail("Network session duration exceeds the issued task age.");
  let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
  const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  if(!evidenceHosts.size)return fail("Trusted network evidence hosts are not configured.",503);
@@ -160,27 +148,28 @@ async function attestNetworkTask(request,env) {
  const allow=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  const receipts=Array.isArray(body.auditorReceipts)?body.auditorReceipts:[];
  if(receipts.length<2||receipts.length>4)return fail("Two to four independent auditor signatures are required.");
- const receipt={chainId:config.chainId,tokenAddress:config.tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
- const message=networkReceiptMessage(receipt),seen=new Set(),checked=[];
+ if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)return fail("Network proof signer and SIGMA token are not configured.",503);
+ const chainId=Number(env.SIGMA_CHAIN_ID||8217);
+ if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
+ const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
+ const receipt={chainId,tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
+ const message=networkReceiptMessage(receipt),seen=new Set();
  for(const item of receipts){
   let auditor;try{auditor=getAddress(String(item.auditor||""));}catch{return fail("Invalid auditor address.");}
   if(!allow.has(auditor.toLowerCase())||seen.has(auditor.toLowerCase())||auditor.toLowerCase()===wallet.toLowerCase())return fail("Auditor is not authorised, is duplicated, or is the miner.",403);
   let recovered;try{recovered=getAddress(verifyMessage(message,String(item.signature||"")));}catch{return fail("Auditor receipt signature is invalid.");}
   if(recovered!==auditor)return fail("Auditor signature does not match the receipt.",403);
-  seen.add(auditor.toLowerCase());checked.push({auditor,signature:String(item.signature)});
+  seen.add(auditor.toLowerCase());
  }
- if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)return fail("Network proof signer and SIGMA token are not configured.",503);
- const chainId=Number(env.SIGMA_CHAIN_ID||8217);
- if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
- const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
  const rpcUrl=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
+ await releaseStaleProofs(env,{chainId,tokenAddress,rpcUrl},wallet);
  const callData=ethersId("networkNonces(address)").slice(0,10)+wallet.toLowerCase().slice(2).padStart(64,"0");
  const rpcResponse=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:tokenAddress,data:callData},"latest"]})});
  const rpcResult=await rpcResponse.json().catch(()=>({}));
  if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
- const issuedAt=now(),expiresAt=issuedAt+300;
+ const issuedAt=now()-15,expiresAt=issuedAt+600;
  const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:BigInt(rpcResult.result)};
  const domain={name:"SIGMA",version:"1",chainId,verifyingContract:tokenAddress};
  const types={NetworkProof:[
@@ -212,6 +201,12 @@ async function submitContribution(request,env){
  catch(error){if(String(error).includes("UNIQUE"))return fail("This idempotency key has already been used.",409);throw error;}
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.submitted",contributionId,JSON.stringify({source,reportedBytes,eligibleBytes:0,verificationStatus:"pending"}),now()).run();
  return json({id:contributionId,wallet,reportedBytes,eligibleBytes:0,verificationStatus:"pending",rewardAtoms:"0",message:"Recorded for review. No SIGMA reward is earned until independent verification."},201);
+}
+async function listMyContributions(request,env){
+ const body=await bodyOf(request),wallet=walletAddress(body.wallet);
+ await consumeChallenge(env,body.challengeId,wallet,"contribution",body.signature);
+ const rows=await env.SIGMA_DB.prepare("SELECT id,source,reported_bytes,eligible_bytes,verification_status,evidence_ref,verification_note,submitted_at,verified_at FROM contributions WHERE wallet=? ORDER BY submitted_at DESC LIMIT 100").bind(wallet).all();
+ return json({items:rows.results||[]});
 }
 async function listPendingContributions(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet);
@@ -248,6 +243,73 @@ async function reviewContribution(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.reviewed",contributionId,JSON.stringify({decision,eligibleBytes:decision==="verified"?eligibleBytes:0,evidenceRef,note}),now()).run();
  return json({id:contributionId,verificationStatus:decision,eligibleBytes:decision==="verified"?eligibleBytes:0,rewardAtoms:"0",message:"Verification recorded. Contribution reward issuance remains disabled pending a separately audited reward and supply-control design."});
 }
+function networkRenewalMessage(wallet, task, issuedAt, chainId) {
+ return [
+  "SIGMA network task renewal",
+  "Chain ID: "+chainId,
+  "Wallet: "+wallet,
+  "Task ID: "+task.task_id,
+  "Task issued at: "+task.issued_at,
+  "Task expires at: "+task.expires_at,
+  "Request issued at: "+issuedAt,
+  "This signature requests a fresh task only. It does not attest bandwidth or authorise token spending."
+ ].join("\n");
+}
+async function networkTaskStatus(request,env) {
+ const url=new URL(request.url),wallet=walletAddress(url.searchParams.get("wallet")||""),taskId=String(url.searchParams.get("taskId")||"");
+ if(!taskId||taskId.length>128)return fail("A valid taskId is required.");
+ const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!task)return fail("Network task was not found for this wallet.",404);
+ const row=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ let proofStatus=row?.status||null,proof=null,verifier=null,signature=null;
+ if(row&&(proofStatus==="signed"||proofStatus==="submitted")){
+  const config=chainConfig(env);
+  const [used,nonce]=await Promise.all([
+   tokenRead(config,"usedTaskIds(bytes32)",taskId),
+   tokenRead(config,"networkNonces(address)",wallet)
+  ]);
+  if(used||nonce>BigInt(row.nonce)){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(taskId).run();
+   proofStatus="confirmed";
+  }else if(Number(row.expires_at)<=now()){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(taskId).run();
+   proofStatus="expired";
+  }
+ }
+ if(row&&proofStatus==="signed"){
+  proof={taskId:row.task_id,miner:wallet,verifiedBytes:Number(row.verified_bytes),durationSeconds:Number(row.duration_seconds),
+   qualityBps:Number(row.quality_bps),issuedAt:Number(row.issued_at),expiresAt:Number(row.expires_at),nonce:String(row.nonce)};
+  verifier=row.verifier;signature=row.signature;
+ }
+ const status=task.status==="pending"&&Number(task.expires_at)<now()?"expired":task.status;
+ let renewalIssuedAt=null,renewalMessage=null;
+ if(row&&proofStatus==="expired"&&task.status==="verified"){
+  renewalIssuedAt=now();
+  renewalMessage=networkRenewalMessage(wallet,task,renewalIssuedAt,Number(env.SIGMA_CHAIN_ID||8217));
+ }
+ return json({taskId,wallet,status,proofStatus,proof,verifier,signature,expiresAt:Number(task.expires_at),renewalIssuedAt,renewalMessage});
+}
+async function renewNetworkProof(request,env) {
+ const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
+ const issuedAt=Number(body.issuedAt),signature=String(body.signature||"");
+ if(!taskId||taskId.length>128||!Number.isSafeInteger(issuedAt)||signature.length>1024)return fail("A valid task, renewal timestamp and wallet signature are required.");
+ if(issuedAt>now()+30||now()-issuedAt>300)return fail("Renewal request expired. Refresh task status and sign the new request.",409);
+ const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!task||task.status!=="verified")return fail("Only a verified task with an expired proof can be renewed.",409);
+ const proof=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!proof||proof.status!=="expired"||Number(proof.expires_at)>now())return fail("The proof is not eligible for renewal.",409);
+ const message=networkRenewalMessage(wallet,task,issuedAt,Number(env.SIGMA_CHAIN_ID||8217));
+ let recovered;try{recovered=getAddress(verifyMessage(message,signature));}catch{return fail("Renewal wallet signature is invalid.");}
+ if(recovered!==wallet)return fail("Renewal signature does not match the task wallet.",403);
+ const stamp=now(),newTaskId=randomTaskId(),expiresAt=stamp+900;
+ const changed=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='expired' WHERE task_id=? AND wallet=? AND status='verified'").bind(taskId,wallet).run();
+ if(!changed.meta?.changes)return fail("Task was already renewed or changed.",409);
+ await env.SIGMA_DB.prepare("INSERT INTO network_tasks (task_id,wallet,issued_at,expires_at,status,created_at) VALUES (?,?,?,?,'pending',?)").bind(newTaskId,wallet,stamp,expiresAt,stamp).run();
+ await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
+  .bind(id(),wallet,"network.task.renewed",newTaskId,JSON.stringify({previousTaskId:taskId,expiresAt}),stamp).run();
+ return json({taskId:newTaskId,wallet,issuedAt:stamp,expiresAt,status:"pending",message:"A new task was issued. Fresh network measurement and two independent auditor signatures are required."},201);
+}
+
 // [method, handler, requests allowed per client per minute]
 const ROUTES={
  "/api/network/challenge":{POST:[networkChallenge,20]},

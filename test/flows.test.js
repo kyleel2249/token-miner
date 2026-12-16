@@ -22,8 +22,10 @@ const adapter = require("../web/adapter");
     const c = await new ethers.ContractFactory(a.abi, a.bytecode, owner).deploy(...args);
     await c.waitForDeployment(); return c;
   };
-  const token = await deploy(art.MineToken, ["SIGMA", "SIGMA", unit("21000000"), unit("50"), 210000n, 60, 7000]);
+  const token = await deploy(art.MineToken, ["SIGMA", "SIGMA", 210000n, 60, 7000]);
   const tokenAddress = await token.getAddress();
+  const silo = await deploy(art.SigmaBandwidthSilo, [tokenAddress, await owner.getAddress()]);
+  await (await token.setBandwidthSilo(await silo.getAddress())).wait();
   const verifier = ethers.Wallet.createRandom(), auditors = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom()];
   const miner = await account(), relayerWallet = await account(), admin = await account();
   await (await token.setVerifier(verifier.address, true)).wait();
@@ -37,7 +39,7 @@ const adapter = require("../web/adapter");
   const db = createD1();
   const env = { SIGMA_DB: db, SIGMA_CHAIN_ID: "1001", SIGMA_TOKEN_ADDRESS: tokenAddress, SIGMA_RPC_URL: "http://rpc.test",
     SIGMA_NETWORK_VERIFIER_PRIVATE_KEY: verifier.privateKey, SIGMA_NETWORK_AUDITOR_ADDRESSES: auditors.map(a => a.address).join(","),
-    SIGMA_ADMIN_WALLETS: admin.address };
+    SIGMA_NETWORK_EVIDENCE_HOSTS: "evidence.test", SIGMA_ADMIN_WALLETS: admin.address };
   const { onRequest } = await import("../functions/api/[[path]].js");
   const call = async (path, body, { method = body ? "POST" : "GET", headers = {} } = {}) => {
     const response = await onRequest({ env, request: new Request("https://sigma.test" + path, { method, headers, body: body && method !== "GET" ? JSON.stringify(body) : undefined }) });
@@ -80,25 +82,27 @@ const adapter = require("../web/adapter");
 
   // expired proof can be renewed, then the CLI miner submits it
   db.raw.prepare("UPDATE network_proofs SET expires_at=1 WHERE task_id=?").run(taskId);
-  assert.equal((await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`)).data.proofStatus, "expired");
+  const expiredStatus = (await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`)).data;
+  assert.equal(expiredStatus.proofStatus, "expired");
   const submit = async ({ proof, verifier: v, signature: s }) => (await (await token.connect(miner).submitNetworkProof(proof, v, s)).wait()).hash;
-  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
-  assert.equal(await token.balanceOf(miner.address), unit("50"));
-  console.log("PASS task, dual attestation, proof retrieval, renewal and on-chain mint");
+  const renewalSignature = await miner.signMessage(expiredStatus.renewalMessage);
+  const renewed = await call("/api/network/renew", { wallet: miner.address, taskId, issuedAt: expiredStatus.renewalIssuedAt, signature: renewalSignature });
+  assert.equal(renewed.status, 201);
+  const renewedTaskId = renewed.data.taskId;
+  db.raw.prepare("UPDATE network_tasks SET issued_at=issued_at-300 WHERE task_id=?").run(renewedTaskId);
+  assert.equal((await attest(receiptFor(renewedTaskId, miner))).status, 201, "renewal requires fresh independent auditor receipts");
+  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: renewedTaskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
+  assert.equal(await token.balanceOf(miner.address), unit("1"));
+  assert.equal(await silo.availableBytes(miner.address), gib);
+  console.log("PASS task, dual attestation, proof retrieval, renewal and reserve-funded on-chain reward");
 
-  // gasless proof through the real relayer over HTTP
-  const relayer = createRelayer({ wallet: relayerWallet, tokens: [tokenAddress] });
-  const server = await startServer(relayer, { port: 0 });
-  const relayerUrl = "http://127.0.0.1:" + server.address().port;
+  // A second independently audited proof uses the next on-chain nonce and is submitted directly.
   assert.equal((await attest(receiptFor(second, miner))).status, 201);
-  const ready = (await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${second}`)).data;
-  const gasBefore = await provider.getBalance(miner.address);
-  await adapter.relayProof({ relayerUrl, token: tokenAddress, proof: ready.proof, verifier: ready.verifier, signature: ready.signature });
-  assert.equal(await token.balanceOf(miner.address), unit("100"));
-  assert.equal(await provider.getBalance(miner.address), gasBefore, "miner paid no gas");
-  await assert.rejects(adapter.relayProof({ relayerUrl, token: tokenAddress, proof: ready.proof, verifier: ready.verifier, signature: ready.signature }), /task already used|rejected/i);
-  server.close();
-  console.log("PASS gasless proof relay mints to the miner and rejects replay");
+  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: second, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
+  assert.equal(await token.balanceOf(miner.address), unit("2"));
+  assert.equal(await silo.availableBytes(miner.address), 2n * gib);
+  assert.equal(await token.totalSupply(), unit("21000000"));
+  console.log("PASS sequential audited proofs, on-chain nonce progression and Silo crediting");
 
   // --- contributions and admin review ---
   const signed = async (wallet, purpose, path, payload) => {
@@ -109,7 +113,7 @@ const adapter = require("../web/adapter");
   assert.equal(record.status, 201);
   assert.equal((await signed(miner, "contribution", "/api/contributions", { reportedBytes: 1000, idempotencyKey: "abcdefghijkl" })).status, 409);
   assert.equal((await signed(miner, "contribution", "/api/contributions/mine", {})).data.items.length, 1);
-  const review = payload => signed(admin, "admin", "/api/admin/contributions/review", { contributionId: record.data.id, evidenceRef: "ticket-1", eligibleBytes: 500, ...payload });
+  const review = payload => signed(admin, "admin", "/api/admin/contributions/review", { contributionId: record.data.id, evidenceRef: "https://evidence.test/contribution/1", eligibleBytes: 500, ...payload });
   assert.equal((await review({ decision: "typo" })).status, 400, "unknown decision must never verify");
   assert.equal((await review({ decision: "verify" })).data.verificationStatus, "verified");
   assert.equal((await review({ decision: "reject" })).status, 409);
@@ -121,19 +125,34 @@ const adapter = require("../web/adapter");
   assert.equal(last.status, 429);
   console.log("PASS per-client rate limit");
 
-  // --- halving boundary and pause ---
-  const small = await deploy(art.MineToken, ["SIGMA", "SIGMA", unit("1000"), unit("50"), 1n, 60, 7000]);
-  assert.equal(await small.rewardForBytes(2n * gib), unit("75"), "50 for the first GiB, 25 for the second");
-  await (await small.pause()).wait();
+  // --- halving boundary ---
+  const small = await deploy(art.MineToken, ["SIGMA", "SIGMA", 1n, 60, 7000]);
+  const smallSilo = await deploy(art.SigmaBandwidthSilo, [await small.getAddress(), await owner.getAddress()]);
+  await (await small.setBandwidthSilo(await smallSilo.getAddress())).wait();
   await (await small.setVerifier(verifier.address, true)).wait();
-  const t = (await provider.getBlock("latest")).timestamp;
-  const proof = { taskId: ethers.id("p"), miner: miner.address, verifiedBytes: gib, durationSeconds: 60, qualityBps: 9000, issuedAt: t, expiresAt: t + 300, nonce: 0 };
-  await assert.rejects(small.submitNetworkProof.staticCall(proof, verifier.address, "0x"), e => e.data.startsWith(ethers.id("EnforcedPause()").slice(0, 10)));
-  await assert.rejects(small.connect(miner).pause.staticCall());
-  await (await small.unpause()).wait();
-  console.log("PASS halving boundary is prorated and owner can pause issuance");
+  const smallDomain = { name: "SIGMA", version: "1", chainId, verifyingContract: await small.getAddress() };
+  const smallTypes = { NetworkProof: [
+    { name: "taskId", type: "bytes32" }, { name: "miner", type: "address" },
+    { name: "verifiedBytes", type: "uint256" }, { name: "durationSeconds", type: "uint32" },
+    { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
+    { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
+  ] };
+  const smallMine = async task => {
+    const block = await provider.getBlock("latest");
+    const proof = { taskId: ethers.id(task), miner: miner.address, verifiedBytes: gib, durationSeconds: 60,
+      qualityBps: 9000, issuedAt: BigInt(block.timestamp), expiresAt: BigInt(block.timestamp + 300),
+      nonce: await small.networkNonces(miner.address) };
+    const signature = await verifier.signTypedData(smallDomain, smallTypes, proof);
+    await (await small.submitNetworkProof(proof, verifier.address, signature)).wait();
+  };
+  await smallMine("small-first");
+  assert.equal(await small.currentReward(), unit("0.5"));
+  await smallMine("small-second");
+  assert.equal(await small.balanceOf(miner.address), unit("1.5"));
+  console.log("PASS reward halving occurs at the verified-byte boundary without minting");
 
   // --- staking: gasless stake works, idle time is not lost ---
+  await (await token.releaseEcosystemReserve(miner.address, unit("100"))).wait();
   const forwarder = await deploy(art.MinerForwarder, []);
   const newPool = async () => deploy(art.StakePool, [tokenAddress, tokenAddress, miner.address, await forwarder.getAddress()]);
   const gasless = await newPool();

@@ -1,5 +1,5 @@
-const API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
-const apiUrl=path=>API_BASE+path;
+const REWARD_API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
+const rewardApiUrl=path=>REWARD_API_BASE+path;
 (()=>{
  const $=id=>document.getElementById(id),amount=$("usdtPreviewAmount");
  const f={kaia:$("usdtKaiaEquivalent"),sigma:$("usdtSigmaEquivalent"),rk:$("usdtKaiaRate"),rs:$("usdtSigmaRate"),status:$("rewardPriceStatus"),stamp:$("rewardPriceTimestamp")};
@@ -39,7 +39,9 @@ const apiUrl=path=>API_BASE+path;
   set("volume",Number.isFinite(d.sigma?.volume24hUsd)?usd(d.sigma.volume24hUsd):"Unavailable");
   set("pools",Number.isFinite(d.sigma?.poolCount)?String(d.sigma.poolCount):"Unavailable");
   set("trades",Number.isFinite(d.sigma?.trades24h)?fmt(d.sigma.trades24h):"Unavailable");
-  set("marketCap",Number.isFinite(d.sigma?.marketCapUsd)?usd(d.sigma.marketCapUsd):"Not supplied by DEX feed");\n  set("fdv",Number.isFinite(d.sigma?.fdvUsd)?usd(d.sigma.fdvUsd):"Not supplied by DEX feed");\n  set("change",Number.isFinite(d.sigma?.priceChange24h)?d.sigma.priceChange24h.toFixed(2)+"%":"Unavailable");
+  set("marketCap",Number.isFinite(d.sigma?.marketCapUsd)?usd(d.sigma.marketCapUsd):"Not supplied by DEX feed");
+  set("fdv",Number.isFinite(d.sigma?.fdvUsd)?usd(d.sigma.fdvUsd):"Not supplied by DEX feed");
+  set("change",Number.isFinite(d.sigma?.priceChange24h)?d.sigma.priceChange24h.toFixed(2)+"%":"Unavailable");
  }
  addMarketDetails();
  addReferenceNote(".usdt-reward-panel","data-sigma-reference-economics","SIGMA / mUSD mining reference",
@@ -53,7 +55,7 @@ const apiUrl=path=>API_BASE+path;
   if(!f.status)return;
   f.status.textContent="Refreshing market rates…";
   try{
-   const r=await fetch(apiUrl("/api/prices"),{headers:{accept:"application/json"},cache:"no-store"}),d=await r.json();
+   const r=await fetch(rewardApiUrl("/api/prices"),{headers:{accept:"application/json"},cache:"no-store"}),d=await r.json();
    if(!r.ok)throw Error(d.error||"Price service unavailable");
    prices=d;f.rk.textContent=d.kaia?.perUsdt?fmt(d.kaia.perUsdt)+" KAIA / USDT":"Unavailable";
    f.rs.textContent=d.sigma?.perUsdt?fmt(d.sigma.perUsdt)+" SIGMA / USDT":(d.sigma?.reason||"Price feed not configured");

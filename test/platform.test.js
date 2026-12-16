@@ -133,7 +133,7 @@ assert.match(api,/auditorReceipts/);
 assert.match(api,/SIGMA_NETWORK_VERIFIER_PRIVATE_KEY/);
 assert.match(api,/verifyMessage\(message/);
 assert.match(networkToken,/submitNetworkProof/);
-assert.match(networkToken,/rate \* chunk \/ BYTES_PER_GIB/); // proportional per era; behaviour is covered in test.js
+assert.match(networkToken,/currentReward\(\) \* verifiedBytes \/ BYTES_PER_GIB/); // proportional reward from the current halving era; behaviour is covered in test.js
 assert.match(networkToken,/CPU mining disabled/);
 assert.doesNotMatch(api,/\\\\n  if\(request\.method/);
 console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");
@@ -186,7 +186,7 @@ assert.match(musdClient,/wallet_watchAsset/);
 assert.match(musdClient,/refreshRegistrationStatus/);
 assert.match(musdClient,/withdraw/);
 assert.match(api,/musdPayoutWalletStatus/);
-assert.match(api,/GET.*payouts\/musd\/wallet/);
+assert.match(api,/["\']\/api\/payouts\/musd\/wallet["\']:\{GET:\[musdPayoutWalletStatus/);
 assert.match(appClient,/NetworkContributionMined\(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros,uint256 referenceUsdtMicros\)/);
 assert.match(appClient,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256,uint256\)/);
 assert.match(appClient,/SIGMA_FIREBASE_READY/);
@@ -217,7 +217,7 @@ assert.match(economicsDeploy,/setBandwidthSilo/);
 assert.match(economicsDeploy,/setVerifier/);
 assert.match(economicsDoc,/Stablecoin settlement is separate/);
 assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \(mUSD\) \+ 1,000 USDT reference = 1 GiB/);
-assert.match(economicsUi,/does not transfer mUSD/);
+assert.match(economicsUi,/not funded balances or automatic transfers/);
 assert.match(economicsDoc,/SIGMA and both stablecoin reference amounts halve together/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_SIGMA = 1_000_000_000/);
@@ -229,8 +229,10 @@ const serviceWorker=fs.readFileSync("web/service-worker.js","utf8");
 const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
 assert.match(indexHtml,/id="appSplash"/);
 assert.match(indexHtml,/assets\/favicon\.svg/);
-assert.match(indexHtml,/dismissSplash/);
-assert.match(serviceWorker,/sigma-shell-v7/);
+assert.match(indexHtml,/splash\.js/);
+const splashSource=fs.readFileSync("web/splash.js","utf8");
+assert.match(splashSource,/dismissSplash/);
+assert.match(serviceWorker,/sigma-shell-v8/);
 assert.match(serviceWorker,/assets\/favicon\.svg/);
 assert.match(relayerSource,/SIGMA staking gas sponsor/);
 assert.match(relayerSource,/forward-info/);
@@ -268,8 +270,8 @@ console.log("PASS relayer gas and deadline decimal validation");
 
 const packageConfig=JSON.parse(fs.readFileSync("package.json","utf8"));
 assert.match(packageConfig.scripts["deploy:cloudflare"],/d1 migrations apply sigma-db --remote/);
-assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy --project-name=token-miner --branch=main/);
-assert.match(deployWorkflow,/pages deploy --project-name=token-miner --branch=main/);
+assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy dist --project-name=token-miner --branch=main/);
+assert.match(deployWorkflow,/pages deploy dist --project-name=token-miner --branch=main/);
 console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
 
 const apiSource=fs.readFileSync("functions/api/[[path]].js","utf8");
@@ -381,7 +383,7 @@ for (const destination of ["overview", "mining", "wallet", "convert", "staking"]
 }
 assert.match(androidNavHtml, /class="mobile-page-dock"/);
 assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
-assert.match(androidServiceWorker, /sigma-shell-v7/);
+assert.match(androidServiceWorker, /sigma-shell-v8/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
 
 

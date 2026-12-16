@@ -1,6 +1,7 @@
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=30","x-content-type-options":"nosniff"}});
 const number=(v)=>{const n=typeof v==="string"&&v.trim()!==""?Number(v):v;return typeof n==="number"&&Number.isFinite(n)&&n>0?n:null;};
-const address=(v)=>typeof v==="string"&&/^0x[a-fA-F0-9]{40}$/.test(v)&&!/^0x0{40}$/i.test(v);\nconst finite=(v)=>{const n=typeof v==="string"&&v.trim()!==""?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?n:null;};
+const address=(v)=>typeof v==="string"&&/^0x[a-fA-F0-9]{40}$/.test(v)&&!/^0x0{40}$/i.test(v);
+const finite=(v)=>{const n=typeof v==="string"&&v.trim()!==""?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?n:null;};
 const median=(values)=>{const sorted=[...values].sort((a,b)=>a-b),m=Math.floor(sorted.length/2);return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2;};
 async function coingeckoPrices(env){
  const ids=["tether","kaia",...(env.SIGMA_COINGECKO_ID?[String(env.SIGMA_COINGECKO_ID).trim().toLowerCase()]:[])];
