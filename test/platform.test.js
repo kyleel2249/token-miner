@@ -275,3 +275,7 @@ assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
 assert.match(apiSource,/auditor\.toLowerCase\(\)===wallet\.toLowerCase\(\)/);
 assert.match(apiSource,/Trusted network evidence hosts are not configured/);
 console.log("PASS allowlisted evidence provenance and miner/auditor separation");
+
+assert.ok(deployWorkflow.includes("npm run check"));
+assert.ok(deployWorkflow.includes("npm run build:pages-functions"));
+console.log("PASS Cloudflare deployment preflight includes app and Pages Functions checks");
