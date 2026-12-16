@@ -82,9 +82,15 @@ const adapter = require("../web/adapter");
 
   // expired proof can be renewed, then the CLI miner submits it
   db.raw.prepare("UPDATE network_proofs SET expires_at=1 WHERE task_id=?").run(taskId);
-  assert.equal((await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`)).data.proofStatus, "expired");
+  const expiredStatus = (await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`)).data;
+  assert.equal(expiredStatus.proofStatus, "expired");
   const submit = async ({ proof, verifier: v, signature: s }) => (await (await token.connect(miner).submitNetworkProof(proof, v, s)).wait()).hash;
-  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
+  const renewalSignature = await miner.signMessage(expiredStatus.renewalMessage);
+  const renewed = await call("/api/network/renew", { wallet: miner.address, taskId, issuedAt: expiredStatus.renewalIssuedAt, signature: renewalSignature });
+  assert.equal(renewed.status, 201);
+  const renewedTaskId = renewed.data.taskId;
+  assert.equal((await attest(receiptFor(renewedTaskId, miner))).status, 201, "renewal requires fresh independent auditor receipts");
+  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: renewedTaskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
   assert.equal(await token.balanceOf(miner.address), unit("1"));
   assert.equal(await silo.availableBytes(miner.address), gib);
   console.log("PASS task, dual attestation, proof retrieval, renewal and reserve-funded on-chain reward");
