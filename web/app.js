@@ -79,20 +79,6 @@ async function poolAction(action) {
   }
   log(`${action} confirmed`);
 }
-function solve(work, threads, contractChallenge, onHashes) {
-  return new Promise((resolve, reject) => {
-    const workers = [], base = BigInt(ethers.hexlify(ethers.randomBytes(16)));
-    const finish = v => { workers.forEach(w => w.terminate()); clearInterval(timer); cancels.delete(stop); resolve(v); };
-    const stop = () => finish(null); cancels.add(stop);
-    const timer = setInterval(async () => { try { if ((await contractChallenge()) !== work.challenge) finish(null); } catch {} }, 3000);
-    for (let i = 0; i < threads; i++) {
-      const w = new Worker("worker.js");
-      w.onmessage = ({ data }) => data.nonce ? finish(BigInt(data.nonce)) : onHashes(data.hashes);
-      w.onerror = e => { finish(null); reject(new Error(e.message || "Worker failed")); };
-      w.postMessage({ ...work, start: (base + BigInt(i)).toString(), step: threads }); workers.push(w);
-    }
-  });
-}
 async function relayerApi(path, body) {
   const r = await fetch(RELAYER + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Relayer returned ${r.status}`); return j;
@@ -111,27 +97,30 @@ async function claimGasless(t, nonce, challenge) {
 }
 function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
 async function startMining() {
-  stopMining(); need(); await requireKaia(); const id = run, address = addr("token"), threads = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
-  const t = await ADAPTER.detect(ethers, address, signer);
-  if (!t || await t.contract.name() !== "SIGMA" || await t.contract.symbol() !== "SIGMA") throw new Error("Only the deployed SIGMA (SIGMA) token can be mined.");
-  let claimed = 0;
-  while (id === run) {
-    if ((await t.reward()) === 0n) { $("rate").textContent = "SIGMA supply fully mined."; return; }
-    const [challenge, target] = await Promise.all([t.challenge(), t.target()]);
-    let hashes = 0, started = Date.now();
-    $("rate").textContent = `SIGMA mining · ${claimed} rewards`;
-    const nonce = await solve({ challenge, target: target.toString(), address: me }, threads, t.challenge, h => {
-      hashes += h; $("rate").textContent = `SIGMA · ${Math.round(hashes / ((Date.now() - started) / 1000 || 1))} H/s · ${claimed} rewards`;
-    });
-    if (id !== run) return;
-    if (nonce === null) continue;
-    const free = RELAYER && $("gasless").checked && t.gasless;
-    $("rate").textContent = free ? "Solution found · sign to submit gaslessly" : "Solution found · confirm transaction";
-    const [method, args] = t.submit(nonce, challenge, me);
-    await (queue = queue.catch(() => {}).then(() => id !== run ? null : free ? claimGasless(t, nonce, challenge) : send(t.contract, method, ...args)));
-    if (id !== run) return;
-    claimed++; log(`SIGMA mining reward confirmed (${claimed})`);
+  stopMining(); need(); await requireKaia();
+  const statusResponse = await fetch("/api/network/status", { cache: "no-store" });
+  const status = await statusResponse.json().catch(() => ({}));
+  if (!statusResponse.ok) throw new Error(status.error || "Network mining service is unavailable.");
+  if (!status.verifierConfigured || !status.auditorsConfigured) {
+    $("rate").textContent = "Network mining is awaiting verifier and auditor configuration";
+    throw new Error("CPU mining is disabled. Configure the SIGMA network verifier, token address and at least two independent auditor addresses before issuing network mining proofs.");
   }
+  const challengeResponse = await fetch("/api/network/challenge", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet: me })
+  });
+  const challenge = await challengeResponse.json();
+  if (!challengeResponse.ok) throw new Error(challenge.error || "Could not create a network task challenge.");
+  const signature = await signer.signMessage(challenge.message);
+  const taskResponse = await fetch("/api/network/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet: me, challengeId: challenge.challengeId, signature })
+  });
+  const task = await taskResponse.json();
+  if (!taskResponse.ok) throw new Error(task.error || "Could not create a network contribution task.");
+  $("rate").textContent = "Network task issued · awaiting verified delivery";
+  $("miningState").textContent = "Network task pending";
+  log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
 }
 const on = (id, fn) => ($(id).onclick = async () => {
   const b = $(id); b.disabled = true;
