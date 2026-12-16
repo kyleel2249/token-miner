@@ -124,7 +124,9 @@ contract MineToken is ERC20, ERC20Permit, ERC20Burnable, Ownable {
 
     function setMiningApplication(address application, bool enabled) external onlyOwner {
         require(application != address(0), "zero application");
+        verifiers[application] = enabled;
         authorizedMiningApplications[application] = enabled;
+        emit NetworkVerifierUpdated(application, enabled);
         emit MiningApplicationUpdated(application, enabled);
     }
 
