@@ -181,7 +181,7 @@ async function attestNetworkTask(request,env) {
  const rpcResponse=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:tokenAddress,data:callData},"latest"]})});
  const rpcResult=await rpcResponse.json().catch(()=>({}));
  if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
- const issuedAt=now(),expiresAt=issuedAt+300;
+ const issuedAt=now()-15,expiresAt=issuedAt+600;
  const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:BigInt(rpcResult.result)};
  const domain={name:"SIGMA",version:"1",chainId,verifyingContract:tokenAddress};
  const types={NetworkProof:[
