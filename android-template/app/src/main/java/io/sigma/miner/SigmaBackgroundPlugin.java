@@ -18,6 +18,15 @@ public class SigmaBackgroundPlugin extends Plugin {
         intent.setAction(SigmaForegroundService.ACTION_START);
         intent.putExtra(SigmaForegroundService.EXTRA_STATUS, status);
         intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT, amount);
+        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT_ATOMS, call.getString("amountAtoms", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_LAST_BLOCK, call.getString("lastScannedBlock", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT_ATOMS, call.getString("amountAtoms", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_TOKEN, call.getString("tokenAddress", ""));
+        intent.putExtra(SigmaForegroundService.EXTRA_WALLET, call.getString("walletAddress", ""));
+        intent.putExtra(SigmaForegroundService.EXTRA_RPC, call.getString("rpcUrl", "https://public-en.node.kaia.io"));
+        intent.putExtra(SigmaForegroundService.EXTRA_TOPIC, call.getString("eventTopic", ""));
+        intent.putExtra(SigmaForegroundService.EXTRA_LAST_BLOCK, call.getString("lastScannedBlock", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_START_BLOCK, call.getString("startBlock", "0"));
         ContextCompat.startForegroundService(getContext(), intent);
         call.resolve();
     }
