@@ -113,6 +113,7 @@
 })();
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 
+{ // block scope: app.js already owns the global name "pool"
   const mirror = (source, targets, transform = value => value) => {
     const node = document.getElementById(source);
     if (!node) return;
@@ -129,6 +130,8 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
   refreshAddresses();
   const accountNode=document.getElementById("account");
   if(accountNode)new MutationObserver(()=>{const p=document.getElementById("profileName"),s=document.getElementById("profileSub");if(p)p.textContent=accountNode.textContent.includes("Not connected")?"Wallet not connected":accountNode.textContent;if(s)s.textContent=accountNode.textContent.includes("Not connected")?"Connect to Kaia":"Wallet connected";}).observe(accountNode,{childList:true,characterData:true,subtree:true});
+
+}
 
   (()=> {
    const cfg=window.APP_CONFIG||{}, nets=cfg.networks||{}, main=nets[8217], test=nets[1001];

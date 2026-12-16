@@ -12,3 +12,6 @@
   window.setTimeout(dismissSplash, 6000);
   if (document.readyState === "complete") dismissSplash();
 })();
+
+// Loaded after app.js and dashboard.js, which guest mining extends.
+document.body.appendChild(Object.assign(document.createElement("script"), { src: "guest-mining.js" }));
