@@ -1,0 +1,16 @@
+# SIGMA bandwidth node
+
+Each auditor (two separate operators): `AUDITOR_PRIVATE_KEY=… SIGMA_API_URL=… PUBLIC_URL=https://… TOKEN_ADDRESS=0x… node node/receiver.js`
+
+Node owner: `node node/agent.js config.json`, then opt in at http://127.0.0.1:8787.
+
+```json
+{ "apiBaseUrl": "https://token-miner.pages.dev", "wallet": "0xYourPublicAddress",
+  "tokenAddress": "0x…", "chainId": 8217, "dataFile": "dataset.bin",
+  "auditors": ["https://auditor-a.example", "https://auditor-b.example"] }
+```
+
+The server must list both auditor addresses in `SIGMA_NETWORK_AUDITOR_ADDRESSES` and the first auditor's host in `SIGMA_NETWORK_EVIDENCE_HOSTS`.
+Caps count task data sent, not protocol overhead. A phone hotspot looks like Wi-Fi. Measurements are kept in `DATA_DIR` for one hour.
+
+Auditor setup: run `node node/receiver.js keygen auditor.key`, keep that file private, and start with `AUDITOR_KEY_FILE=auditor.key`. Put an HTTPS reverse proxy in front.
