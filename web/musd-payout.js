@@ -58,6 +58,22 @@
     }
     return token;
   }
+  async function refreshRegistrationStatus() {
+    if (!wallet) return;
+    try {
+      const response = await fetch("/api/payouts/musd/wallet?wallet=" + encodeURIComponent(wallet), { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Registration status unavailable.");
+      if (result.registered) {
+        setStatus("VERIFIED", "verified");
+        addressNode.textContent = wallet + " · Linea Mainnet";
+      } else {
+        setStatus("NOT REGISTERED");
+      }
+    } catch (error) {
+      console.warn("Could not restore mUSD registration status.", error);
+    }
+  }
   async function refreshBalance() {
     const t = await getToken();
     const balance = await t.balanceOf(wallet);
@@ -98,6 +114,7 @@
       setStatus("VERIFIED", "verified");
       message.textContent = "Wallet ownership verified. Eligible funded rewards can be paid to this Linea address. No spending approval was granted.";
       await refreshBalance();
+      await refreshRegistrationStatus();
     } catch (error) {
       setStatus("NOT REGISTERED");
       message.textContent = error.message || "Wallet registration failed.";
@@ -165,7 +182,7 @@
   }
   // Restore an already-authorised browser session without opening a wallet permission prompt.
   if (window.ethereum) getWallet(false).then(async () => {
-    if (Number(await provider.getNetwork().then(n => n.chainId)) === CHAIN_ID) await refreshBalance();
+    if (Number(await provider.getNetwork().then(n => n.chainId)) === CHAIN_ID) { await refreshBalance(); await refreshRegistrationStatus(); }
     else balanceNode.textContent = "Switch to Linea to view mUSD";
   }).catch(() => {});
 })();
