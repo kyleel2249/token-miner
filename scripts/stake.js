@@ -1,0 +1,26 @@
+const { compile, env, signer, send, ethers } = require("./common");
+const erc20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
+(async () => {
+  const [cmd, amount, days] = process.argv.slice(2);
+  if (!["stake", "withdraw", "claim", "fund", "status"].includes(cmd))
+    return console.log("Usage: npm run stake -- status | stake <amt> | withdraw <amt> | claim | fund <amt> <days>");
+  const w = signer(), me = await w.getAddress();
+  const pool = new ethers.Contract(env("POOL_ADDRESS"), compile().StakePool.abi, w);
+  const token = async fn => new ethers.Contract(await pool[fn](), erc20, w);
+  const st = await token("stakeToken"), rw = await token("rewardToken");
+  const [sd, rd] = [await st.decimals(), await rw.decimals()];
+  if (cmd === "status")
+    return console.log({ staked: ethers.formatUnits(await pool.staked(me), sd), earned: ethers.formatUnits(await pool.earned(me), rd), totalStaked: ethers.formatUnits(await pool.totalStaked(), sd) });
+  if (cmd !== "claim" && !(Number(amount) > 0)) throw new Error("Enter an amount above 0");
+  if (cmd === "fund" && !(Number(days) > 0)) throw new Error("Enter the number of days");
+  let tx;
+  if (cmd === "claim" && (await pool.earned(me)) === 0n) return console.log("Nothing to claim yet. Wait for another block.");
+  if (cmd === "claim") tx = await send(pool, "claim");
+  else if (cmd === "withdraw") tx = await send(pool, "withdraw", ethers.parseUnits(amount, sd));
+  else {
+    const t = cmd === "fund" ? rw : st, units = ethers.parseUnits(amount, cmd === "fund" ? rd : sd);
+    await (await t.approve(await pool.getAddress(), units)).wait();
+    tx = cmd === "fund" ? await send(pool, "fund", units, Math.round(Number(days) * 86400)) : await send(pool, "stake", units);
+  }
+  console.log("Confirmed", (await tx.wait()).hash);
+})().catch(e => { console.error(e.shortMessage || e.message); process.exit(1); });

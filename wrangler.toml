@@ -1,0 +1,3 @@
+name = "token-miner"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"

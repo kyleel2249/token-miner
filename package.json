@@ -1,0 +1,25 @@
+{
+  "name": "token-miner",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node test/test.js",
+    "deploy": "node scripts/deploy.js",
+    "mine": "node scripts/miner.js",
+    "stake": "node scripts/stake.js",
+    "build": "node scripts/build-web.js",
+    "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.2",
+    "ethers": "^6.17.0",
+    "solc": "^0.8.26"
+  },
+  "devDependencies": {
+    "ganache": "^7.9.2"
+  },
+  "overrides": {
+    "ws": "8.23.1",
+    "tmp": "0.2.7"
+  }
+}

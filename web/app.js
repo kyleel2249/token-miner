@@ -1,0 +1,135 @@
+const $ = id => document.getElementById(id);
+const ERC20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
+let signer, me, run = 0, cancel;
+
+const log = m => ($("log").textContent = m);
+const fail = e => log("Error: " + (e.shortMessage || e.message));
+for (const id of ["token", "pool"]) {
+  try { $(id).value = localStorage.getItem(id) || ""; } catch {}
+  $(id).onchange = () => { save(id); stopMining(); };
+}
+function save(id) { try { localStorage.setItem(id, $(id).value.trim()); } catch {} }
+
+function need() { if (!signer) throw new Error("Connect your wallet first"); }
+function addr(id) {
+  const v = $(id).value.trim();
+  if (!ethers.isAddress(v)) throw new Error(`Enter a valid ${id} address`);
+  return v;
+}
+function contract(art, id) { need(); return new ethers.Contract(addr(id), art.abi, signer); }
+const token = () => contract(CONTRACTS.MineToken, "token");
+const pool = () => contract(CONTRACTS.StakePool, "pool");
+// Headroom: rewards accrued between estimate and mining can add a storage write
+async function send(c, method, ...args) {
+  const gas = await c[method].estimateGas(...args);
+  return (await c[method](...args, { gasLimit: gas + 60000n })).wait();
+}
+
+async function connect() {
+  if (!window.ethereum) throw new Error("No browser wallet found. Install one such as MetaMask.");
+  const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
+  await provider.send("eth_requestAccounts", []);
+  signer = await provider.getSigner();
+  me = await signer.getAddress();
+  $("account").textContent = `${me.slice(0, 6)}…${me.slice(-4)} on chain ${(await provider.getNetwork()).chainId}`;
+  window.ethereum.on?.("accountsChanged", () => location.reload());
+  window.ethereum.on?.("chainChanged", () => location.reload());
+  await refresh();
+}
+
+async function refresh() {
+  if (!signer || !ethers.isAddress($("pool").value.trim())) return;
+  const p = pool();
+  const st = new ethers.Contract(await p.stakeToken(), ERC20, signer), rw = new ethers.Contract(await p.rewardToken(), ERC20, signer);
+  const [sd, rd, mine, earned, total] = await Promise.all([st.decimals(), rw.decimals(), p.staked(me), p.earned(me), p.totalStaked()]);
+  $("stats").textContent = `Your stake ${ethers.formatUnits(mine, sd)} · Earned ${ethers.formatUnits(earned, rd)} · Total staked ${ethers.formatUnits(total, sd)}`;
+}
+
+async function deploy(art, args, id) {
+  need();
+  log("Confirm the deployment in your wallet…");
+  const c = await new ethers.ContractFactory(art.abi, art.bytecode, signer).deploy(...args);
+  await c.waitForDeployment();
+  $(id).value = await c.getAddress(); save(id);
+  log(`Deployed ${id} at ${$(id).value}`);
+}
+
+async function poolAction(action) {
+  const p = pool();
+  if (action === "claim") {
+    if ((await p.earned(me)) === 0n) return log("Nothing to claim yet. Wait for another block.");
+    await send(p, "claim");
+  } else {
+    const t = new ethers.Contract(await p[action === "fund" ? "rewardToken" : "stakeToken"](), ERC20, signer);
+    const units = ethers.parseUnits($("amount").value.trim() || "0", await t.decimals());
+    if (units <= 0n) throw new Error("Enter an amount above 0");
+    if (action === "withdraw") await send(p, "withdraw", units);
+    else {
+      const seconds = Math.round(Number($("days").value) * 86400);
+      if (action === "fund" && !(seconds > 0)) throw new Error("Enter the number of days");
+      await send(t, "approve", await p.getAddress(), units);
+      await (action === "fund" ? send(p, "fund", units, seconds) : send(p, "stake", units));
+    }
+  }
+  log(`${action} confirmed`);
+}
+
+function solve(work, threads, onHashes) {
+  return new Promise((resolve, reject) => {
+    const workers = [], base = BigInt(ethers.hexlify(ethers.randomBytes(16)));
+    const finish = v => { workers.forEach(w => w.terminate()); clearInterval(timer); cancel = null; resolve(v); };
+    cancel = () => finish(null);
+    const timer = setInterval(async () => {
+      try { if ((await token().challenge()) !== work.challenge) finish(null); } catch {}
+    }, 3000);
+    for (let i = 0; i < threads; i++) {
+      const w = new Worker("worker.js");
+      w.onmessage = ({ data }) => data.nonce ? finish(BigInt(data.nonce)) : onHashes(data.hashes);
+      w.onerror = e => { finish(null); reject(new Error(e.message || "Worker failed")); };
+      w.postMessage({ ...work, start: (base + BigInt(i)).toString(), step: threads });
+      workers.push(w);
+    }
+  });
+}
+
+function stopMining() { run++; cancel?.(); $("rate").textContent = "Stopped"; }
+async function startMining() {
+  stopMining();
+  const id = run, t = token(), threads = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
+  while (id === run) {
+    if ((await t.currentReward()) === 0n) { log("Supply fully mined."); break; }
+    const [challenge, target] = await Promise.all([t.challenge(), t.difficultyTarget()]);
+    if (id !== run) return;
+    let hashes = 0; const t0 = Date.now();
+    $("rate").textContent = `Mining on ${threads} threads…`;
+    const nonce = await solve({ challenge, target: target.toString(), address: me }, threads, h => {
+      hashes += h;
+      $("rate").textContent = `Mining: ${Math.round(hashes / ((Date.now() - t0) / 1000 || 1))} H/s on ${threads} threads`;
+    });
+    if (id !== run) return;
+    if (nonce === null) continue;
+    log("Solution found. Confirm in your wallet…");
+    await send(t, "mine", nonce);
+    log("Block reward claimed");
+  }
+  stopMining();
+}
+
+const on = (id, fn) => ($(id).onclick = async () => {
+  const b = $(id); b.disabled = true;
+  try { await fn(); await refresh(); } catch (e) { fail(e); } finally { b.disabled = false; }
+});
+on("connect", connect);
+on("deployToken", () => {
+  const bits = Number($("bits").value);
+  if (!(bits >= 1 && bits <= 200)) throw new Error("Difficulty bits must be 1 to 200");
+  return deploy(CONTRACTS.MineToken, [$("name").value, $("symbol").value, ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60n, bits], "token");
+});
+on("deployPool", () => {
+  const reward = addr("token"), stake = $("stakeToken").value.trim() ? addr("stakeToken") : reward;
+  return deploy(CONTRACTS.StakePool, [stake, reward], "pool");
+});
+for (const a of ["stake", "withdraw", "claim", "fund"]) on(a, () => poolAction(a));
+$("start").onclick = () => startMining().catch(e => { stopMining(); fail(e); });
+$("stop").onclick = stopMining;
+setInterval(() => refresh().catch(() => {}), 15000);
