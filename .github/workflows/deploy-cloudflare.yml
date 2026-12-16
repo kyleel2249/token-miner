@@ -67,3 +67,14 @@ jobs:
           done
           echo "::error::Production health endpoint did not become healthy after deployment."
           exit 1
+
+      - name: Deploy mUSD payout Worker when explicitly enabled
+        if: ${{ vars.DEPLOY_MUSD_PAYOUT_WORKER == 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler@4 secret list --config wrangler.musd-payout.toml --format json > worker-secrets.json
+          node -e "const s=require('./worker-secrets.json'); if(!s.some(x=>x.name==='MUSD_PAYOUT_PRIVATE_KEY')) { console.error('MUSD payout Worker is not configured: MUSD_PAYOUT_PRIVATE_KEY secret is missing.'); process.exit(1); }"
+          npx wrangler@4 deploy --config wrangler.musd-payout.toml
