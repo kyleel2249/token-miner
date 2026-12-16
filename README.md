@@ -55,3 +55,31 @@ Ordinary ERC-20 tokens have no mining functions and are skipped. CPU threads are
 
 Or set TOKEN_ADDRESSES (comma-separated). In the dashboard, list extra addresses in the Mine panel.
 Every solution is its own transaction and costs gas. On mainnet, GPU miners will usually beat this CPU miner.
+
+## Gasless mining (no ETH needed to mine)
+A miner finds work on their own CPU and signs a free EIP-712 message. A relayer submits it and pays the gas.
+The work hash is bound to the miner's address, so a relayer can never redirect a reward to itself. The miner picks a
+fee (0 to 50% is the contract hard cap; the client defaults to 10%) that the relayer keeps, and the fee is part of what the
+miner signs. Signatures cover the current challenge, so they work once and cannot be replayed.
+
+Contract entry points on `MineToken`: `mineFor(miner, nonce)` (permissionless, miner keeps 100%) and
+`mineWithSig(miner, nonce, feeBps, deadline, signature)` (relayer paid from the reward; ERC-1271 wallets work).
+Only tokens deployed from this version of `MineToken` support it; tokens deployed earlier and EIP-918 tokens do not.
+
+Run a relayer (needs a funded gas wallet; keep it separate from any wallet that holds value):
+
+    RELAYER_TOKENS=0xToken RELAYER_MIN_FEE_BPS=500 node --env-file=.env scripts/relayer.js
+
+Mine with no gas balance and no RPC node:
+
+    RELAYER_URL=https://relayer.example.com TOKEN_ADDRESS=0xToken MINER_PRIVATE_KEY=0x... node scripts/gaslessminer.js
+
+Dashboard: build with `RELAYER_URL=https://relayer.example.com npm run build` to show the Gasless option. Only that
+origin is added to the Content-Security-Policy.
+
+Relayer safeguards: only listed tokens are sponsored; every request is simulated first so bad or stale work costs no gas;
+per-miner and global rate limits; gas ceiling per transaction; optional minimum fee and minimum balance; 4 KB body limit;
+CORS closed unless `RELAYER_CORS_ORIGIN` is set. Run it behind HTTPS and add IP-level limits at your proxy.
+Known limit: anyone can front-run a relayer's submission with the free `mineFor` call, which makes the relayer's
+transaction revert. Relayers should simulate right before sending and may use a private transaction endpoint.
+Relayers earn the fee in the mined token, so choose `RELAYER_MIN_FEE_BPS` against your real gas costs.

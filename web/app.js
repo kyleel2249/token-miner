@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id);
 const ERC20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
+const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replace(/\/$/, "");
+if (RELAYER) $("gaslessBox").hidden = false;
 let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 
@@ -94,6 +96,26 @@ function solve(work, threads, contractChallenge, onHashes) {
   });
 }
 
+async function relayerApi(path, body) {
+  const r = await fetch(RELAYER + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Relayer returned ${r.status}`);
+  return j;
+}
+// Signs (no gas, no transaction) and hands the solution to the relayer, which pays for it
+async function claimGasless(t, nonce, challenge) {
+  const fee = Number($("feePct").value);
+  if (!(fee >= 0 && fee <= 25)) throw new Error("Relayer fee must be between 0 and 25 percent");
+  const info = await relayerApi(`/info?token=${t.address}`);
+  const feeBps = Math.max(Math.round(fee * 100), info.minFeeBps);
+  if (feeBps > 2500) throw new Error(`Relayer requires ${info.minFeeBps / 100}%, above the 25% limit`);
+  const d = await t.contract.eip712Domain(), chainId = (await signer.provider.getNetwork()).chainId;
+  const deadline = Math.floor(Date.now() / 1000) + 600;
+  const signature = await signer.signTypedData(ADAPTER.gaslessDomain(d[1], chainId, t.address), ADAPTER.GASLESS_TYPES,
+    { miner: me, nonce, challenge, feeBps, deadline });
+  return relayerApi("/relay", { token: t.address, miner: me, nonce: nonce.toString(), feeBps, deadline, signature });
+}
+
 function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
 
 async function startMining() {
@@ -128,10 +150,11 @@ async function startMining() {
         });
         if (id !== run) return;
         if (nonce === null) continue;
-        show(address, "solution found, confirm in your wallet");
+        const free = RELAYER && $("gasless").checked && t.gasless;
+        show(address, free ? "solution found, sign in your wallet (no gas)" : "solution found, confirm in your wallet");
         const [method, args] = t.submit(nonce, challenge, me);
         // one wallet prompt at a time; skip work queued before Stop
-        await (queue = queue.catch(() => {}).then(() => (id === run ? send(t.contract, method, ...args) : null)));
+        await (queue = queue.catch(() => {}).then(() => (id !== run ? null : free ? claimGasless(t, nonce, challenge) : send(t.contract, method, ...args))));
         if (id !== run) return;
         claimed++; log(`Block reward claimed (${claimed}) from ${address}`);
       }

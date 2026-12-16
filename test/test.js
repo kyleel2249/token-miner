@@ -23,6 +23,82 @@ const { solve } = require("../scripts/miner");
   assert.equal(await t.totalSupply(), e("150")); ok("supply cap holds");
   await assert.rejects(t.mine.staticCall(0)); ok("mining stops at cap");
 
+  // ---- gasless mining ----
+  const { GASLESS_TYPES, gaslessDomain } = require("../web/adapter");
+  const { createRelayer, startServer } = require("../scripts/relayer");
+  const { mineGasless } = require("../scripts/gaslessminer");
+  const g = await deploy(c.MineToken, ["G", "G", e("100000"), e("100"), 1000n, 60n, 8]);
+  const gAddr = await g.getAddress(), chainId = Number((await p.getNetwork()).chainId);
+  const work = async who => solve({ challenge: await g.challenge(), target: await g.difficultyTarget(), address: who, threads: 2 });
+  const sign = async (w, nonce, feeBps, deadline, challenge) => w.signTypedData(gaslessDomain("G", chainId, gAddr), GASLESS_TYPES,
+    { miner: w.address, nonce, challenge: challenge || await g.challenge(), feeBps, deadline });
+  const latest = async () => (await p.getBlock("latest")).timestamp;
+  const miner = ethers.Wallet.createRandom(); // never funded: cannot pay gas
+
+  let nonce = await work(miner.address);
+  await (await g.connect(b).mineFor(miner.address, nonce)).wait();
+  assert.equal(await g.balanceOf(miner.address), e("100"));
+  assert.equal(await g.balanceOf(b.address), 0n); ok("mineFor: relayer pays gas, reward goes entirely to the miner");
+
+  nonce = await work(miner.address);
+  await assert.rejects(g.connect(b).mineFor.staticCall(b.address, nonce)); ok("work cannot be redirected to the relayer");
+  const dl = (await latest()) + 600;
+  let sig = await sign(miner, nonce, 1000, dl);
+  const ch = await g.challenge();
+  await (await g.connect(b).mineWithSig(miner.address, nonce, 1000, dl, sig)).wait();
+  assert.equal(await g.balanceOf(miner.address), e("190"));
+  assert.equal(await g.balanceOf(b.address), e("10")); ok("mineWithSig: relayer fee paid from the reward");
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(miner.address, nonce, 1000, dl, sig)); ok("signature cannot be replayed");
+
+  nonce = await work(miner.address);
+  sig = await sign(miner, nonce, 1000, dl);
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(miner.address, nonce, 4000, dl, sig)); ok("tampered fee invalidates signature");
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(miner.address, nonce, 1000, dl + 1, sig)); ok("tampered deadline invalidates signature");
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(a.address, nonce, 1000, dl, sig)); ok("signature from another wallet rejected");
+  const sigHigh = await sign(miner, nonce, 5001, dl);
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(miner.address, nonce, 5001, dl, sigHigh), /fee too high/); ok("fee above 50% cap rejected");
+  const past = (await latest()) - 1;
+  await assert.rejects(g.connect(b).mineWithSig.staticCall(miner.address, nonce, 1000, past, await sign(miner, nonce, 1000, past)), /expired/); ok("expired signature rejected");
+  await (await g.connect(a).mine(await work(a.address))).wait(); ok("original mine() still works");
+
+  // relayer service over real HTTP, then a zero-ETH miner client end to end
+  const relayer = createRelayer({ wallet: new ethers.NonceManager(b), tokens: [gAddr], minFeeBps: 500, maxPerMinerPerHour: 3 });
+  const server = await startServer(relayer, { port: 0 });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (body, raw) => fetch(url + "/relay", { method: "POST", headers: { "content-type": "application/json" }, body: raw ?? JSON.stringify(body) });
+  const info = await (await fetch(`${url}/info?token=${gAddr}`)).json();
+  assert.equal(info.chainId, chainId); assert.equal(info.minFeeBps, 500); ok("relayer reports challenge and policy");
+  assert.equal((await fetch(`${url}/info?token=${plain0()}`)).status, 403); ok("relayer refuses unlisted tokens");
+  function plain0() { return ethers.getAddress("0x" + "34".repeat(20)); }
+  assert.equal((await post(null, "{nope")).status, 400); ok("relayer rejects malformed JSON");
+  const w2 = ethers.Wallet.createRandom(), n2 = await work(w2.address), d2 = Math.floor(Date.now() / 1000) + 600;
+  const body2 = fee => ({ token: gAddr, miner: w2.address, nonce: n2.toString(), feeBps: fee, deadline: d2 });
+  const low = await sign(w2, n2, 100, d2);
+  assert.equal((await post({ ...body2(100), signature: low })).status, 402); ok("relayer enforces its minimum fee");
+  assert.equal((await post({ ...body2(1000), signature: low })).status, 422); ok("relayer rejects bad signatures without spending gas");
+  const before = await p.getBalance(b.address);
+  const good = await post({ ...body2(1000), signature: await sign(w2, n2, 1000, d2) });
+  assert.equal(good.status, 200); assert((await good.json()).txHash);
+  assert.equal(await g.balanceOf(w2.address), e("90")); ok("relayer submits valid signed work");
+  assert((await p.getBalance(b.address)) < before); ok("relayer, not the miner, paid the gas");
+  assert.equal(await p.getBalance(w2.address), 0n);
+
+  const w3 = ethers.Wallet.createRandom();
+  const claimed = await mineGasless({ wallet: w3, relayerUrl: url, token: gAddr, feeBps: 1000, threads: 2, rounds: 2, log: () => {} });
+  assert.equal(claimed, 2); assert.equal(await g.balanceOf(w3.address), e("180"));
+  assert.equal(await p.getBalance(w3.address), 0n); ok("zero-ETH miner client claims rewards end to end");
+  await assert.rejects(mineGasless({ wallet: w3, relayerUrl: url, token: gAddr, feeBps: 3000, maxFeeBps: 2500, threads: 1, rounds: 1, log: () => {} }), /cap/); ok("miner client enforces its own fee cap");
+  const w4 = ethers.Wallet.createRandom(); let limited = 0;
+  for (let i = 0; i < 4; i++) {
+    const n = await work(w4.address), d = Math.floor(Date.now() / 1000) + 600;
+    const r = await post({ token: gAddr, miner: w4.address, nonce: n.toString(), feeBps: 1000, deadline: d, signature: await sign(w4, n, 1000, d) });
+    if (r.status === 429) limited++;
+  }
+  assert.equal(limited, 1); ok("per-miner rate limit protects relayer gas");
+  const { detect } = require("../web/adapter");
+  assert.equal((await detect(ethers, gAddr, a)).gasless, true); ok("adapter detects gasless-capable tokens");
+  server.close();
+
   const r = await deploy(c.MineToken, ["R", "R", e("10000"), e("1"), 1000n, 600n, 4]);
   const start = await r.difficultyTarget();
   for (let i = 0; i < 16; i++) {

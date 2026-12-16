@@ -9,7 +9,9 @@
     "stake": "node scripts/stake.js",
     "build": "node scripts/build-web.js",
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
-    "mine:multi": "node scripts/multiminer.js"
+    "mine:multi": "node scripts/multiminer.js",
+    "relayer": "node scripts/relayer.js",
+    "mine:gasless": "node scripts/gaslessminer.js"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",

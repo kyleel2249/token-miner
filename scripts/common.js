@@ -22,7 +22,7 @@ function env(name) {
   if (!process.env[name]) { console.error(`Missing environment variable ${name}`); process.exit(1); }
   return process.env[name];
 }
-const signer = () => new ethers.NonceManager(new ethers.Wallet(env("PRIVATE_KEY"), new ethers.JsonRpcProvider(env("RPC_URL"))));
+const signer = (keyVar = "PRIVATE_KEY") => new ethers.NonceManager(new ethers.Wallet(env(keyVar), new ethers.JsonRpcProvider(env("RPC_URL"))));
 module.exports = { compile, env, signer, ethers };
 
 // Gas estimates are taken before time advances; rewards accrued by mining time can cost an extra storage write
