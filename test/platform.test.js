@@ -157,7 +157,7 @@ assert.match(backgroundPlugin,/openMetaMask/);
 assert.match(backgroundService,/startForeground/);
 assert.match(backgroundService,/START_STICKY/);
 assert.match(backgroundService,/eth_getLogs/);
-assert.match(backgroundService,/NetworkContributionMined/);
+assert.match(backgroundService,/eventTopic/);
 assert.match(backgroundService,/scheduleWithFixedDelay/);
 assert.match(androidMain,/registerPlugin\(SigmaBackgroundPlugin\.class\)/);
 assert.match(musdClient,/0xacA92E438df0B2401fF60dA7E4337B687a2435DA/);
