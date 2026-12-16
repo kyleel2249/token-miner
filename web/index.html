@@ -1,21 +1,73 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SIGMA Miner</title><link rel="stylesheet" href="style.css"></head><body><main>
-<h1>SIGMA Miner</h1>
-<p>Proof-of-work mining for SIGMA (SIGMA) on Kaia. <a href="/contributions.html">Contribution ledger</a> · <a href="/admin.html">Admin review</a></p>
-<button id="connect">Connect wallet</button> <span id="account">Not connected</span>
-<section><h2>SIGMA contracts</h2>
-<label>SIGMA (SIGMA) token address <input id="token" placeholder="0x…"></label>
-<label>SIGMA staking pool address <input id="pool" placeholder="0x…"></label>
-<button id="deployToken">Deploy SIGMA (SIGMA)</button>
-<button id="deployPool">Deploy SIGMA staking pool</button></section>
-<section><h2>Mine SIGMA</h2>
-<p>This browser uses your device CPU only after you press Start. Each accepted solution is an on-chain transaction and requires KAIA gas unless gasless mode is configured.</p>
-<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign a mining solution and let the SIGMA relayer submit it</label>
-<label>Relayer fee, % of reward (max 25) <input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label></div>
-<button id="start">Start SIGMA mining</button><button id="stop">Stop</button><p id="rate" role="status">Stopped</p></section>
-<section><h2>SIGMA staking</h2><p id="stats">Connect wallet and enter the SIGMA pool address.</p>
-<label>Amount of SIGMA <input id="amount" inputmode="decimal"></label>
-<button id="stake">Stake SIGMA</button><button id="withdraw">Withdraw SIGMA</button><button id="claim">Claim SIGMA rewards</button>
-<label>Days (pool owner funding only) <input id="days" type="number" value="30" min="1"></label><button id="fund">Fund SIGMA rewards</button></section>
-<p id="log" role="status" aria-live="polite"></p></main>
-<script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071629">
+  <meta name="description" content="SIGMA proof-of-work mining, staking and contribution ledger on Kaia.">
+  <title>SIGMA — Kaia Mining Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/sigma-icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#overview" aria-label="SIGMA home"><span class="brand-mark"><span></span><span></span><span></span></span><span>sig<span class="brand-x">ma</span><small>KAIA MINING NETWORK</small></span></a>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav class="nav-list" aria-label="Main navigation">
+      <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Overview</button>
+      <button class="nav-item" data-view="mining"><span class="nav-icon">⌁</span> Proof of work</button>
+      <button class="nav-item" data-view="staking"><span class="nav-icon">◇</span> Staking pool</button>
+      <a class="nav-item" href="/contributions.html"><span class="nav-icon">▦</span> Contributions</a>
+      <a class="nav-item" href="/admin.html"><span class="nav-icon">✓</span> Review console</a>
+      <a class="nav-item" href="https://kaiascan.io" target="_blank" rel="noopener"><span class="nav-icon">↗</span> Kaia explorer</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="network-card"><div class="network-top"><span class="pulse-dot"></span> Kaia network</div><p>Connect a wallet to select Kaia Mainnet or Kairos Testnet.</p><span class="network-tag">EVM · CHAIN 8217 / 1001</span></div>
+      <div class="profile"><div class="avatar">Σ</div><div><strong>SIGMA</strong><small>Proof-of-work token</small></div><span class="profile-more">···</span></div>
+    </div>
+  </aside>
+  <main class="main-area">
+    <header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Overview</strong></div><div class="top-actions"><span class="environment-pill"><i></i> Kaia EVM</span><button class="icon-button" id="helpButton" aria-label="About SIGMA">?</button></div></header>
+    <div class="demo-banner"><span class="banner-icon">ⓘ</span><span><strong>On-chain activity</strong> — mining submissions, deployments, staking and withdrawals require wallet approval and KAIA gas. Browser mining uses CPU only.</span><button id="bannerDismiss" aria-label="Dismiss notice">×</button></div>
+    <section class="view active" id="view-overview">
+      <div class="page-heading"><div><div class="eyebrow">KAIA PROOF-OF-WORK <span class="live-dot"></span></div><h1>Mine SIGMA, <em>on your terms.</em></h1><p>Manage proof-of-work mining, staking and contribution records from one workspace.</p></div><button class="primary-button" data-view="mining">Open miner ↗</button></div>
+      <div class="metric-grid">
+        <article class="metric-card"><div class="metric-label">Token supply <span class="metric-symbol blue">◇</span></div><div class="metric-value">21M <small>SIGMA</small></div><div class="metric-foot"><span class="muted">Maximum supply</span></div></article>
+        <article class="metric-card"><div class="metric-label">Initial reward <span class="metric-symbol violet">Σ</span></div><div class="metric-value">50 <small>SIGMA</small></div><div class="metric-foot"><span class="muted">Per accepted solve</span></div></article>
+        <article class="metric-card"><div class="metric-label">Target interval <span class="metric-symbol cyan">◷</span></div><div class="metric-value">60 <small>seconds</small></div><div class="metric-foot"><span class="muted">Retarget every 16 solves</span></div></article>
+        <article class="metric-card"><div class="metric-label">Supported networks <span class="metric-symbol gold">◎</span></div><div class="metric-value">2 <small>chains</small></div><div class="metric-foot"><span class="muted">Kaia · Kairos</span></div></article>
+      </div>
+      <div class="content-grid">
+        <article class="panel"><div class="panel-heading"><div><h2>Mining workspace</h2><p>Browser CPU proof-of-work miner</p></div><span class="status pending">WALLET REQUIRED</span></div><p class="notice-copy">Connect your EVM wallet, set the deployed SIGMA token address and start mining. Every accepted on-chain solution costs KAIA gas unless the gasless relayer is configured.</p><button class="primary-button" data-view="mining">Configure mining ↗</button></article>
+        <article class="panel"><div class="panel-heading"><div><h2>Network parameters</h2><p>Contract constructor defaults</p></div></div><div class="allocation-rows"><div><span>Kaia Mainnet</span><strong>8217</strong></div><div><span>Kairos Testnet</span><strong>1001</strong></div><div><span>Halving interval</span><strong>210,000</strong></div><div><span>Initial difficulty</span><strong>22 bits</strong></div></div></article>
+      </div>
+      <article class="panel table-panel"><div class="panel-heading"><div><h2>Platform modules</h2><p>Existing SIGMA features and contribution review</p></div></div><div class="table-wrap"><table><thead><tr><th>MODULE</th><th>FUNCTION</th><th>STATUS</th></tr></thead><tbody><tr><td>Proof of work</td><td>CPU mining and on-chain reward submissions</td><td><span class="status verified">ACTIVE</span></td></tr><tr><td>Staking pool</td><td>Stake SIGMA and claim from prefunded reward balance</td><td><span class="status verified">ACTIVE</span></td></tr><tr><td>Gasless relayer</td><td>EIP-712 signed submissions through configured relayer</td><td><span class="status pending">CONFIGURABLE</span></td></tr><tr><td>Contribution ledger</td><td>Wallet-authenticated evidence submissions and admin review</td><td><span class="status pending">REVIEW-GATED</span></td></tr></tbody></table></div></article>
+    </section>
+    <section class="view" id="view-mining">
+      <div class="page-heading"><div><div class="eyebrow">PROOF-OF-WORK ENGINE</div><h1>SIGMA <em>miner.</em></h1><p>Connect your wallet, configure the token and submit valid proof-of-work solutions.</p></div></div>
+      <div class="notice-card"><strong>CPU mining only.</strong><p>Mining runs in this browser after you press Start. It uses available CPU worker threads. Do not close the tab while mining.</p></div>
+      <section class="panel"><div class="panel-heading"><div><h2>Wallet connection</h2><p>Kaia Mainnet (8217) or Kairos Testnet (1001)</p></div></div><div class="wallet-connect-row"><button class="primary-button" id="connect">Connect wallet</button><span id="account">Not connected</span></div></section>
+      <section class="panel"><div class="panel-heading"><div><h2>Contract configuration</h2><p>Enter deployed addresses or deploy contracts to the connected network.</p></div></div><label>SIGMA token address<input id="token" placeholder="0x…" autocomplete="off"></label><label>SIGMA staking pool address<input id="pool" placeholder="0x…" autocomplete="off"></label><div class="button-row"><button class="secondary-button" id="deployToken">Deploy SIGMA token</button><button class="secondary-button" id="deployPool">Deploy staking pool</button></div></section>
+      <section class="panel"><div class="panel-heading"><div><h2>Mining controls</h2><p>Proof-of-work challenge solver and submission queue.</p></div></div><div id="gaslessBox" hidden><label class="check-line"><input id="gasless" type="checkbox"> Use EIP-712 gasless submission through the configured relayer</label><label>Relayer fee (%)<input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label></div><div class="button-row"><button class="primary-button" id="start">Start SIGMA mining</button><button class="danger-button" id="stop">Stop mining</button></div><p id="rate" role="status" class="status-line">Stopped</p></section>
+    </section>
+    <section class="view" id="view-staking">
+      <div class="page-heading"><div><div class="eyebrow">SIGMA REWARD POOL</div><h1>Stake and <em>earn.</em></h1><p>Stake SIGMA and claim rewards funded from the pool's existing reward balance.</p></div></div>
+      <div class="notice-card"><strong>No additional minting.</strong><p>Staking rewards are paid from SIGMA already funded into the pool. They are not minted on claim.</p></div>
+      <section class="panel"><div class="panel-heading"><div><h2>Pool position</h2><p id="stats">Connect wallet and enter the SIGMA pool address.</p></div></div><label>Amount of SIGMA<input id="amount" inputmode="decimal" placeholder="0.0"></label><div class="button-row"><button class="primary-button" id="stake">Stake SIGMA</button><button class="secondary-button" id="withdraw">Withdraw SIGMA</button><button class="secondary-button" id="claim">Claim rewards</button></div></section>
+      <section class="panel"><div class="panel-heading"><div><h2>Fund reward pool</h2><p>Pool owner operation. Funding transfers existing SIGMA to the staking pool.</p></div></div><label>Funding duration (days)<input id="days" type="number" value="30" min="1"></label><button class="secondary-button" id="fund">Fund SIGMA rewards</button></section>
+    </section>
+    <footer class="footer"><span>SIGMA · Kaia proof-of-work</span><span>Wallet signatures and on-chain transactions are handled by your connected wallet.</span></footer>
+    <p id="log" role="status" aria-live="polite" class="log-panel"></p>
+  </main>
+</div>
+<script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
+<script>
+(function(){const labels={overview:"Overview",mining:"Proof of work",staking:"Staking pool"};function show(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===name));document.getElementById("pageCrumb").textContent=labels[name]||"Overview";document.getElementById("sidebar").classList.remove("open");history.replaceState(null,"","#"+name);window.scrollTo({top:0,behavior:"smooth"});}document.addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b&&labels[b.dataset.view]){e.preventDefault();show(b.dataset.view);}});document.getElementById("menuToggle").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));document.getElementById("bannerDismiss").addEventListener("click",()=>document.querySelector(".demo-banner").remove());document.getElementById("helpButton").addEventListener("click",()=>alert("SIGMA runs on Kaia. Mining and staking actions require wallet approval. Contribution records remain review-gated."));const initial=location.hash.slice(1);if(labels[initial])show(initial);})();
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
+</script>
+</body></html>

@@ -27,3 +27,13 @@ A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the
 6. Test contribution intake on Kairos first.
 
 No contract deployment, provider connection, payout or financial movement is performed by this integration.
+
+
+## Cloudflare Pages build settings
+- Root directory: repository root (`/`).
+- Build command: `npm ci && npm run build` (or `npm run build` when Cloudflare installs dependencies automatically).
+- Build output directory: `dist`.
+- Node.js version: 22, pinned with `.nvmrc`, `.node-version`, and `package.json` engines.
+- Functions source: root-level `functions/`; do not set `functions` as the build output directory.
+- D1 binding: configure `SIGMA_DB` in Pages → Settings → Functions → D1 database bindings after creating the SIGMA-only database. It is a runtime binding, not a build-time dependency.
+- Build does not require `SIGMA_ADMIN_WALLETS`; that is a runtime Pages variable used for administrator authorization.
