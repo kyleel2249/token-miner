@@ -11,10 +11,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: sigma-android-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build-apk:
     name: Build installable Android APK
