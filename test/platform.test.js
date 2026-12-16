@@ -198,5 +198,7 @@ assert.match(economicsContract,/rewardPerGiB == INITIAL_SIGMA_PER_GIB/);
 assert.match(economicsDeploy,/REWARD_PER_GIB is fixed at 50/);
 assert.match(economicsDoc,/not a market price/);
 assert.match(economicsUi,/50 SIGMA = 1\.000000 MetaMask USD \(mUSD\) = 1 GiB/);
-assert.match(economicsUi,/does not transfer mUSD/);\nassert.match(economicsDoc,/both the SIGMA reward per GiB and its linked mUSD reference allocation are halved/);\nassert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
+assert.match(economicsUi,/does not transfer mUSD/);
+assert.match(economicsDoc,/both the SIGMA reward per GiB and its linked mUSD reference allocation are halved/);
+assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
 console.log("PASS enforced 50 SIGMA = 1 mUSD reference = 1 GiB economics");
