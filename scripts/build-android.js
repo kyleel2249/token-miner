@@ -83,7 +83,6 @@ function patchAndroidPackage(directory) {
   if (!appGradle) throw new Error("Generated Android app Gradle file is missing.");
   let source = fs.readFileSync(appGradle, "utf8");
   const kotlin = appGradle.endsWith(".kts");
-  const quote = kotlin ? `"${packageName}"` : `"${packageName}"`;
   for (const key of ["namespace", "applicationId"]) {
     const pattern = new RegExp("(^\\s*" + key + "\\s+)[\\\"\\\'][^\\\"\\\']+[\\\"\\\']", "m");
     const replacement = "$1" + quote;
@@ -146,6 +145,7 @@ function patchAndroidManifest(directory) {
     const declaration = '<uses-permission android:name="' + permission + '" />';
     if (!source.includes(permission)) source = source.replace("<application", declaration + "\n    <application");
   }
+  source = source.replaceAll("io.sigma.miner.SigmaForegroundService", "com.sigma.net.SigmaForegroundService");
   if (!source.includes("SigmaForegroundService")) {
     source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
