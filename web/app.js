@@ -409,9 +409,11 @@ on("connect", connect);
 // rejected until a bandwidth silo is attached, so the silo is deployed and linked in the same flow.
 on("deployToken", async () => {
   const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", 210000n, 60, 7000], "token");
+  const sigma = new ethers.Contract(address, CONTRACTS.MineToken.abi, signer);
+  // The reference economics are 1 SIGMA per verified GiB; stop if the deployed contract disagrees.
+  if (await sigma.INITIAL_SIGMA_PER_GIB() !== ethers.parseEther("1")) throw new Error("The deployed token does not issue 1 SIGMA per verified GiB.");
   log(`SIGMA (SIGMA) deployed: ${address}. Confirm the bandwidth silo deployment next…`);
   const siloAddress = await deploy(CONTRACTS.SigmaBandwidthSilo, [address, me], null);
-  const sigma = new ethers.Contract(address, CONTRACTS.MineToken.abi, signer);
   log("Confirm linking the bandwidth silo to SIGMA in your wallet…");
   await send(sigma, "setBandwidthSilo", siloAddress);
   window.dispatchEvent(new CustomEvent("sigma:holdings-refresh"));
