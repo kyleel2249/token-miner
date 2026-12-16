@@ -37,3 +37,10 @@ No contract deployment, provider connection, payout or financial movement is per
 - Functions source: root-level `functions/`; do not set `functions` as the build output directory.
 - D1 binding: configure `SIGMA_DB` in Pages → Settings → Functions → D1 database bindings after creating the SIGMA-only database. It is a runtime binding, not a build-time dependency.
 - Build does not require `SIGMA_ADMIN_WALLETS`; that is a runtime Pages variable used for administrator authorization.
+
+## USDT-first reward accounting
+- Future bandwidth rewards are denominated in USDT, stored as integer micro-USDT in a separate reward ledger.
+- KAIA and SIGMA are indicative equivalents only; their market prices never rewrite USDT balances.
+- CoinGecko market rates are fetched server-side from `/api/prices`. SIGMA requires an explicitly verified `SIGMA_COINGECKO_ID`; no guessed price is substituted.
+- The reward ledger and reserve tables are schema groundwork. No reward-credit or payout endpoint is active.
+- Do not activate contributions until the network gateway, independent delivery verification, published USDT-per-GB rate, customer revenue/funded reserve, and audited Kaia USDT settlement path are available.
