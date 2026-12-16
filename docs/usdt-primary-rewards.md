@@ -8,7 +8,7 @@
 ## Current implementation boundary
 The /api/prices Pages Function reads USDT, KAIA and an optional configured SIGMA asset from CoinGecko. Set SIGMA_COINGECKO_ID to the exact CoinGecko asset ID for the deployed/traded SIGMA token. If absent, SIGMA equivalent is shown as unavailable; the application never substitutes a guessed price. COINGECKO_API_KEY is optional and must be configured as a server-side Pages secret/variable, never in browser code.
 
-The dashboard includes a USDT-to-KAIA/SIGMA calculator and displays live indicative price equivalents. It does not claim a user has earned the entered amount. The USDT reward ledger schema stores integer micro-USDT and supports explicit verification/funding/payment states. No API currently credits that ledger or reserves funds.
+The dashboard includes a USDT-to-KAIA/SIGMA calculator and displays live indicative price equivalents. It does not claim a user has earned the entered amount. The USDT reward ledger schema stores integer micro-USDT and supports explicit verification/funding/payment states. A separate bandwidth reward policy table holds the USDT-per-GB rate; a policy cannot become active without an effective time, approver and evidence reference. No API currently credits that ledger or reserves funds.
 
 ## Activation gates
 Actual bandwidth rewards and USDT withdrawals remain disabled until all of the following are independently delivered and reviewed:
