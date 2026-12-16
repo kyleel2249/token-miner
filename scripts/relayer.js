@@ -80,7 +80,7 @@ function createRelayer({
     const forwarder = await forwarderFor(request.to);
     if (!ethers.isAddress(request.from || "")) throw bad(400, "Invalid sender address");
     if (String(request.value) !== "0") throw bad(400, "Value transfers are not sponsored");
-    if (!/^\\d{1,9}$/.test(String(request.gas)) || !/^\\d{1,12}$/.test(String(request.deadline))) throw bad(400, "Invalid gas or deadline");
+    if (!/^\d{1,9}$/.test(String(request.gas)) || !/^\d{1,12}$/.test(String(request.deadline))) throw bad(400, "Invalid gas or deadline");
     if (BigInt(request.gas) > maxForwardGas) throw bad(400, "Gas above relayer limit");
     if (!/^0x([0-9a-fA-F]{2}){4,2048}$/.test(request.data || "")) throw bad(400, "Invalid call data");
     if (!/^0x([0-9a-fA-F]{2}){1,2048}$/.test(request.signature || "")) throw bad(400, "Invalid signature");
