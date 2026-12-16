@@ -66,6 +66,34 @@ The repository does not contain a fabricated D1 database ID. The Functions API r
 
 Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
 
+
+## DataX-aligned application and Cloudflare architecture
+
+The SIGMA web application now uses the same presentation and deployment approach as the DataX application while retaining SIGMA's mining, staking, wallet and contract behavior.
+
+- **Dashboard/framework:** responsive, vanilla HTML/CSS/JavaScript dashboard using the DataX design system (dark workspace shell, sidebar navigation, metric cards, panels, responsive tables and mobile layout). No Vite, React or framework build step is introduced.
+- **Static application:** the `web/` directory contains the dashboard, supporting pages, PWA manifest, service worker, offline page and SVG app icon.
+- **Build pipeline:** `npm run build` runs `npm run check` first, then stages the web app into a clean `dist/` directory, compiles the existing Solidity artifacts, copies the ethers browser bundle and validates required local assets. Contract compilation and the existing mining scripts remain intact.
+- **Cloudflare Pages:** repository root is the project root; use framework preset `None`, build command `npm run build`, and output directory `dist`. The root-level `functions/` directory remains the Pages Functions source.
+- **Backend/data:** Cloudflare Pages Functions and a dedicated D1 database bound as `SIGMA_DB`. Migrations remain under `migrations/`; the contribution API retains wallet-signed, one-use EIP-191 challenges and administrator review.
+- **PWA:** installable dashboard with an offline application shell. Wallet, mining, staking, relayer and API operations still require network access.
+
+### Cloudflare Pages Git settings
+
+| Setting | Value |
+|---|---|
+| Project name | `token-miner` |
+| Production branch | `main` |
+| Framework preset | `None` |
+| Root directory | `/` (repository root; blank also means root) |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Node.js | `22` |
+
+Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. Create a separate SIGMA D1 database and attach it in **Workers & Pages → token-miner → Settings → Bindings → D1 database** with variable name `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
+
+The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia PoW token with its existing capped supply, mining, gasless relayer and prefunded staking pool.
+
 ## Security
 
 Contracts have not had an independent audit. Keep deployer and relayer wallets separate, use dedicated keys with limited funds, and never put secrets in frontend code or repository files. A real bandwidth gateway, financial operations, contribution reward mechanism and any additional issuance path require separate engineering, legal and security review.
