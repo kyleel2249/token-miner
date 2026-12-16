@@ -103,3 +103,8 @@ Contracts have not had an independent audit. Keep deployer and relayer wallets s
 Future verified bandwidth rewards are denominated in USDT. KAIA and SIGMA are display equivalents sourced from live indicative market prices; price changes never alter the USDT ledger. The dashboard now includes a preview calculator and a clear inactive-rewards notice. See [USDT-primary reward accounting](docs/usdt-primary-rewards.md) for the ledger schema, provider configuration and activation gates.
 
 Configure `SIGMA_COINGECKO_ID` only after verifying the exact CoinGecko asset ID for the deployed SIGMA token. Until then the SIGMA equivalent is intentionally unavailable. Optionally set `COINGECKO_API_KEY` as a Cloudflare Pages secret. Apply `migrations/0002_usdt_primary_rewards.sql` after migration 0001. No bandwidth rewards or USDT withdrawals are activated: there is no connected network gateway or verified USDT reserve.
+
+
+## MetaMask USD bandwidth payouts
+
+The mUSD payout foundation uses Linea Mainnet (chain ID 59144), a signed MetaMask destination registration flow, a quote-bound payout queue, and a separate scheduled Cloudflare Worker. Read [mUSD payout setup and activation](docs/musd-payouts.md). Actual payouts remain inactive until the D1 migration, Worker secrets, funded mUSD/ETH treasury, and verified bandwidth reward producer are configured.
