@@ -9,7 +9,7 @@
  const payout=document.getElementById("view-musd");
  if(!sidebar||!sourceNav||!overview||!mining||!payout)return;
 
- // Consolidate the existing operational modules into four predictable destinations.
+ // Build five Android-first destinations from the existing operational modules.
  const wallet=document.createElement("section");
  wallet.className="view";
  wallet.id="view-wallet";
@@ -30,8 +30,14 @@
  extraLinks.innerHTML='<div class="panel-heading"><div><h2>Account tools</h2><p>Additional platform tools remain available without crowding the main navigation.</p></div></div><div class="heading-actions"><a class="secondary-button" href="contributions.html">Contribution records</a><a class="secondary-button" href="admin.html">Administrator review</a></div>';
  wallet.appendChild(extraLinks);
 
- // Staking and contract administration live under Mine as secondary sections.
- for(const source of [staking,contracts]){
+ // Contract administration stays under Mine; Staking is its own primary destination.
+ const stakingPage=document.createElement("section");
+ stakingPage.className="view";
+ stakingPage.id="view-staking";
+ stakingPage.setAttribute("aria-label","Staking");
+ if(staking){while(staking.firstChild)stakingPage.appendChild(staking.firstChild);staking.remove();}
+ document.querySelector(".main-area").insertBefore(stakingPage,document.querySelector(".footer"));
+ for(const source of [contracts]){
    if(!source)continue;
    const block=document.createElement("div");
    block.className="mine-secondary-module";
@@ -50,12 +56,13 @@
   '<button class="nav-item active" type="button" data-view="overview"><span class="nav-icon">⌂</span> Home</button>',
   '<button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span> Mine</button>',
   '<button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span> Wallet</button>',
-  '<button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span> Convert</button>'
+  '<button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span> Convert</button>',
+  '<button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span> Staking</button>'
  ].join("");
  const nav=[...sourceNav.querySelectorAll("[data-view]")];
  const views=[...document.querySelectorAll(".view")];
  const crumb=document.getElementById("pageCrumb");
- const labels={overview:"Home",mining:"Mine",wallet:"Wallet",convert:"Convert"};
+ const labels={overview:"Home",mining:"Mine",wallet:"Wallet",convert:"Convert",staking:"Staking"};
  let dock=null;
  function show(name,writeHash=true){
    const target=labels[name]?name:"overview";
@@ -68,7 +75,7 @@
  }
  nav.forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
  document.getElementById("menuToggle")?.addEventListener("click",()=>sidebar.classList.toggle("open"));
- document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(({staking:"mining",contracts:"mining"})[b.dataset.go]||b.dataset.go)));
+ document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(({contracts:"mining"})[b.dataset.go]||b.dataset.go)));
  document.getElementById("startMiningButton")?.addEventListener("click",()=>document.getElementById("start")?.click());
  document.getElementById("stopMiningButton")?.addEventListener("click",()=>document.getElementById("stop")?.click());
  document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
