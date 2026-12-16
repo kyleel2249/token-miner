@@ -1,8 +1,7 @@
-const assert = require("assert"), ganache = require("ganache");
+const assert = require("assert"), chain = require("hardhat").network.provider;
 const { compile, ethers } = require("../scripts/common");
 const { solve } = require("../scripts/miner");
 (async () => {
-  const chain = ganache.provider({ logging: { quiet: true } });
   const p = new ethers.BrowserProvider(chain, undefined, { cacheTimeout: -1 });
   const a = await p.getSigner(0), b = await p.getSigner(1), c = compile();
   const deploy = async (art, args) => { const x = await new ethers.ContractFactory(art.abi, art.bytecode, a).deploy(...args); await x.waitForDeployment(); return x; };
