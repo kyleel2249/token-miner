@@ -2,7 +2,7 @@
   "id": "/",
   "name": "SIGMA — Kaia Mining Network",
   "short_name": "SIGMA",
-  "description": "Proof-of-work mining and staking dashboard for SIGMA on Kaia.",
+  "description": "Verified network-data mining, MetaMask USD wallet and SIGMA staking on Kaia and Linea.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -17,4 +17,4 @@
       "purpose": "any maskable"
     }
   ]
-}
+}\n
