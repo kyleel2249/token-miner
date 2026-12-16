@@ -55,10 +55,36 @@ assert.ok(api.includes("verifyMessage(row.message,signature)"));
 assert.ok(musdWorker.includes("CHAIN=59144"));
 assert.ok(musdWorker.includes("status='sending'"));
 assert.ok(musdWorker.includes("manual_review"));
-assert.ok(musdWorker.includes("expected mUSD Transfer event"));
+assert.ok(musdWorker.includes("expected net mUSD Transfer event"));
 assert.ok(payoutAdapter.includes('reward.status!=="funded"'));
 assert.ok(payoutAdapter.includes("quoteRef"));
 assert.ok(musdClient.includes("wallet_switchEthereumChain"));
 assert.ok(musdClient.includes("personal_sign"));
 assert.ok(musdClient.includes("/api/payouts/musd/wallet"));
 console.log("PASS MetaMask mUSD destination registration and payout safety invariants");
+
+const feeMigration=fs.readFileSync("migrations/0004_musd_net_fees.sql","utf8");
+assert.match(feeMigration,/net_amount_micromusd/);
+assert.match(feeMigration,/actual_gas_cost_wei/);
+assert.match(feeMigration,/fee_breakdown_json/);
+assert.match(feeMigration,/conversion_fee_microusd/);
+assert.match(payoutAdapter,/gross!==fee\+net/);
+assert.match(payoutAdapter,/conversionFee\+networkFee\+gasReserve/);
+assert.match(payoutAdapter,/netAmountMicrousd/);
+assert.match(musdWorker,/token.transfer\(row.wallet,net/);
+assert.match(musdWorker,/requiredGasReserve/);
+assert.match(musdWorker,/actual_gas_cost_microusd/);
+assert.match(musdWorker,/gas_used/);
+console.log("PASS net mUSD payouts deduct itemized conversion, network and gas reserves and audit actual gas");
+
+const payoutWrangler=fs.readFileSync("wrangler.musd-payout.toml","utf8");
+const pagesWrangler=fs.readFileSync("wrangler.toml","utf8");
+assert.match(payoutWrangler,/database_name = "sigma-db"/);
+assert.match(payoutWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"/);
+assert.match(pagesWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"/);
+assert.match(payoutAdapter,/conversionFeeMicrousd/);
+console.log("PASS SIGMA Pages and payout Worker D1 bindings target sigma-db");
+
+assert.match(feeMigration,/fee_quote_expires_at/);
+assert.match(payoutAdapter,/feeQuoteExpiresAt/);
+assert.match(musdWorker,/fee_quote_expires_at/);

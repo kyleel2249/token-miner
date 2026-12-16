@@ -28,7 +28,12 @@ const { solve } = require("../scripts/miner");
   const firstNonce = await solve({ challenge: firstChallenge, target: firstTarget, address: ownerAddress, threads: 1 });
   await (await token.mine(firstNonce)).wait();
   assert.equal(await token.balanceOf(ownerAddress), unit("50"));
-  await assert.rejects(token.mine.staticCall(firstNonce));
+  // A previous nonce can accidentally satisfy a fresh low-difficulty challenge (1/256 here).
+  // Select a deterministic invalid candidate against the current challenge instead.
+  const currentChallenge = await token.challenge(), currentTarget = await token.difficultyTarget();
+  let staleNonce = firstNonce + 1n;
+  while (BigInt(ethers.solidityPackedKeccak256(["bytes32", "address", "uint256"], [currentChallenge, ownerAddress, staleNonce])) <= currentTarget) staleNonce++;
+  await assert.rejects(token.mine.staticCall(staleNonce));
   console.log("PASS proof-of-work validation and replay rejection");
   await mine(); await mine();
   assert.equal(await token.balanceOf(ownerAddress), unit("125"));

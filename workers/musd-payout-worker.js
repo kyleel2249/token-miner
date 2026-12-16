@@ -2,6 +2,13 @@ import { JsonRpcProvider, Wallet, Contract } from "ethers";
 const ABI=["function transfer(address to,uint256 amount) returns (bool)","function balanceOf(address account) view returns (uint256)","function decimals() view returns (uint8)","function symbol() view returns (string)","event Transfer(address indexed from,address indexed to,uint256 value)"];
 const CHAIN=59144;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
+const ceilDiv=(a,b)=>(a+b-1n)/b;
+// ETH/USD is captured in the signed conversion quote as 8-decimal USD. A quote must reserve
+// enough mUSD for the maximum transaction gas estimate plus its separately itemized service fee.
+function estimateGasFeeMicrousd(gasLimit,maxFeePerGas,ethUsdPriceE8){
+ const wei=gasLimit*maxFeePerGas;
+ return ceilDiv(wei*ethUsdPriceE8,10n**20n);
+}
 async function processQueue(env){
  if(!env.SIGMA_DB||!env.MUSD_PAYOUT_PRIVATE_KEY||!env.LINEA_RPC_URL||!env.MUSD_TOKEN_ADDRESS)throw new Error("Missing D1, treasury key, Linea RPC, or verified mUSD contract configuration.");
  const provider=new JsonRpcProvider(env.LINEA_RPC_URL);
@@ -13,14 +20,30 @@ async function processQueue(env){
   const lock=await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='sending',updated_at=? WHERE id=? AND status='queued'").bind(Math.floor(Date.now()/1000),row.id).run();
   if(!lock.meta?.changes)continue;
   try{
-   const amount=BigInt(row.amount_micromusd);if(amount<=0n)throw new Error("Payout amount must be positive.");
-   const treasury=await signer.getAddress();const balance=await token.balanceOf(treasury);if(balance<amount)throw new Error("Treasury mUSD balance is insufficient.");if((await provider.getBalance(treasury))===0n)throw new Error("Treasury has no Linea ETH for gas.");
-   const tx=await token.transfer(row.wallet,amount);
+   const gross=BigInt(row.amount_micromusd),fee=BigInt(row.fee_micromusd),net=BigInt(row.net_amount_micromusd);
+   const ethUsdPriceE8=BigInt(row.eth_usd_price_e8),quotedGasReserve=BigInt(row.gas_reserve_microusd);
+   if(gross<=0n||fee<0n||net<=0n||gross!==fee+net||ethUsdPriceE8<=0n)throw new Error("Payout fee accounting is invalid.");
+   if(Number(row.fee_quote_expires_at)<=Math.floor(Date.now()/1000))throw new Error("Payout fee quote expired; obtain a fresh conversion and gas quote.");
+   const treasury=await signer.getAddress(),balance=await token.balanceOf(treasury);
+   if(balance<net)throw new Error("Treasury mUSD balance is insufficient for the net payout.");
+   const feeData=await provider.getFeeData(),maxFeePerGas=feeData.maxFeePerGas??feeData.gasPrice;
+   if(!maxFeePerGas||maxFeePerGas<=0n)throw new Error("Unable to obtain a valid Linea gas price.");
+   const gasEstimate=await token.transfer.estimateGas(row.wallet,net);
+   const gasLimit=(gasEstimate*120n+99n)/100n;
+   const requiredGasReserve=estimateGasFeeMicrousd(gasLimit,maxFeePerGas,ethUsdPriceE8);
+   if(quotedGasReserve<requiredGasReserve)throw new Error("Quoted gas reserve is below the current maximum estimated Linea gas cost; payout held for a fresh quote.");
+   if(fee<quotedGasReserve)throw new Error("Total payout fee does not cover the reserved gas cost.");
+   const nativeBalance=await provider.getBalance(treasury),requiredNative=gasLimit*maxFeePerGas;
+   if(nativeBalance<requiredNative)throw new Error("Treasury Linea ETH balance is below the maximum gas reserve.");
+   const tx=await token.transfer(row.wallet,net,{gasLimit,maxFeePerGas});
    await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='submitted',tx_hash=?,submitted_at=?,updated_at=? WHERE id=? AND status='sending'").bind(tx.hash,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),row.id).run();
    const receipt=await tx.wait(1);
    if(!receipt||receipt.status!==1)throw new Error("mUSD transfer transaction failed on-chain.");
-   const transfer=receipt.logs.filter(log=>log.address.toLowerCase()===env.MUSD_TOKEN_ADDRESS.toLowerCase()).map(log=>{try{return token.interface.parseLog(log);}catch{return null;}}).find(log=>log?.name==="Transfer"&&log.args.from.toLowerCase()===treasury.toLowerCase()&&log.args.to.toLowerCase()===row.wallet.toLowerCase()&&log.args.value===amount);if(!transfer)throw new Error("Receipt did not contain the expected mUSD Transfer event.");
-   await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='submitted' AND tx_hash=?").bind(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),row.id,tx.hash).run();
+   const transfer=receipt.logs.filter(log=>log.address.toLowerCase()===env.MUSD_TOKEN_ADDRESS.toLowerCase()).map(log=>{try{return token.interface.parseLog(log);}catch{return null;}}).find(log=>log?.name==="Transfer"&&log.args.from.toLowerCase()===treasury.toLowerCase()&&log.args.to.toLowerCase()===row.wallet.toLowerCase()&&log.args.value===net);
+   if(!transfer)throw new Error("Receipt did not contain the expected net mUSD Transfer event.");
+   const actualGasWei=receipt.gasUsed*(receipt.gasPrice??tx.gasPrice??maxFeePerGas);
+   const actualGasMicrousd=estimateGasFeeMicrousd(1n,actualGasWei,ethUsdPriceE8);
+   await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=?,gas_used=?,effective_gas_price_wei=?,actual_gas_cost_wei=?,actual_gas_cost_microusd=? WHERE id=? AND status='submitted' AND tx_hash=?").bind(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),receipt.gasUsed.toString(),(receipt.gasPrice??tx.gasPrice??maxFeePerGas).toString(),actualGasWei.toString(),actualGasMicrousd.toString(),row.id,tx.hash).run();
   }catch(error){
    const current=await env.SIGMA_DB.prepare("SELECT status FROM musd_payout_queue WHERE id=?").bind(row.id).first();
    if(current?.status==="sending")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Unknown send failure").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
@@ -30,5 +53,5 @@ async function processQueue(env){
 }
 export default {
  async scheduled(_event,env,ctx){ctx.waitUntil(processQueue(env));},
- async fetch(request,env){if(new URL(request.url).pathname!=="/health")return json({error:"Not found"},404);return json({service:"SIGMA mUSD payout worker",status:"ready",network:"Linea",chainId:CHAIN,automaticRetries:"disabled for ambiguous sends"});}
+ async fetch(request,env){if(new URL(request.url).pathname!=="/health")return json({error:"Not found"},404);return json({service:"SIGMA mUSD payout worker",status:"ready",network:"Linea",chainId:CHAIN,feeMode:"net payout after quoted conversion/network/gas fees",automaticRetries:"disabled for ambiguous sends"});}
 };
