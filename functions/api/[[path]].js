@@ -8,7 +8,8 @@ async function bodyOf(request){try{return await request.json();}catch{throw new 
 async function issueChallenge(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet), purpose=body.purpose==="admin"?"admin":"contribution";
  const challengeId=id(), expires=now()+300, origin=new URL(request.url).origin;
- const message=["SIGMA Platform wallet authorization","Origin: "+origin,"Wallet: "+wallet,"Purpose: "+purpose,"Challenge: "+challengeId,"Expires: "+expires,"Sign this message only to authorize this requested action."].join("\n");
+ const message=["SIGMA Platform wallet authorization","Origin: "+origin,"Wallet: "+wallet,"Purpose: "+purpose,"Challenge: "+challengeId,"Expires: "+expires,"Sign this message only to authorize this requested action."].join("
+");
  await env.SIGMA_DB.prepare("INSERT INTO wallet_challenges (id,wallet,purpose,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,purpose,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires});
 }
@@ -27,7 +28,8 @@ async function musdPayoutChallenge(request,env){
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),chainId=Number(body.chainId||59144);
  if(chainId!==59144)return fail("Initial automatic mUSD payouts are supported on Linea Mainnet only (chain ID 59144).",400);
  const challengeId=id(),expires=now()+300,origin=new URL(request.url).origin;
- const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("\n");
+ const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("
+");
  await env.SIGMA_DB.prepare("INSERT INTO musd_payout_challenges (id,wallet,chain_id,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,chainId,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires,chainId,asset:"mUSD",network:"Linea Mainnet"});
 }
@@ -54,7 +56,8 @@ async function registerMusdPayoutWallet(request,env){
 function networkReceiptMessage(p) {
  return ["SIGMA NETWORK AUDIT RECEIPT","Task ID: "+p.taskId,"Miner: "+p.wallet,
   "Verified bytes: "+p.verifiedBytes,"Duration seconds: "+p.durationSeconds,
-  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("\n");
+  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("
+");
 }
 function randomTaskId() {
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
@@ -64,7 +67,8 @@ async function networkChallenge(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),challengeId=id(),expires=now()+300;
  const message=["SIGMA network mining authorization","Origin: "+new URL(request.url).origin,
   "Wallet: "+wallet,"Challenge: "+challengeId,"Expires: "+expires,
-  "This signature requests a network contribution task. It does not authorize token spending."].join("\n");
+  "This signature requests a network contribution task. It does not authorize token spending."].join("
+");
  await env.SIGMA_DB.prepare("INSERT INTO network_task_challenges (id,wallet,message,expires_at,created_at) VALUES (?,?,?,?,?)").bind(challengeId,wallet,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires});
 }
@@ -92,7 +96,10 @@ async function attestNetworkTask(request,env) {
  if(!Number.isInteger(durationSeconds)||durationSeconds<Number(env.SIGMA_MIN_SESSION_SECONDS||60)||durationSeconds>86400)return fail("Network session duration is below the policy threshold.");
  if(!Number.isInteger(qualityBps)||qualityBps<Number(env.SIGMA_MIN_QUALITY_BPS||7000)||qualityBps>10000)return fail("Network quality is below the policy threshold.");
  if(!Number.isSafeInteger(observedAt)||Math.abs(now()-observedAt)>300)return fail("Network measurement is stale.");
- let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}\n const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));\n if(!evidenceHosts.size)return fail("Trusted network evidence hosts are not configured.",503);\n if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))return fail("Evidence host is not on the trusted network evidence allowlist.",403);
+ let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
+ const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!evidenceHosts.size)return fail("Trusted network evidence hosts are not configured.",503);
+ if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))return fail("Evidence host is not on the trusted network evidence allowlist.",403);
  const allow=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  const receipts=Array.isArray(body.auditorReceipts)?body.auditorReceipts:[];
  if(receipts.length<2||receipts.length>4)return fail("Two to four independent auditor signatures are required.");
@@ -123,7 +130,8 @@ async function attestNetworkTask(request,env) {
   {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
   {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
   {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
- const signature=await verifier.signTypedData(domain,types,proof);\n const responseProof={...proof,nonce:proof.nonce.toString()};
+ const signature=await verifier.signTypedData(domain,types,proof);
+ const responseProof={...proof,nonce:proof.nonce.toString()};
  const lock=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='verified' WHERE task_id=? AND status='pending' AND expires_at>=?").bind(taskId,now()).run();
  if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
  await env.SIGMA_DB.prepare("INSERT INTO network_proofs (task_id,wallet,verified_bytes,duration_seconds,quality_bps,issued_at,expires_at,nonce,verifier,signature,evidence_ref,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'signed',?)")
