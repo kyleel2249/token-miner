@@ -75,7 +75,7 @@ function patchFirebaseGradle(directory) {
   const plugin = rootKotlin
     ? 'id("com.google.gms.google-services") version "4.6.0" apply false'
     : "id 'com.google.gms.google-services' version '4.6.0' apply false";
-  if (!rootSource.includes("com.google.gms.google-services")) {
+  if (!rootSource.includes("com.google.gms.google-services") && !rootSource.includes("com.google.gms:google-services:4.6.0")) {
     if (rootSource.includes("buildscript {")) {
       const classpath = rootKotlin
         ? 'classpath("com.google.gms:google-services:4.6.0")'
