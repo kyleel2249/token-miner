@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 LINEA_RPC_URL = "https://rpc.linea.build"
 # Set this to the verified official mUSD token address on Linea before deployment.
-MUSD_TOKEN_ADDRESS = "REPLACE_WITH_VERIFIED_LINEA_MUSD_CONTRACT"
+MUSD_TOKEN_ADDRESS = "0xacA92E438df0B2401fF60dA7E4337B687a2435DA"
 
 [[d1_databases]]
 binding = "SIGMA_DB"
