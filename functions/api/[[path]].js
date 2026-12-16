@@ -1,4 +1,4 @@
-import { verifyMessage, getAddress, isAddress, Wallet } from "ethers";
+import { verifyMessage, getAddress, isAddress, Wallet, id } from "ethers";
 const json = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
 const now=()=>Math.floor(Date.now()/1000);
@@ -105,11 +105,13 @@ async function attestNetworkTask(request,env) {
  if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
  const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
- await env.SIGMA_DB.prepare("INSERT OR IGNORE INTO network_wallet_nonces (wallet,next_nonce) VALUES (?,0)").bind(wallet).run();
- const nonceRow=await env.SIGMA_DB.prepare("UPDATE network_wallet_nonces SET next_nonce=next_nonce+1 WHERE wallet=? RETURNING next_nonce-1 AS nonce").bind(wallet).first();
- if(!nonceRow)return fail("Could not allocate a unique network proof nonce.",503);
+ const rpcUrl=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
+ const callData=id("nonces(address)").slice(0,10)+wallet.toLowerCase().slice(2).padStart(64,"0");
+ const rpcResponse=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:tokenAddress,data:callData},"latest"]})});
+ const rpcResult=await rpcResponse.json().catch(()=>({}));
+ if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
  const issuedAt=now(),expiresAt=issuedAt+300;
- const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:Number(nonceRow.nonce)};
+ const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:Number(BigInt(rpcResult.result))};
  const domain={name:"SIGMA",version:"1",chainId,verifyingContract:tokenAddress};
  const types={NetworkProof:[
   {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
