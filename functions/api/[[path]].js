@@ -166,9 +166,15 @@ async function reviewContribution(request,env){
  if(!admins.includes(wallet.toLowerCase()))return fail("Wallet is not an authorized SIGMA platform administrator.",403);
  await consumeChallenge(env,body.challengeId,wallet,"admin",body.signature);
  const contributionId=String(body.contributionId||""), evidenceRef=typeof body.evidenceRef==="string"?body.evidenceRef.trim().slice(0,500):"";
- const note=typeof body.note==="string"?body.note.trim().slice(0,1000):"", decision=body.decision==="reject"?"rejected":"verified";
+ const note=typeof body.note==="string"?body.note.trim().slice(0,1000):"";
+ if(body.decision!=="verify"&&body.decision!=="reject")return fail("Decision must be verify or reject.");
+ const decision=body.decision==="reject"?"rejected":"verified";
  const eligibleBytes=Number(body.eligibleBytes);
  if(!contributionId||!evidenceRef)return fail("Contribution ID and independent evidence reference are required.");
+ let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
+ const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!evidenceHosts.size)return fail("Trusted contribution evidence hosts are not configured.",503);
+ if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))return fail("Evidence host is not on the trusted contribution evidence allowlist.",403);
  if(decision==="verified"&&(!Number.isSafeInteger(eligibleBytes)||eligibleBytes<0))return fail("eligibleBytes must be a non-negative safe integer.");
  const row=await env.SIGMA_DB.prepare("SELECT * FROM contributions WHERE id=?").bind(contributionId).first();
  if(!row)return fail("Contribution not found.",404);
