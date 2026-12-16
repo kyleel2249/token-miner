@@ -16,7 +16,7 @@ A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the
 - The existing MineToken issuance path is proof-of-work only. Do not add another mint path without a separate contract design, audit, supply-cap reconciliation and explicit deployment approval.
 - The ledger schema separates PoW rewards, contribution rewards, staking and marketplace activity. It is a record model, not proof that external events occurred.
 - Marketplace tables are schema groundwork only; checkout and settlement are not active.
-- D1 binding is SIGMA_DB, database name sigma-platform-db. Create a separate database; never reuse DataX database IDs or credentials.
+- D1 binding is SIGMA_DB, database name sigma-platform-db. Set the real database ID in wrangler.toml before deployment. Create a separate database; never reuse DataX database IDs or credentials.
 
 ## Setup
 1. Create a Cloudflare D1 database named sigma-platform-db.
