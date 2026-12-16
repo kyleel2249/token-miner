@@ -18,7 +18,7 @@ function fakeFetch(pools,options={}){
 }
 (async()=>{
  let handler=load(fakeFetch([]));
- let response=await handler({request:new Request("https://app.test/api/prices"),env:{}});
+ let response=await handler({request:{url:"https://app.test/api/prices"},env:{}});
  let data=await response.json();
  assert.equal(response.status,200);
  assert.equal(data.kaia.usd,0.1);
@@ -26,7 +26,7 @@ function fakeFetch(pools,options={}){
  assert.equal(data.sigma.confidence,"unavailable");
 
  handler=load(fakeFetch([pool(0.02,20000,3000,30,"0xaaa"),pool(0.021,15000,2500,20,"0xbbb"),pool(0.05,100,10,2,"0xccc")]));
- response=await handler({request:new Request("https://app.test/api/prices"),env:{SIGMA_TOKEN_ADDRESS:token}});
+ response=await handler({request:{url:"https://app.test/api/prices"},env:{SIGMA_TOKEN_ADDRESS:token}});
  data=await response.json();
  assert.equal(response.status,200);
  assert.equal(data.sigma.usd,0.0205);
@@ -40,14 +40,14 @@ function fakeFetch(pools,options={}){
  assert.equal(data.sigma.fdvUsd,21000000);
 
  handler=load(fakeFetch([pool(0.01,20000,3000,30,"0xaaa"),pool(0.03,15000,2500,20,"0xbbb")]));
- response=await handler({request:new Request("https://app.test/api/prices"),env:{SIGMA_TOKEN_ADDRESS:token}});
+ response=await handler({request:{url:"https://app.test/api/prices"},env:{SIGMA_TOKEN_ADDRESS:token}});
  data=await response.json();
  assert.equal(data.sigma.usd,null);
  assert.equal(data.sigma.confidence,"rejected");
  assert.match(data.sigma.reason,/disagree/);
 
  handler=load(fakeFetch([],{dexError:true}));
- response=await handler({request:new Request("https://app.test/api/prices"),env:{SIGMA_TOKEN_ADDRESS:token}});
+ response=await handler({request:{url:"https://app.test/api/prices"},env:{SIGMA_TOKEN_ADDRESS:token}});
  data=await response.json();
  assert.equal(response.status,200);
  assert.equal(data.kaia.usd,0.1);
@@ -55,7 +55,7 @@ function fakeFetch(pools,options={}){
  assert.match(data.sigma.reason,/temporarily unavailable/);
 
  handler=load(fakeFetch([]));
- response=await handler({request:new Request("https://app.test/api/prices"),env:{SIGMA_TOKEN_ADDRESS:"not-an-address"}});
+ response=await handler({request:{url:"https://app.test/api/prices"},env:{SIGMA_TOKEN_ADDRESS:"not-an-address"}});
  assert.equal(response.status,503);
  console.log("PASS SIGMA market pricing API: contract matching, pool quality filters, median price, divergence rejection, signed price change and graceful DEX outage");
 })().catch(error=>{console.error("FAIL SIGMA market pricing API",error);process.exit(1);});
