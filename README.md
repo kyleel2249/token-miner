@@ -202,7 +202,7 @@ Before production use, open Firebase Console for project `sigma-data-network` an
 1. Enable **Authentication → Sign-in method → Anonymous**.
 2. Create the **Cloud Firestore** database.
 3. Deploy the repository rules with `npx firebase-tools deploy --only firestore:rules` after signing in to Firebase CLI.
-4. Register an Android app with package name `io.sigma.miner` and download its real `google-services.json` into `android/app/google-services.json`.
+4. Register an Android app with package name `com.sigma.net` and download its real `google-services.json` into `android/app/google-services.json`.
 
 The web SDK works with the provided web app configuration. The Android build includes Firebase BoM `35.3.0`, Auth, Firestore and Messaging libraries, and declares Google Services Gradle plugin `4.6.0`. It applies that plugin only when the Android-specific `google-services.json` exists, so CI can build an APK before the Android Firebase app registration is supplied. Do not create a fake Google Services file from the web app ID.
 
