@@ -22,7 +22,8 @@ async function processQueue(env){
   try{
    const gross=BigInt(row.amount_micromusd),fee=BigInt(row.fee_micromusd),net=BigInt(row.net_amount_micromusd);
    const ethUsdPriceE8=BigInt(row.eth_usd_price_e8),quotedGasReserve=BigInt(row.gas_reserve_microusd);
-   if(gross<=0n||fee<0n||net<=0n||gross!==fee+net||ethUsdPriceE8<=0n||Number(row.fee_quote_expires_at)<=Math.floor(Date.now()/1000))throw new Error("Payout fee quote expired; obtain a fresh conversion and gas quote.");\n   if(false)throw new Error("Payout fee accounting is invalid.");
+   if(gross<=0n||fee<0n||net<=0n||gross!==fee+net||ethUsdPriceE8<=0n)throw new Error("Payout fee accounting is invalid.");
+   if(Number(row.fee_quote_expires_at)<=Math.floor(Date.now()/1000))throw new Error("Payout fee quote expired; obtain a fresh conversion and gas quote.");
    const treasury=await signer.getAddress(),balance=await token.balanceOf(treasury);
    if(balance<net)throw new Error("Treasury mUSD balance is insufficient for the net payout.");
    const feeData=await provider.getFeeData(),maxFeePerGas=feeData.maxFeePerGas??feeData.gasPrice;
