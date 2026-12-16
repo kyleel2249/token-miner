@@ -1,5 +1,5 @@
 const CACHE_NAME = "sigma-shell-v1";
-const SHELL = ["./", "./index.html", "./style.css", "./app.js", "./adapter.js", "./worker.js", "./ethers.js", "./contracts.js", "./config.js", "./manifest.webmanifest", "./assets/sigma-icon.svg"];
+const SHELL = ["./", "./index.html", "./style.css", "./app.js", "./adapter.js", "./worker.js", "./ethers.js", "./contracts.js", "./config.js", "./dashboard.js", "./ui.js", "./manifest.webmanifest", "./assets/sigma-icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => Promise.allSettled(SHELL.map(path => cache.add(path)))).then(() => self.skipWaiting()));
 });
