@@ -7,11 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/sigma-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/sigma-icon-192.png">
 </head>
 <body>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar">
-<a class="brand" href="#overview"><span class="brand-mark"><span></span><span></span><span></span></span><span>sig<span class="brand-x">ma</span><small>KAIA MINING NETWORK</small></span></a>
+<a class="brand" href="#overview" aria-label="SIGMA home"><span class="brand-mark"><span></span><span></span><span></span></span><span>sig<span class="brand-x">ma</span><small>KAIA MINING NETWORK</small></span></a>
 <div class="workspace-label">WORKSPACE</div>
 <nav class="nav-list" aria-label="Main navigation">
 <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Overview</button>
@@ -42,12 +43,12 @@
 <div class="content-grid">
 <article class="panel"><div class="panel-heading"><div><h2>Network mining control</h2><p>Independently verified bandwidth task and on-chain proof submission.</p></div><span class="status pending">NETWORK PROOFS</span></div>
 <div class="chart-summary"><strong id="hashrate">Awaiting task</strong><span>Verified network contribution state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Initial reference: 50 SIGMA = 1.000000 mUSD = 1 verified GiB · mUSD reference and SIGMA emission halve together every 210,000 verified GiB. mUSD settlement is separate on Linea and requires an activated, funded payout service.</p></div>
-<button class="primary-button" id="start">Start network contribution</button> <button class="secondary-button" id="stop">Stop miner</button>
+<div class="heading-actions"><button class="primary-button" id="start">Start network contribution</button><button class="secondary-button" id="stop">Stop miner</button></div>
 </article>
 <article class="panel"><div class="panel-heading"><div><h2>Account & network</h2><p>Connected wallet and configured chain.</p></div></div><div class="wallet-line"><span>Wallet</span><strong id="walletAddress">Not connected</strong></div><div class="wallet-line"><span>Network</span><strong id="networkName">—</strong></div><div class="wallet-line"><span>Token contract</span><strong id="tokenSummary">Not configured</strong></div><div class="wallet-line"><span>Pool contract</span><strong id="poolSummary">Not configured</strong></div></article>
 </div>
 <article class="panel table-panel"><div class="panel-heading"><div><h2>Platform modules</h2><p>Separate operational areas with independent controls.</p></div></div><div class="product-grid">
-<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>network contribution proofs, challenge polling, nonce solving and verified on-chain submissions.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
+<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>Network contribution tasks, auditor attestation and verified on-chain proof submission.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
 <div class="product-card"><div class="product-art">◇</div><h3>Staking</h3><p>Stake, withdraw and claim from a prefunded SIGMA reward pool.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="staking">Open staking</button></div></div>
 <div class="product-card"><div class="product-art">▦</div><h3>Contribution ledger</h3><p>Submit supporting records for review. Submissions start pending with zero eligible bytes.</p><div class="product-buy"><strong>Review gated</strong><a href="contributions.html">Open ledger</a></div></div>
 </div></article>
@@ -59,10 +60,12 @@
 <article class="panel conversion-panel"><div class="panel-heading"><div><h2>Mining configuration</h2><p>Connect wallet and enter a deployed SIGMA token address.</p></div></div>
 <label for="token">SIGMA token address</label><input id="token" placeholder="0x…" autocomplete="off">
 <div class="conversion-rate"><span>Network</span><strong>Kaia Mainnet / Kairos</strong></div><button class="primary-button full-button" id="startMiningButton" type="button">Start network contribution</button><button class="secondary-button full-button" id="stopMiningButton" type="button">Stop mining</button><p class="fine-print">Existing Start and Stop controls remain available in the dashboard overview.</p></article></div>
-<div class="panel"><div class="panel-heading"><div><h2>Miner output</h2><p>Verified bytes, network task status and proof submission status.</p></div></div><p id="rateDetail">Stopped</p><p id="log" role="status" aria-live="polite"></p></div>
+<div class="panel"><div class="panel-heading"><div><h2>Miner output</h2><p>Verified bytes, network task status and proof submission status.</p></div></div><p id="rateDetail">Stopped</p><p id="proofStatus" role="status" aria-live="polite">No open network task.</p><div class="heading-actions"><button class="primary-button" id="submitProof" type="button" hidden>Submit proof and receive SIGMA</button><button class="secondary-button" id="renewProof" type="button" hidden>Renew expired proof</button></div><p id="log" role="status" aria-live="polite"></p></div>
+<div class="panel"><div class="panel-heading"><div><h2>Network statistics</h2><p>Read live from the SIGMA token contract.</p></div></div><div class="wallet-line"><span>Issued supply</span><strong id="statSupply">—</strong></div><div class="wallet-line"><span>Verified traffic</span><strong id="statBytes">—</strong></div><div class="wallet-line"><span>Current reward</span><strong id="statRate">—</strong></div><div class="wallet-line"><span>Traffic until next halving</span><strong id="statHalving">—</strong></div><div class="wallet-line"><span>Your SIGMA balance</span><strong id="statBalance">—</strong></div></div>
 </section>
 <section class="view" id="view-staking">
 <div class="page-heading"><div><div class="eyebrow">SIGMA LOCKUP · PREFUNDED REWARDS</div><h1>Staking <em>pool.</em></h1><p>Manage SIGMA deposits and claim rewards funded by the pool owner.</p></div></div>
+<label class="check-line" id="gaslessRow" hidden><input type="checkbox" id="gasless"> Gasless: let the relayer pay KAIA gas</label>
 <div class="notice-card"><strong>Reward source</strong><p>The pool pays from an already-funded SIGMA reward balance. Staking does not mint additional tokens. Funding rewards requires KAIA gas and transfers SIGMA into the pool.</p></div>
 <div class="token-layout"><article class="panel"><div class="panel-heading"><div><h2>Pool configuration</h2><p>Enter your deployed staking pool address.</p></div></div><label for="pool">SIGMA staking pool address</label><input id="pool" placeholder="0x…" autocomplete="off"><div class="wallet-line"><span>Pool state</span><strong id="stats">Connect wallet and enter the SIGMA pool address.</strong></div><button class="secondary-button" id="refreshPool" type="button">Refresh pool</button></article>
 <article class="panel"><div class="panel-heading"><div><h2>Stake actions</h2><p>Amounts are denominated in SIGMA.</p></div></div><label for="amount">Amount of SIGMA</label><input id="amount" inputmode="decimal" placeholder="0.0"><label for="days">Funding duration (days)</label><input id="days" type="number" value="30" min="1"><div class="heading-actions"><button class="primary-button" id="stake">Stake</button><button class="secondary-button" id="withdraw">Withdraw</button></div><div class="heading-actions"><button class="secondary-button" id="claim">Claim rewards</button><button class="secondary-button" id="fund">Fund pool</button></div></article></div>

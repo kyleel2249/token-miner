@@ -29,7 +29,7 @@
   if(!f.status)return;
   f.status.textContent="Refreshing market rates…";
   try{
-   const r=await fetch("/api/prices",{headers:{accept:"application/json"},cache:"no-store"}),d=await r.json();
+   const r=await fetch(String(window.APP_CONFIG?.apiBaseUrl||"").replace(/\/$/,"")+"/api/prices",{headers:{accept:"application/json"},cache:"no-store"}),d=await r.json();
    if(!r.ok)throw Error(d.error||"Price service unavailable");
    prices=d;f.rk.textContent=d.kaia.perUsdt?fmt(d.kaia.perUsdt)+" KAIA / USDT":"Unavailable";
    f.rs.textContent=d.sigma.perUsdt?fmt(d.sigma.perUsdt)+" SIGMA / USDT":"Price feed not configured";

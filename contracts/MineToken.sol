@@ -5,10 +5,11 @@ import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 import "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/Pausable.sol";
 
 /// SIGMA issuance is based exclusively on independently attested network service.
 /// No CPU hash puzzle, nonce search, GPU work or local processor benchmark can mint tokens.
-contract MineToken is ERC20, ERC20Permit, Ownable {
+contract MineToken is ERC20, ERC20Permit, Ownable, Pausable {
     uint256 public constant BYTES_PER_GIB = 1_073_741_824;
     uint256 public constant INITIAL_SIGMA_PER_GIB = 50 ether;
     /// @notice Fixed mUSD reference allocation: 1 MetaMask USD per verified GiB, in 6-decimal micro-mUSD.
@@ -83,11 +84,31 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         return sigmaReward * REFERENCE_MUSD_MICRO_PER_SIGMA / 1 ether;
     }
 
+    /// @notice Reward for verified bytes. A proof that crosses a halving boundary is paid
+    /// at each era's own rate, so no proof can claim the old rate for bytes past the boundary.
     function rewardForBytes(uint256 verifiedBytes) public view returns (uint256) {
         uint256 left = maxSupply - totalSupply();
-        uint256 reward = currentReward() * verifiedBytes / BYTES_PER_GIB;
+        uint256 eraSize = halvingInterval * BYTES_PER_GIB;
+        uint256 position = totalVerifiedBytes;
+        uint256 remaining = verifiedBytes;
+        uint256 reward;
+        while (remaining > 0 && reward < left) {
+            uint256 era = position / eraSize;
+            if (era >= 256) break;
+            uint256 rate = initialReward >> era;
+            if (rate == 0) break;
+            uint256 room = eraSize - (position % eraSize);
+            uint256 chunk = remaining < room ? remaining : room;
+            reward += rate * chunk / BYTES_PER_GIB;
+            position += chunk;
+            remaining -= chunk;
+        }
         return reward < left ? reward : left;
     }
+
+    /// @notice Emergency stop for new issuance. Transfers and staking are never paused.
+    function pause() external onlyOwner { _pause(); }
+    function unpause() external onlyOwner { _unpause(); }
 
     function setVerifier(address verifier, bool enabled) external onlyOwner {
         require(verifier != address(0), "zero verifier");
@@ -120,7 +141,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         NetworkProof calldata proof,
         address verifier,
         bytes calldata signature
-    ) external {
+    ) external whenNotPaused {
         require(proof.miner != address(0) && proof.taskId != bytes32(0), "invalid identity");
         require(verifiers[verifier], "untrusted verifier");
         require(!usedTaskIds[proof.taskId], "task already used");

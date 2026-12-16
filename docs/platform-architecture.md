@@ -16,13 +16,13 @@ A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the
 - MineToken issuance is based on independently attested network-data delivery; CPU/GPU proof-of-work issuance is disabled. Do not add another mint path without a separate contract design, audit, supply-cap reconciliation and explicit deployment approval.
 - The ledger schema separates network-mining rewards, contribution records, staking and marketplace activity. It is a record model, not proof that external events occurred.
 - Marketplace tables are schema groundwork only; checkout and settlement are not active.
-- D1 binding is SIGMA_DB, database name sigma-platform-db. Set the real database ID in wrangler.toml before deployment. Create a separate database; never reuse DataX database IDs or credentials.
+- D1 binding is SIGMA_DB, database name sigma-db. Confirm the database_id in wrangler.toml belongs to your account before deployment. Create a separate database; never reuse DataX database IDs or credentials.
 
 ## Setup
-1. Create a Cloudflare D1 database named sigma-platform-db.
+1. Create a Cloudflare D1 database named sigma-db.
 2. In Cloudflare Pages project settings, add a D1 database binding named SIGMA_DB and select the newly created database. Do not put a placeholder database ID in wrangler.toml.
 3. Configure SIGMA_ADMIN_WALLETS as a Pages variable containing comma-separated administrator wallet addresses.
-4. Apply migrations: npx wrangler d1 migrations apply sigma-platform-db --remote.
+4. Apply migrations: npx wrangler d1 migrations apply sigma-db --remote.
 5. Deploy Pages with Functions enabled and verify /api/health.
 6. Test contribution intake on Kairos first.
 

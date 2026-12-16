@@ -1,4 +1,4 @@
-import { JsonRpcProvider, Wallet, Contract } from "ethers";
+import { JsonRpcProvider, Wallet, Contract, getAddress } from "ethers";
 const ABI=["function transfer(address to,uint256 amount) returns (bool)","function balanceOf(address account) view returns (uint256)","function decimals() view returns (uint8)","function symbol() view returns (string)","event Transfer(address indexed from,address indexed to,uint256 value)"];
 const CHAIN=59144;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
@@ -9,18 +9,42 @@ function estimateGasFeeMicrousd(gasLimit,maxFeePerGas,ethUsdPriceE8){
  const wei=gasLimit*maxFeePerGas;
  return ceilDiv(wei*ethUsdPriceE8,10n**20n);
 }
-async function processQueue(env){
+const stamp=()=>Math.floor(Date.now()/1000);
+async function markLedgerPaid(env,row){
+ await env.SIGMA_DB.prepare("UPDATE usdt_reward_ledger SET status='paid',updated_at=? WHERE id=? AND status='funded'").bind(stamp(),row.reward_ledger_id).run();
+}
+// Settles payouts whose receipt was not seen in the run that sent them. Never re-sends anything.
+async function reconcile(env,provider,tokenAddress){
+ await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason='Stuck while sending; check the treasury history before any retry.',updated_at=? WHERE status='sending' AND updated_at<?").bind(stamp(),stamp()-900).run();
+ const rows=await env.SIGMA_DB.prepare("SELECT * FROM musd_payout_queue WHERE status='submitted' AND tx_hash IS NOT NULL ORDER BY submitted_at LIMIT 20").all();
+ for(const row of rows.results||[]){
+  const receipt=await provider.getTransactionReceipt(row.tx_hash);
+  if(!receipt){
+   if(row.submitted_at<stamp()-3600)await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason='No receipt after one hour.',updated_at=? WHERE id=? AND status='submitted'").bind(stamp(),row.id).run();
+   continue;
+  }
+  const iface=new Contract(tokenAddress,ABI).interface;
+  const ok=receipt.status===1&&receipt.logs.some(log=>{if(log.address.toLowerCase()!==tokenAddress.toLowerCase())return false;const parsed=iface.parseLog(log);return parsed?.name==="Transfer"&&parsed.args.to.toLowerCase()===row.wallet.toLowerCase()&&parsed.args.value===BigInt(row.net_amount_micromusd);});
+  if(!ok){await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status=?,failure_reason=?,updated_at=? WHERE id=? AND status='submitted'").bind(receipt.status===1?"manual_review":"failed","Receipt did not confirm the expected transfer.",stamp(),row.id).run();continue;}
+  const price=receipt.gasPrice??0n,wei=receipt.gasUsed*price;
+  await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=?,failure_reason=NULL,gas_used=?,effective_gas_price_wei=?,actual_gas_cost_wei=?,actual_gas_cost_microusd=? WHERE id=? AND status='submitted'").bind(stamp(),stamp(),receipt.gasUsed.toString(),price.toString(),wei.toString(),estimateGasFeeMicrousd(1n,wei,BigInt(row.eth_usd_price_e8)).toString(),row.id).run();
+  await markLedgerPaid(env,row);
+ }
+}
+export async function processQueue(env,deps={}){
  if(!env.SIGMA_DB||!env.MUSD_PAYOUT_PRIVATE_KEY||!env.LINEA_RPC_URL||!env.MUSD_TOKEN_ADDRESS)throw new Error("Missing D1, treasury key, Linea RPC, or verified mUSD contract configuration.");
- const provider=new JsonRpcProvider(env.LINEA_RPC_URL);
+ const provider=deps.provider||new JsonRpcProvider(env.LINEA_RPC_URL);
  const network=await provider.getNetwork();if(Number(network.chainId)!==CHAIN)throw new Error("Configured RPC is not Linea Mainnet (59144).");
- const signer=new Wallet(env.MUSD_PAYOUT_PRIVATE_KEY,provider),token=new Contract(env.MUSD_TOKEN_ADDRESS,ABI,signer);
+ const tokenAddress=getAddress(env.MUSD_TOKEN_ADDRESS);
+ const signer=new Wallet(env.MUSD_PAYOUT_PRIVATE_KEY,provider),token=new Contract(tokenAddress,ABI,signer);
  if((await token.symbol()).toLowerCase()!=="musd"||Number(await token.decimals())!==6)throw new Error("Configured token does not validate as 6-decimal mUSD.");
- const rows=await env.SIGMA_DB.prepare("SELECT q.* FROM musd_payout_queue q JOIN usdt_reward_ledger l ON l.id=q.reward_ledger_id JOIN musd_payout_wallets w ON w.wallet=q.wallet WHERE q.status='queued' AND q.chain_id=? AND q.token_contract=? AND l.status='funded' AND w.active=1 AND w.chain_id=q.chain_id ORDER BY q.created_at LIMIT 10").bind(CHAIN,env.MUSD_TOKEN_ADDRESS).all();
+ await reconcile(env,provider,tokenAddress);
+ const rows=await env.SIGMA_DB.prepare("SELECT q.* FROM musd_payout_queue q JOIN usdt_reward_ledger l ON l.id=q.reward_ledger_id JOIN musd_payout_wallets w ON w.wallet=q.wallet WHERE q.status='queued' AND q.chain_id=? AND q.token_contract=? AND l.status='funded' AND w.active=1 AND w.chain_id=q.chain_id ORDER BY q.created_at LIMIT 10").bind(CHAIN,tokenAddress).all();
  for(const row of rows.results||[]){
   const lock=await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='sending',updated_at=? WHERE id=? AND status='queued'").bind(Math.floor(Date.now()/1000),row.id).run();
   if(!lock.meta?.changes)continue;
   try{
-   const gross=BigInt(row.amount_micromusd),fee=BigInt(row.fee_micromusd),net=BigInt(row.net_amount_micromusd);
+   const gross=BigInt(row.amount_micromusd),fee=BigInt(row.fee_microusd),net=BigInt(row.net_amount_micromusd);
    const ethUsdPriceE8=BigInt(row.eth_usd_price_e8),quotedGasReserve=BigInt(row.gas_reserve_microusd);
    if(gross<=0n||fee<0n||net<=0n||gross!==fee+net||ethUsdPriceE8<=0n)throw new Error("Payout fee accounting is invalid.");
    if(Number(row.fee_quote_expires_at)<=Math.floor(Date.now()/1000))throw new Error("Payout fee quote expired; obtain a fresh conversion and gas quote.");
@@ -44,6 +68,7 @@ async function processQueue(env){
    const actualGasWei=receipt.gasUsed*(receipt.gasPrice??tx.gasPrice??maxFeePerGas);
    const actualGasMicrousd=estimateGasFeeMicrousd(1n,actualGasWei,ethUsdPriceE8);
    await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='paid',paid_at=?,updated_at=?,gas_used=?,effective_gas_price_wei=?,actual_gas_cost_wei=?,actual_gas_cost_microusd=? WHERE id=? AND status='submitted' AND tx_hash=?").bind(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),receipt.gasUsed.toString(),(receipt.gasPrice??tx.gasPrice??maxFeePerGas).toString(),actualGasWei.toString(),actualGasMicrousd.toString(),row.id,tx.hash).run();
+   await markLedgerPaid(env,row);
   }catch(error){
    const current=await env.SIGMA_DB.prepare("SELECT status FROM musd_payout_queue WHERE id=?").bind(row.id).first();
    if(current?.status==="sending")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Unknown send failure").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
@@ -53,5 +78,5 @@ async function processQueue(env){
 }
 export default {
  async scheduled(_event,env,ctx){ctx.waitUntil(processQueue(env));},
- async fetch(request,env){if(new URL(request.url).pathname!=="/health")return json({error:"Not found"},404);return json({service:"SIGMA mUSD payout worker",status:"ready",network:"Linea",chainId:CHAIN,feeMode:"net payout after quoted conversion/network/gas fees",automaticRetries:"disabled for ambiguous sends"});}
+ async fetch(request,env){if(new URL(request.url).pathname!=="/health")return json({error:"Not found"},404);const configured=!!(env.SIGMA_DB&&env.MUSD_PAYOUT_PRIVATE_KEY&&env.LINEA_RPC_URL&&env.MUSD_TOKEN_ADDRESS);return json({service:"SIGMA mUSD payout worker",status:configured?"ready":"awaiting_configuration",network:"Linea",chainId:CHAIN,feeMode:"net payout after quoted conversion/network/gas fees",automaticRetries:"disabled for ambiguous sends"});}
 };

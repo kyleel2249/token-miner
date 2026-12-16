@@ -17,6 +17,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          SIGMA_TOKEN_START_BLOCK: ${{ vars.SIGMA_TOKEN_START_BLOCK }}
       - name: Configure Cloudflare Pages build settings
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

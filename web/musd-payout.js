@@ -1,5 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
+  const API = String(window.APP_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
   const registerButton = $("registerMusdWallet");
   if (!registerButton) return;
   const status = $("musdWalletStatus"), addressNode = $("musdWalletAddress");
@@ -63,7 +64,7 @@
   async function refreshRegistrationStatus() {
     if (!wallet) return;
     try {
-      const response = await fetch("/api/payouts/musd/wallet?wallet=" + encodeURIComponent(wallet), { cache: "no-store" });
+      const response = await fetch(API + "/api/payouts/musd/wallet?wallet=" + encodeURIComponent(wallet), { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Registration status unavailable.");
       if (result.registered) {
@@ -96,7 +97,7 @@
           type: "ERC20", options: { address: TOKEN, symbol: "MUSD", decimals: Number(MUSD.decimals || 6) }
         }});
       } catch {}
-      const challengeResponse = await fetch("/api/payouts/musd/challenge", {
+      const challengeResponse = await fetch(API + "/api/payouts/musd/challenge", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ wallet, chainId: CHAIN_ID })
       });
@@ -106,7 +107,7 @@
         method: "personal_sign",
         params: ["0x" + Array.from(new TextEncoder().encode(challenge.message), b => b.toString(16).padStart(2, "0")).join(""), wallet]
       });
-      const saved = await fetch("/api/payouts/musd/wallet", {
+      const saved = await fetch(API + "/api/payouts/musd/wallet", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ wallet, challengeId: challenge.challengeId, signature })
       });
@@ -159,11 +160,15 @@
     }
   }
   openMetaMaskButton?.addEventListener("click", async () => {
-    const url = location.origin + location.pathname + location.search + location.hash;
+    const native_ = window.Capacitor?.isNativePlatform?.();
+    // Inside the Android app location is https://localhost, which MetaMask cannot open.
+    if (native_ && !API) { txStatus.textContent = "This app build has no public SIGMA address to open in MetaMask."; return; }
+    const site = native_ ? new URL(API) : location;
+    const url = (native_ ? API : location.origin) + location.pathname + location.search + location.hash;
     const native = window.Capacitor?.Plugins?.SigmaBackground;
     try {
       if (native?.openMetaMask) await native.openMetaMask({ url });
-      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
+      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(site.host + location.pathname + location.search + location.hash);
     } catch (error) { txStatus.textContent = error.message || "Could not open MetaMask."; }
   });
   registerButton.addEventListener("click", () => register().catch(() => {}));

@@ -5,15 +5,39 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.cpSync(web, dist, { recursive: true });
 fs.copyFileSync(path.join(root, "node_modules/ethers/dist/ethers.umd.min.js"), path.join(dist, "ethers.js"));
 fs.writeFileSync(path.join(dist, "contracts.js"), "window.CONTRACTS=" + JSON.stringify(compile()));
-// Keep the Pages output deterministic and fail early on missing local assets.
-const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const referenced = [...html.matchAll(/(?:src|href)="(?!https?:|#)([^"]+)"/g)]
-  .map(match => match[1].split(/[?#]/)[0]).filter(value => !value.startsWith("data:"));
-const missing = [...new Set(referenced)].filter(file => !fs.existsSync(path.join(dist, file)));
-for (const required of ["ethers.js", "contracts.js", "config.js", "adapter.js", "worker.js", "service-worker.js", "manifest.webmanifest", "offline.html", "assets/sigma-icon.svg"]) {
-  if (!fs.existsSync(path.join(dist, required))) missing.push(required);
+// Keep the Pages output deterministic and fail early on missing or empty local assets,
+// and on inline scripts, which the site's Content-Security-Policy would silently block.
+const missing = [];
+const usable = file => fs.existsSync(path.join(dist, file)) && fs.statSync(path.join(dist, file)).size > 0;
+for (const page of fs.readdirSync(dist).filter(name => name.endsWith(".html"))) {
+  const html = fs.readFileSync(path.join(dist, page), "utf8");
+  if (/<script(?![^>]*\bsrc=)[^>]*>|\son[a-z]+="/i.test(html)) throw new Error(page + " contains an inline script or handler that the CSP blocks.");
+  for (const match of html.matchAll(/(?:src|href)="(?!https?:|#|data:)([^"]+)"/g)) {
+    const file = match[1].split(/[?#]/)[0].replace(/^\//, "");
+    if (file && !usable(file)) missing.push(file);
+  }
+}
+for (const required of ["ethers.js", "contracts.js", "config.js", "adapter.js", "worker.js", "service-worker.js", "manifest.webmanifest", "offline.html", "assets/sigma-icon.svg", "assets/sigma-icon-192.png", "assets/sigma-icon-512.png"]) {
+  if (!usable(required)) missing.push(required);
 }
 if (missing.length) throw new Error("Pages output is missing required assets: " + [...new Set(missing)].join(", "));
+// Classic scripts share one global scope, so a name declared twice silently kills the later file.
+{
+  const classic = [...fs.readFileSync(path.join(dist, "index.html"), "utf8").matchAll(/<script src="([^"]+)"/g)]
+    .map(match => match[1]).filter(file => !["ethers.js", "contracts.js"].includes(file));
+  const seen = new Map();
+  for (const file of classic) {
+    for (const line of fs.readFileSync(path.join(dist, file), "utf8").split("\n")) {
+      const declared = line.match(/^(?:const|let|class)\s+(.*)/);
+      if (!declared) continue;
+      for (const [, name] of declared[1].matchAll(/(?:^|,\s*)([A-Za-z_$][\w$]*)\s*=(?![=>])/g)) {
+        if (seen.has(name)) throw new Error(`Global "${name}" is declared in both ${seen.get(name)} and ${file}.`);
+        seen.set(name, file);
+      }
+    }
+  }
+}
+JSON.parse(fs.readFileSync(path.join(dist, "manifest.webmanifest"), "utf8")); // an invalid manifest disables installation
 let relayerUrl = "";
 if (process.env.RELAYER_URL) {
   let u;
@@ -41,6 +65,16 @@ if (!appConfig || !appConfig.networks || !appConfig.musd) {
   throw new Error("web/config.js must define networks and the MetaMask USD configuration.");
 }
 appConfig.relayerUrl = relayerUrl || appConfig.relayerUrl || "";
+if (process.env.SIGMA_PUBLIC_URL) {
+  const u = new URL(process.env.SIGMA_PUBLIC_URL);
+  if (u.protocol !== "https:") throw new Error("SIGMA_PUBLIC_URL must use https.");
+  appConfig.apiBaseUrl = u.origin;
+}
+if (process.env.SIGMA_TOKEN_START_BLOCK) {
+  const block = Number(process.env.SIGMA_TOKEN_START_BLOCK);
+  if (!Number.isSafeInteger(block) || block < 0) throw new Error("SIGMA_TOKEN_START_BLOCK must be a block number.");
+  appConfig.sigmaTokenStartBlock = block;
+}
 fs.writeFileSync(path.join(dist, "config.js"), "window.APP_CONFIG=" + JSON.stringify(appConfig) + ";");
 const builtConfigSource = fs.readFileSync(path.join(dist, "config.js"), "utf8");
 if (!builtConfigSource.includes(appConfig.musd.address) || !builtConfigSource.includes('"chainId":59144')) {

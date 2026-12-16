@@ -229,6 +229,14 @@ public class SigmaForegroundService extends Service {
         manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
+    // Android 15+ limits dataSync foreground services; stopping here avoids a system-forced crash.
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        persist();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf(startId);
+    }
+
     @Override
     public void onDestroy() {
         if (poller != null) poller.shutdownNow();

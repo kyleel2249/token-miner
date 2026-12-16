@@ -1,14 +1,14 @@
-// Gas-sponsoring relayer for MineToken. Miners find work and sign an EIP-712 message; the relayer pays gas
-// and keeps the (miner-chosen, contract-capped) fee. The relayer key never signs anything for miners.
+// Gas-sponsoring relayer for SIGMA. It submits auditor-approved network proofs (the reward always mints to
+// proof.miner) and staking actions signed by users. The relayer key never signs anything on a user's behalf.
 const http = require("http");
 const { ethers } = require("ethers");
 
-const MAX_FEE_BPS = 5000;
+const MAX_FEE_BPS = 5000; // retained export; network proofs are sponsored without a miner fee
+const PROOF = "(bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce)";
 const ABI = [
-  "function challenge() view returns (bytes32)", "function difficultyTarget() view returns (uint256)",
-  "function currentReward() view returns (uint256)", "function name() view returns (string)", "function symbol() view returns (string)",
-  "function mineWithSig(address,uint256,uint256,uint256,bytes)",
-  "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
+  "function name() view returns (string)", "function symbol() view returns (string)",
+  "function currentReward() view returns (uint256)", "function totalVerifiedBytes() view returns (uint256)",
+  `function submitNetworkProof(${PROOF} proof,address verifier,bytes signature)`,
 ];
 const bad = (status, error) => Object.assign(new Error(error), { status });
 
@@ -26,7 +26,7 @@ const POOL_ABI = [
 // Only user-level pool actions are sponsored. Ownership transfers and anything else are refused.
 const SPONSORED = new Set(["stake", "stakeWithPermit", "withdraw", "claim", "fund", "fundWithPermit"]);
 
-function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForwardGas = 600000n, minBalance = 0n, maxGas = 400000n, maxPerMinerPerHour = 120,
+function createRelayer({ wallet, tokens = [], pools = [], maxForwardGas = 600000n, minBalance = 0n, maxGas = 400000n, maxPerMinerPerHour = 120,
   maxPerMinute = 60, maxDeadlineSeconds = 3600, now = () => Date.now() }) {
   if (!tokens.length && !pools.length) throw new Error("Configure the SIGMA RELAYER_TOKENS and/or RELAYER_POOLS address.");
   if (tokens.length > 1 || pools.length > 1) throw new Error("SIGMA relayer accepts only one SIGMA token and one SIGMA pool.");
@@ -52,14 +52,20 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
   const seen = new Map(), all = [];
   let queue = Promise.resolve();
 
-  // Sliding-window limits protect the relayer's gas budget from a single miner or a flood
-  function limit(miner) {
-    const t = now(), cut = t - 3600000;
+  // Sliding-window limits protect the gas budget. The per-user quota is charged only after a request
+  // simulates successfully, so junk sent in someone else's name cannot lock them out.
+  function limitGlobal() {
+    const t = now();
     while (all.length && all[0] < t - 60000) all.shift();
-    const mine = (seen.get(miner) || []).filter(x => x > cut);
     if (all.length >= maxPerMinute) throw bad(429, "Relayer busy, retry shortly");
+    all.push(t);
+  }
+  function limitMiner(miner) {
+    const t = now(), cut = t - 3600000;
+    for (const [key, times] of seen) if (times[times.length - 1] <= cut) seen.delete(key);
+    const mine = (seen.get(miner) || []).filter(x => x > cut);
     if (mine.length >= maxPerMinerPerHour) throw bad(429, "Hourly limit for this miner reached");
-    mine.push(t); all.push(t); seen.set(miner, mine);
+    mine.push(t); seen.set(miner, mine);
   }
   const token = addr => {
     if (!ethers.isAddress(addr || "")) throw bad(400, "Invalid token address");
@@ -74,44 +80,40 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
   async function info(addr) {
     const c = token(addr);
     await assertSIGMA(c);
-    const [challenge, target, reward, domain, network] = await Promise.all([
-      c.challenge(), c.difficultyTarget(), c.currentReward(), c.eip712Domain(), wallet.provider.getNetwork()]);
+    const [reward, total, network] = await Promise.all([c.currentReward(), c.totalVerifiedBytes(), wallet.provider.getNetwork()]);
     if (Number(network.chainId) !== 8217 && Number(network.chainId) !== 1001) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
     return { token: await c.getAddress(), relayer: await wallet.getAddress(), chainId: Number(network.chainId),
-      name: domain[1], version: domain[2], challenge, target: target.toString(), reward: reward.toString(),
-      minFeeBps, maxFeeBps: MAX_FEE_BPS };
+      reward: reward.toString(), totalVerifiedBytes: total.toString(), method: "submitNetworkProof" };
   }
 
+  // Sponsors a verifier-signed network proof. The contract checks every field; simulation costs nothing.
   async function relay(body) {
     const c = token(body?.token);
     await assertSIGMA(c);
-    const [chain] = await Promise.all([wallet.provider.getNetwork()]);
+    const chain = await wallet.provider.getNetwork();
     if (![8217n, 1001n].includes(chain.chainId)) throw bad(403, "SIGMA relayer only supports Kaia and Kairos.");
-    if (!ethers.isAddress(body.miner || "")) throw bad(400, "Invalid miner address");
-    if (!/^\d{1,78}$/.test(String(body.nonce))) throw bad(400, "Invalid nonce");
-    if (!/^\d{1,5}$/.test(String(body.feeBps))) throw bad(400, "Invalid feeBps");
-    if (!/^\d{1,12}$/.test(String(body.deadline))) throw bad(400, "Invalid deadline");
+    const q = body.proof;
+    if (!q || typeof q !== "object") throw bad(400, "Missing network proof");
+    if (!/^0x[0-9a-fA-F]{64}$/.test(q.taskId || "")) throw bad(400, "Invalid task ID");
+    if (!ethers.isAddress(q.miner || "") || !ethers.isAddress(body.verifier || "")) throw bad(400, "Invalid miner or verifier address");
+    const proof = { taskId: q.taskId, miner: ethers.getAddress(q.miner) };
+    for (const key of ["verifiedBytes", "durationSeconds", "qualityBps", "issuedAt", "expiresAt", "nonce"]) {
+      if (!/^\d{1,20}$/.test(String(q[key]))) throw bad(400, "Invalid " + key);
+      proof[key] = BigInt(q[key]);
+    }
     if (!/^0x([0-9a-fA-F]{2}){1,2048}$/.test(body.signature || "")) throw bad(400, "Invalid signature");
-    const miner = ethers.getAddress(body.miner), nonce = BigInt(body.nonce), feeBps = BigInt(body.feeBps), deadline = BigInt(body.deadline);
-    if (feeBps > BigInt(MAX_FEE_BPS)) throw bad(400, "Fee above contract maximum");
-    if (feeBps < BigInt(minFeeBps)) throw bad(402, `Fee below this relayer's minimum of ${minFeeBps} bps`);
-    const sec = BigInt(Math.floor(now() / 1000));
-    if (deadline < sec + 10n) throw bad(400, "Deadline too close or in the past");
-    if (deadline > sec + BigInt(maxDeadlineSeconds)) throw bad(400, "Deadline too far in the future");
-
-    limit(miner);
-    // Free simulation: invalid, stale or badly signed work is rejected without spending any gas
-    const args = [miner, nonce, feeBps, deadline, body.signature];
+    const args = [proof, ethers.getAddress(body.verifier), body.signature];
+    limitGlobal();
     let gas;
-    try { gas = await c.mineWithSig.estimateGas(...args); }
-    catch (e) { throw bad(422, e.reason || e.shortMessage || "Work or signature rejected"); }
+    try { gas = await c.submitNetworkProof.estimateGas(...args); }
+    catch (e) { throw bad(422, e.reason || e.shortMessage || "Proof rejected"); }
     if (gas > maxGas) throw bad(422, "Gas estimate above relayer limit");
+    limitMiner(proof.miner);
     return (queue = queue.catch(() => {}).then(async () => {
       if (minBalance > 0n && (await wallet.provider.getBalance(await wallet.getAddress())) < minBalance)
         throw bad(503, "Relayer is out of gas funds");
       try {
-        const tx = await c.mineWithSig(...args, { gasLimit: gas + gas / 5n });
-        const receipt = await tx.wait();
+        const receipt = await (await c.submitNetworkProof(...args, { gasLimit: gas + gas / 5n })).wait();
         return { txHash: receipt.hash, status: receipt.status };
       } catch (e) { wallet.reset?.(); throw bad(502, e.shortMessage || "Submission failed"); }
     }));
@@ -143,11 +145,12 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
     const req = { from: ethers.getAddress(q.from), to: ethers.getAddress(q.to), value: 0n, gas: BigInt(q.gas),
       deadline, data: q.data, signature: q.signature };
 
-    limit(req.from);
+    limitGlobal();
     // Free simulation: wrong signer, stale nonce or a call that would revert costs the relayer nothing
     let gas;
     try { gas = await f.execute.estimateGas(req); }
     catch (e) { throw bad(422, e.reason || e.shortMessage || "Request rejected"); }
+    limitMiner(req.from);
     return (queue = queue.catch(() => {}).then(async () => {
       if (minBalance > 0n && (await wallet.provider.getBalance(await wallet.getAddress())) < minBalance)
         throw bad(503, "Relayer is out of gas funds");
@@ -199,7 +202,7 @@ if (require.main === module) (async () => {
   const list = v => (process.env[v] || "").split(",").map(s => s.trim()).filter(Boolean);
   const tokens = list("RELAYER_TOKENS"), pools = list("RELAYER_POOLS");
   if (tokens.length > 1 || pools.length > 1) throw new Error("Configure only one SIGMA token and one SIGMA pool.");
-  const relayer = createRelayer({ wallet, tokens, pools, minFeeBps: Number(process.env.RELAYER_MIN_FEE_BPS || 0),
+  const relayer = createRelayer({ wallet, tokens, pools,
     minBalance: ethers.parseEther(process.env.RELAYER_MIN_BALANCE || "0"),
     maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120) });
   await require("./chains").verifyChain(wallet.provider)

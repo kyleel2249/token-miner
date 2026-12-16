@@ -58,6 +58,12 @@ contract StakePool is Ownable, ReentrancyGuard, ERC2771Context {
     }
 
     modifier update(address a) {
+        // While nothing is staked no one can earn, so the schedule is pushed back by the idle
+        // time instead of stranding those rewards in the contract forever.
+        if (totalStaked == 0 && periodEnd > lastUpdate) {
+            periodEnd += block.timestamp - lastUpdate;
+            lastUpdate = block.timestamp;
+        }
         perToken = rewardPerToken();
         lastUpdate = _now();
         if (a != address(0)) {

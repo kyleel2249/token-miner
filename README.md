@@ -49,7 +49,7 @@ The mUSD reference is an accounting target, not a guarantee that every proof res
 
 ## Mining and staking
 
-Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
+Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, plus `SIGMA_API_URL`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
 
 The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 
@@ -61,14 +61,14 @@ Every submitted record starts as pending with zero eligible bytes. A wallet sign
 
 ### Cloudflare setup
 
-1. Create a separate D1 database: `npx wrangler d1 create sigma-platform-db`.
+1. Create a separate D1 database: `npx wrangler d1 create sigma-db`.
 2. In Cloudflare Pages → token-miner → Settings → Functions → D1 database bindings, add binding name `SIGMA_DB` and select the new database.
 3. Set the Pages variable `SIGMA_ADMIN_WALLETS` to comma-separated administrator wallet addresses.
-4. Apply schema: `npx wrangler d1 migrations apply sigma-platform-db --remote`.
+4. Apply schema: `npx wrangler d1 migrations apply sigma-db --remote`.
 5. Build and deploy: `npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner`.
 6. Check `/api/health` and test on Kairos before production use.
 
-The repository does not contain a fabricated D1 database ID. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
+`wrangler.toml` names the D1 database `sigma-db`; confirm that its `database_id` belongs to your Cloudflare account. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
 
 Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
 
@@ -131,7 +131,9 @@ npm run android:build
 
 The first Android build creates the native `android/` project automatically. Later builds sync the current web bundle and rebuild the APK without replacing the native project. Open the generated project in Android Studio with `npm run android:open`.
 
-The build also configures Google's public Maven Central mirror ahead of Maven Central. This helps avoid shared-runner HTTP 429 rate limits while retaining Maven Central as a fallback. Gradle workers are capped at two to reduce concurrent dependency requests.\n\nThe installable debug APK is written to:
+The build also configures Google's public Maven Central mirror ahead of Maven Central. This helps avoid shared-runner HTTP 429 rate limits while retaining Maven Central as a fallback. Gradle workers are capped at two to reduce concurrent dependency requests.
+
+The installable debug APK is written to:
 
 ```
 android/app/build/outputs/apk/debug/app-debug.apk
@@ -214,3 +216,10 @@ The web SDK works with the provided web app configuration. The Android build inc
 The Capacitor build script generates the native Android project, copies the Java plugin and foreground service from `android-template/`, adds notification and foreground-service permissions, and configures Firebase Gradle dependencies for either Groovy or Kotlin DSL. The foreground service displays connection state and on-chain confirmed SIGMA mining rewards in an ongoing notification. It is started only after the user starts a network contribution session and stopped when the user stops it.
 
 Android keeps the notification and service alive while the app is backgrounded, subject to Android battery, notification and foreground-service policies. The service reports status; it does not perform CPU mining or replace the independently operated bandwidth-serving node and auditor services. Mined totals are calculated from the `NetworkContributionMined` event logs scanned since the configured token deployment block; set `sigmaTokenStartBlock` in `web/config.js` to the actual deployment block for complete lifetime totals. If left at `0`, the initial scan is limited to the latest 50,000 blocks.
+
+## Operations
+
+- [Deployment](DEPLOYMENT.md)
+- [API and command line tools](docs/api.md)
+- [Testing](TESTING.md)
+- [Security](SECURITY.md)
