@@ -46,5 +46,6 @@ if (require.main === module) {
   const { env, signer, send } = require("./common");
   const addresses = (process.argv.length > 2 ? process.argv.slice(2) : env("TOKEN_ADDRESSES").split(",")).map(s => s.trim()).filter(Boolean);
   const threads = Number(process.env.THREADS) || Math.max(1, os.cpus().length - 1);
-  mineAll({ wallet: signer(), addresses, threads, send }).catch(e => { console.error(e.message); process.exit(1); });
+  const wallet = signer();
+  require("./chains").verifyChain(wallet.provider).then(() => mineAll({ wallet, addresses, threads, send })).catch(e => { console.error(e.message); process.exit(1); });
 }

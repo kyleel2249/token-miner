@@ -11,7 +11,8 @@
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
     "mine:multi": "node scripts/multiminer.js",
     "relayer": "node scripts/relayer.js",
-    "mine:gasless": "node scripts/gaslessminer.js"
+    "mine:gasless": "node scripts/gaslessminer.js",
+    "mine:coin": "node scripts/coinminer.js"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",

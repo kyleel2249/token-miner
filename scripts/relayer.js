@@ -185,7 +185,9 @@ if (require.main === module) {
   const relayer = createRelayer({ wallet, tokens, pools, minFeeBps: Number(process.env.RELAYER_MIN_FEE_BPS || 0),
     minBalance: ethers.parseEther(process.env.RELAYER_MIN_BALANCE || "0"),
     maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120) });
-  startServer(relayer, { port: Number(process.env.RELAYER_PORT || 8787), host: process.env.RELAYER_HOST || "127.0.0.1",
-    corsOrigin: process.env.RELAYER_CORS_ORIGIN || "" })
-    .then(async s => console.log(`Relayer ${await relayer.address()} sponsoring ${tokens.length} token(s) and ${pools.length} pool(s) on port ${s.address().port}`));
+  require("./chains").verifyChain(wallet.provider)
+    .then(() => startServer(relayer, { port: Number(process.env.RELAYER_PORT || 8787), host: process.env.RELAYER_HOST || "127.0.0.1",
+      corsOrigin: process.env.RELAYER_CORS_ORIGIN || "" }))
+    .then(async s => console.log(`Relayer ${await relayer.address()} sponsoring ${tokens.length} token(s) and ${pools.length} pool(s) on port ${s.address().port}`))
+    .catch(e => { console.error(e.message); process.exit(1); });
 }

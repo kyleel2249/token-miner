@@ -186,5 +186,38 @@ const { solve } = require("../scripts/miner");
   assert.equal(await m1.balanceOf(b.address), e("2"));
   assert.equal(await m2.balanceOf(b.address), e("4"));
   assert.equal(await m3.balanceOf(b.address), 100n); ok("rewards arrive from both contract kinds");
+  // ---- chain presets and native-coin miner supervisor ----
+  const { CHAINS, verifyChain } = require("../scripts/chains");
+  const { buildCommand, supervise } = require("../scripts/coinminer");
+  assert.equal(CHAINS.etc.id, 61); assert.equal(CHAINS.ethw.id, 10001); assert.equal(CHAINS.etc.algo, "etchash"); assert.equal(CHAINS.ethw.algo, "ethash");
+  const fake = id => ({ getNetwork: async () => ({ chainId: BigInt(id) }) });
+  await assert.rejects(verifyChain(fake(31337), { CHAIN: "etc" }), /chain 31337.*expects 61/); ok("wrong-network guard stops a deploy aimed at the wrong chain");
+  assert.equal((await verifyChain(fake(61), { CHAIN: "etc" })).symbol, "ETC");
+  assert.equal((await verifyChain(fake(10001), { CHAIN: "ETHW" })).symbol, "ETHW");
+  assert.equal((await verifyChain(fake(31337), { EXPECT_CHAIN_ID: "31337" })).id, 31337);
+  assert.equal(await verifyChain(fake(5), {}), null);
+  await assert.rejects(verifyChain(fake(61), { CHAIN: "nope" }), /Unknown CHAIN/); ok("ETC and ETHW presets verify; unknown names rejected");
+
+  const waddr = "0x" + "ab".repeat(20), base = { path: "/opt/miner", pool: "pool.example.org:1010", wallet: waddr, worker: "rig 1!" };
+  const lol = buildCommand({ ...base, coin: "etc", miner: "lolminer" });
+  assert.deepEqual(lol.args.slice(0, 2), ["--algo", "ETCHASH"]); assert(lol.args.includes(`${ethers.getAddress(waddr)}.rig1`));
+  const trex = buildCommand({ ...base, coin: "ethw", miner: "trex", tls: true });
+  assert.deepEqual(trex.args.slice(0, 4), ["-a", "ethash", "-o", "stratum+ssl://pool.example.org:1010"]); ok("builds correct lolMiner and T-Rex commands for ETC and ETHW");
+  assert.throws(() => buildCommand({ ...base, coin: "etc", miner: "trex", wallet: "0x" + "11".repeat(32) }), /PRIVATE KEY/); ok("a private key pasted as WALLET is refused");
+  assert.throws(() => buildCommand({ ...base, coin: "mordor", miner: "trex" }), /COIN must be/);
+  assert.throws(() => buildCommand({ ...base, coin: "etc", miner: "trex", pool: "pool.example.org" }), /host:port/);
+  assert.throws(() => buildCommand({ ...base, coin: "etc", miner: "cpuminer" }), /MINER must be/);
+  assert.throws(() => buildCommand({ ...base, coin: "etc", miner: "trex", wallet: "nope" }), /valid public address/); ok("bad coin, pool, miner and wallet inputs are rejected");
+  const inj = buildCommand({ ...base, coin: "etc", miner: "trex", extra: "--devices 0; rm -rf /" });
+  assert(inj.args.includes("0;") && inj.args.includes("rm") && inj.args.includes("-rf")); ok("extra arguments stay plain arguments (no shell is ever used)");
+
+  const node = process.execPath, fakeMiner = require("path").join(__dirname, "fakeminer.js");
+  const crash = await supervise({ command: node, args: [fakeMiner], maxRestarts: 2, backoffMs: 5, log: () => {} }).done;
+  assert.equal(crash.restarts, 2); ok("supervisor restarts a crashing miner, then gives up");
+  const live = supervise({ command: node, args: [fakeMiner, "--hang"], backoffMs: 5, log: () => {} });
+  await new Promise(r => setTimeout(r, 300)); live.stop();
+  assert.equal((await live.done).stopped, true); ok("supervisor stops the miner cleanly on request");
+  const missing = await supervise({ command: "/no/such/miner", args: [], log: () => {} }).done;
+  assert(missing.error); ok("missing miner binary reported, not retried forever");
   process.exit(0);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

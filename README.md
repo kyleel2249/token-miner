@@ -104,3 +104,26 @@ Pools deployed before this version have no forwarder and cannot be used gaslessl
 
 Contract changes in this version: `MineToken` is now ERC20Permit; `StakePool` takes `(stakeToken, rewardToken, owner, forwarder)`.
 Use a trusted forwarder address only from this repo's `MinerForwarder`. A malicious forwarder could impersonate any staker.
+
+## Ethereum Classic (ETC) and EthereumPoW (ETHW)
+These are two different things, and this project supports both.
+
+**1. Deploy this project's mineable token on ETC or ETHW.** Both are EVM chains (ETC chain ID 61, ETHW chain ID 10001;
+Mordor testnet 63, ETHW testnet 10002), and the contracts compile for the `paris` EVM target, so they run unchanged.
+Set `RPC_URL` to an endpoint you trust for that chain and name the chain so a wrong URL is caught before anything is sent:
+
+    CHAIN=etc node --env-file=.env scripts/deploy.js      # or CHAIN=ethw, CHAIN=mordor, EXPECT_CHAIN_ID=<id>
+
+The token you deploy is a new asset on that chain. Gas is paid in ETC or ETHW, and the relayer and gasless features work the same way.
+Rehearse on Mordor first. No RPC endpoints are bundled: public ones change, so pick your own from the chain's official site.
+
+**2. Mine the native ETC or ETHW coin.** Those coins come from block mining with Etchash (ETC) and Ethash (ETHW), which needs a GPU and a
+multi-gigabyte DAG; a JavaScript CPU miner cannot do it, and this repo does not pretend otherwise. `scripts/coinminer.js` supervises a
+real GPU miner (lolMiner or T-Rex) mining to your wallet through a pool, and restarts it if it crashes:
+
+    COIN=etc MINER=lolminer MINER_PATH=/path/to/lolMiner POOL=host:port WALLET=0xYourPublicAddress node scripts/coinminer.js
+
+Download the miner only from its official release page and take `POOL` from your chosen pool's setup page. `WALLET` is your public
+address and the script refuses anything that looks like a private key. The pool pays that address once its payout threshold is reached.
+Check profitability first: ASICs exist for Etchash and ETHW's network hashrate is large, so a few GPUs may earn little or nothing
+after electricity costs. Mining software can also be flagged by antivirus and is against some hosts' terms.

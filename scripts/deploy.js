@@ -1,6 +1,8 @@
 const { compile, signer, ethers } = require("./common");
+const { verifyChain } = require("./chains");
 (async () => {
   const w = signer(), c = compile(), e = process.env;
+  await verifyChain(w.provider);
   const deploy = async (art, args) => {
     const x = await new ethers.ContractFactory(art.abi, art.bytecode, w).deploy(...args);
     await x.waitForDeployment(); return x.getAddress();
