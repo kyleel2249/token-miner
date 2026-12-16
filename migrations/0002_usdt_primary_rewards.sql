@@ -20,3 +20,16 @@ CREATE TABLE IF NOT EXISTS reward_funding_reserves (
  available_microusd TEXT NOT NULL CHECK(length(available_microusd) BETWEEN 1 AND 40 AND available_microusd NOT GLOB '*[^0-9]*'),
  verified_at INTEGER NOT NULL, evidence_ref TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('unverified','verified','depleted'))
 );
+
+-- A reward rate is deliberately unset until verified service economics and funding exist.
+CREATE TABLE IF NOT EXISTS bandwidth_reward_policy (
+ id TEXT PRIMARY KEY,
+ usdt_microusd_per_gb TEXT NOT NULL CHECK(length(usdt_microusd_per_gb) BETWEEN 1 AND 40 AND usdt_microusd_per_gb NOT GLOB '*[^0-9]*'),
+ status TEXT NOT NULL CHECK(status IN ('draft','active','retired')),
+ effective_at INTEGER,
+ approved_by TEXT,
+ evidence_ref TEXT,
+ created_at INTEGER NOT NULL,
+ CHECK(status!='active' OR (effective_at IS NOT NULL AND approved_by IS NOT NULL AND evidence_ref IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_bandwidth_reward_policy_status ON bandwidth_reward_policy(status,effective_at DESC);
