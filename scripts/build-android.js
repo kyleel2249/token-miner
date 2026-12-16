@@ -78,7 +78,7 @@ function insertDependencies(source, kotlin) {
 function patchAndroidPackage(directory) {
   const capacitorConfig = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
   const packageName = capacitorConfig.appId;
-  if (!/^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
     throw new Error("Invalid Android application ID: " + packageName);
   }
 
@@ -91,7 +91,7 @@ function patchAndroidPackage(directory) {
   let source = fs.readFileSync(appGradle, "utf8");
   const quote = kotlin ? '"' : "'";
   const declaration = key => new RegExp(
-    "^(\\s*" + key + "\\s*(?:=\\s*)?)([\\\"'])([^\\\"']*)\\\\2",
+    "^(\\s*" + key + "\\s*(?:=\\s*)?)([\\\"'])([^\\\"']*)\\2",
     "m"
   );
 
@@ -103,22 +103,22 @@ function patchAndroidPackage(directory) {
     }
 
     if (key === "namespace") {
-      const androidBlock = source.match(/android\\s*\\{/);
+      const androidBlock = source.match(/android\s*\{/);
       if (!androidBlock) throw new Error("Could not locate Android Gradle configuration block.");
       const index = androidBlock.index + androidBlock[0].length;
       const statement = kotlin
-        ? "\\n    namespace = " + quote + packageName + quote
-        : "\\n    namespace " + quote + packageName + quote;
+        ? "\n    namespace = " + quote + packageName + quote
+        : "\n    namespace " + quote + packageName + quote;
       source = source.slice(0, index) + statement + source.slice(index);
       continue;
     }
 
-    const defaultConfig = source.match(/defaultConfig\\s*\\{/);
+    const defaultConfig = source.match(/defaultConfig\s*\{/);
     if (!defaultConfig) throw new Error("Could not locate defaultConfig block to set applicationId.");
     const index = defaultConfig.index + defaultConfig[0].length;
     const statement = kotlin
-      ? "\\n        applicationId = " + quote + packageName + quote
-      : "\\n        applicationId " + quote + packageName + quote;
+      ? "\n        applicationId = " + quote + packageName + quote
+      : "\n        applicationId " + quote + packageName + quote;
     source = source.slice(0, index) + statement + source.slice(index);
   }
 
