@@ -5,6 +5,87 @@ let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 const log = m => ($("log").textContent = m);
 const fail = e => log("Error: " + (e.shortMessage || e.message));
+if ($("connectionStatus")) $("connectionStatus").textContent = navigator.onLine ? "Online" : "Offline";
+
+let backgroundServiceActive = false;
+let miningActive = false;
+let lastFirebaseSyncAt = 0;
+let lastFirebaseFingerprint = "";
+let minedCache = { block: 0, amount: 0n, key: "" };
+async function confirmedMinedAmount() {
+  if (!signer || !me || !ethers.isAddress(($("token")?.value || "").trim())) return minedCache.amount;
+  const tokenAddress = addr("token");
+  const cacheKey = "sigma.confirmedMined:" + tokenAddress.toLowerCase() + ":" + me.toLowerCase();
+  if (minedCache.key !== cacheKey) {
+    minedCache = { block: 0, amount: 0n, key: cacheKey };
+    try {
+      const saved = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (saved && Number.isSafeInteger(saved.block) && /^\d+$/.test(String(saved.amount))) {
+        minedCache.block = saved.block;
+        minedCache.amount = BigInt(saved.amount);
+      }
+    } catch {}
+  }
+  const token = new ethers.Contract(tokenAddress, [
+    "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes)"
+  ], signer);
+  const latest = await signer.provider.getBlockNumber();
+  if (latest <= minedCache.block) return minedCache.amount;
+  const configuredStart = Number(window.APP_CONFIG?.sigmaTokenStartBlock || 0);
+  const from = minedCache.block > 0 ? minedCache.block + 1 : (configuredStart > 0 ? configuredStart : Math.max(0, latest - 50000));
+  const events = await token.queryFilter(token.filters.NetworkContributionMined(null, me), from, latest);
+  for (const event of events) minedCache.amount += event.args.reward;
+  minedCache.block = latest;
+  try { localStorage.setItem(cacheKey, JSON.stringify({ block: latest, amount: minedCache.amount.toString() })); } catch {}
+  return minedCache.amount;
+}
+async function syncMiningPresence(status) {
+  let mined = "0";
+  try { mined = ethers.formatEther(await confirmedMinedAmount()); } catch {}
+  const state = status || (miningActive ? "Network task active" : "Connected · idle");
+  if ($("amountMined")) $("amountMined").textContent = mined + " SIGMA";
+  if ($("connectionStatus")) $("connectionStatus").textContent = navigator.onLine ? "Online" : "Offline";
+  const payload = { wallet: me, connectionStatus: navigator.onLine ? "online" : "offline", miningStatus: state, amountMined: mined };
+  try {
+    if (window.SIGMA_FIREBASE_READY) {
+      const firebase = await window.SIGMA_FIREBASE_READY;
+      const fingerprint = JSON.stringify(payload);
+      if (fingerprint !== lastFirebaseFingerprint || Date.now() - lastFirebaseSyncAt >= 300000) {
+        await firebase.saveMiningStatus(payload);
+        lastFirebaseFingerprint = fingerprint;
+        lastFirebaseSyncAt = Date.now();
+      }
+    }
+  } catch (error) { console.warn("Firebase mining status sync failed.", error); }
+  try {
+    const native = window.Capacitor?.Plugins?.SigmaBackground;
+    if (native && backgroundServiceActive) await native.update({ status: state, amountMined: mined, amountAtoms: minedCache.amount.toString(), lastScannedBlock: String(minedCache.block) });
+  } catch (error) { console.warn("Android notification update failed.", error); }
+  return mined;
+}
+async function startNativeBackgroundService() {
+  const native = window.Capacitor?.Plugins?.SigmaBackground;
+  if (!native) return;
+  const tokenAddress = addr("token");
+  const network = await signer.provider.getNetwork();
+  const networkConfig = window.APP_CONFIG?.networks?.[Number(network.chainId)];
+  if (!networkConfig) throw new Error("Unsupported Kaia network for background mining status.");
+  const minedAtoms = await confirmedMinedAmount().catch(() => 0n);
+  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256)");
+  await native.start({
+    status: "Connected · network task pending",
+    amountMined: ethers.formatEther(minedAtoms),
+    amountAtoms: minedAtoms.toString(),
+    tokenAddress,
+    walletAddress: me,
+    rpcUrl: networkConfig.rpcUrl,
+    eventTopic,
+    lastScannedBlock: String(minedCache.block),
+    startBlock: String(window.APP_CONFIG.sigmaTokenStartBlock || 0)
+  });
+  backgroundServiceActive = true;
+}
+
 for (const id of ["token", "pool"]) {
   try { $(id).value = localStorage.getItem(id) || ""; } catch {}
   $(id).onchange = () => { try { localStorage.setItem(id, $(id).value.trim()); } catch {} stopMining(); };
@@ -32,6 +113,7 @@ async function connect() {
   window.ethereum.on?.("accountsChanged", () => location.reload());
   window.ethereum.on?.("chainChanged", () => location.reload());
   await refresh();
+  await syncMiningPresence("Connected · idle");
 }
 async function refresh() {
   if (!signer || !ethers.isAddress($("pool").value.trim())) return;
@@ -80,10 +162,17 @@ async function poolAction(action) {
   }
   log(`${action} confirmed`);
 }
-function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped";
+function stopMining() {
+  run++; miningActive = false; [...cancels].forEach(c => c());
+  $("rate").textContent = "Stopped";
   $("rateDetail").textContent = "Stopped";
   $("overviewMining").textContent = "Stopped";
-  $("miningState").textContent = "Stopped"; }
+  $("miningState").textContent = "Stopped";
+  const native = window.Capacitor?.Plugins?.SigmaBackground;
+  if (native) native.stop().catch(() => {});
+  backgroundServiceActive = false;
+  if (me) syncMiningPresence("Stopped").catch(() => {});
+}
 async function startMining() {
   stopMining(); need(); await requireKaia();
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
@@ -113,6 +202,9 @@ async function startMining() {
   $("rateDetail").textContent = "Awaiting independently audited network delivery";
   $("overviewMining").textContent = "Task pending";
   $("miningState").textContent = "Network task pending";
+  miningActive = true;
+  await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
+  await syncMiningPresence("Network task pending");
   log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
 }
 const on = (id, fn) => ($(id).onclick = async () => {
@@ -139,4 +231,21 @@ $("start").onclick = startNetworkMining;
 $("startMiningButton").onclick = startNetworkMining;
 $("stop").onclick = stopMining;
 $("stopMiningButton").onclick = stopMining;
-setInterval(() => refresh().catch(() => {}), 15000);
+setInterval(() => {
+  refresh().catch(() => {});
+  if (me) syncMiningPresence(miningActive ? (navigator.onLine ? "Network task active" : "Offline · waiting for connection") : "Connected · idle").catch(() => {});
+}, 30000);
+window.addEventListener("online", () => { if (me) syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {}); });
+window.addEventListener("offline", () => { if (me) syncMiningPresence("Offline · waiting for connection").catch(() => {}); });
+if (window.ethereum) {
+  window.ethereum.request({ method: "eth_accounts" }).then(async accounts => {
+    if (!accounts?.length) return;
+    const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
+    const network = await provider.getNetwork();
+    if (![8217n, 1001n].includes(network.chainId)) return;
+    signer = await provider.getSigner(); me = await signer.getAddress();
+    $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + network.chainId;
+    await syncMiningPresence("Connected · idle");
+    await refresh().catch(() => {});
+  }).catch(() => {});
+}

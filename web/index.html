@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071629"><meta name="description" content="SIGMA verified network-data mining, staking and Kaia network dashboard.">
-<title>SIGMA — Kaia Mining Dashboard</title>
+<title>SIGMA — Network Mining Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest">
@@ -29,12 +29,14 @@
 <header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Overview</strong></div><div class="top-actions"><span class="environment-pill"><i></i> Kaia · SIGMA</span></div></header>
 <div class="demo-banner"><span class="banner-icon">ⓘ</span><span><strong>Network notice:</strong> Mining and staking submit real blockchain transactions. Confirm the network, contract addresses and KAIA gas costs before signing.</span></div>
 <section class="view active" id="view-overview">
-<div class="page-heading"><div><div class="eyebrow">KAIA · PROOF OF WORK · SIGMA</div><h1>Mining <em>dashboard.</em></h1><p>Monitor your SIGMA miner, wallet connection and staking position.</p></div><button class="primary-button" id="connect"><span>＋</span> Connect wallet</button></div>
+<div class="page-heading"><div><div class="eyebrow">KAIA · VERIFIED NETWORK CONTRIBUTIONS · SIGMA</div><h1>Mining <em>dashboard.</em></h1><p>Monitor your SIGMA miner, wallet connection and staking position.</p></div><button class="primary-button" id="connect"><span>＋</span> Connect wallet</button></div>
 <div class="metric-grid">
 <article class="metric-card"><div class="metric-label">Wallet status <span class="metric-symbol blue">◎</span></div><div class="metric-value" id="account">Not connected</div><div class="metric-foot">MetaMask or compatible EVM wallet</div></article>
 <article class="metric-card"><div class="metric-label">Mining status <span class="metric-symbol cyan">⌁</span></div><div class="metric-value" id="overviewMining">Stopped</div><div class="metric-foot" id="rate">Stopped</div></article>
 <article class="metric-card"><div class="metric-label">SIGMA stake <span class="metric-symbol violet">◇</span></div><div class="metric-value" id="overviewStake">—</div><div class="metric-foot">Refreshes from the staking pool</div></article>
 <article class="metric-card"><div class="metric-label">Network <span class="metric-symbol gold">◉</span></div><div class="metric-value" id="overviewNetwork">Kaia</div><div class="metric-foot">Mainnet 8217 · Kairos 1001</div></article>
+<article class="metric-card"><div class="metric-label">Confirmed mined <span class="metric-symbol cyan">Σ</span></div><div class="metric-value" id="amountMined">0 SIGMA</div><div class="metric-foot">On-chain mining events</div></article>
+<article class="metric-card"><div class="metric-label">Connection <span class="metric-symbol blue">◉</span></div><div class="metric-value" id="connectionStatus">Offline</div><div class="metric-foot">App network connectivity</div></article>
 </div>
 <article class="panel usdt-reward-panel"><div class="panel-heading"><div><h2>USDT-primary reward valuation</h2><p>USDT is the primary accounting unit. KAIA and SIGMA are live indicative equivalents.</p></div><span class="status pending" id="rewardPriceStatus">Loading prices…</span></div><div class="reward-balance"><span>Verified USDT reward balance</span><strong>Not active</strong><small>Bandwidth verification and funded rewards are not connected yet. No earnings are being credited.</small></div><label for="usdtPreviewAmount">USDT amount to convert (preview only)</label><input id="usdtPreviewAmount" type="number" min="0" max="1000000000000" step="0.000001" value="1"><div class="wallet-line"><span>KAIA equivalent</span><strong id="usdtKaiaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>SIGMA equivalent</span><strong id="usdtSigmaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtKaiaRate">Loading…</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtSigmaRate">Loading…</strong></div><p class="fine-print" id="rewardPriceTimestamp">Market prices are indicative, not payout quotes. SIGMA remains unavailable until its exact market asset ID is configured.</p></article>
 <div class="content-grid">
@@ -75,11 +77,17 @@
 <div class="notice-card"><strong>Linea Mainnet settlement</strong><p>MetaMask USD (mUSD) is the payout token. SIGMA mining runs on Kaia, but mUSD payouts are settled separately on Linea Mainnet (chain ID 59144). Registration only verifies wallet ownership; it does not create a reward or send funds.</p></div>
 <article class="panel settings-panel"><div class="panel-heading"><div><h2>MetaMask payout destination</h2><p>Connect the wallet that should receive mUSD.</p></div><span class="status pending" id="musdWalletStatus">NOT REGISTERED</span></div>
 <div class="wallet-line"><span>Asset</span><strong>MetaMask USD (mUSD)</strong></div><div class="wallet-line"><span>Network</span><strong>Linea Mainnet · 59144</strong></div><div class="wallet-line"><span>Settlement</span><strong>Automatic after rewards and treasury are activated</strong></div>
-<p class="fine-print" id="musdWalletAddress">No payout wallet registered.</p><button class="primary-button" id="registerMusdWallet" type="button">Connect MetaMask and register</button><p class="fine-print" id="musdWalletMessage">You will sign a short message to prove ownership. This does not approve token spending and never asks for your recovery phrase.</p></article>
+<p class="fine-print" id="musdWalletAddress">No payout wallet registered.</p><div class="heading-actions"><button class="primary-button" id="registerMusdWallet" type="button">Connect MetaMask and register</button><button class="secondary-button" id="openInMetaMask" type="button">Open in MetaMask</button></div><p class="fine-print" id="musdWalletMessage">You will sign a short message to prove ownership. This does not approve token spending and never asks for your recovery phrase.</p>
+<div class="wallet-line"><span>Connected wallet mUSD balance</span><strong id="musdBalance">Not checked</strong></div>
+<div class="heading-actions"><button class="secondary-button" id="refreshMusdBalance" type="button">Refresh balance</button></div>
+<label for="musdAmount">mUSD withdrawal amount</label><input id="musdAmount" inputmode="decimal" placeholder="0.00" autocomplete="off">
+<label for="musdRecipient">Withdrawal destination</label><input id="musdRecipient" placeholder="0x… recipient wallet" autocomplete="off">
+<button class="primary-button full-button" id="withdrawMusd" type="button">Withdraw / send mUSD</button>
+<p class="fine-print" id="musdTxStatus">Transfers are sent directly from your connected wallet on Linea. MetaMask will display the transaction for your approval; ETH is required for gas.</p></article>
 </section>
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Proof-of-Work · SIGMA v1.1.0</span></footer>
 </main></div>
-<script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
+<script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 
 </body></html>

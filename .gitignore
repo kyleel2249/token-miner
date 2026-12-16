@@ -10,3 +10,6 @@ android/local.properties
 android/**/build/
 
 .wrangler/
+
+# Firebase Android client configuration is generated per registered Android app
+android/app/google-services.json

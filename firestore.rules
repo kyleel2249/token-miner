@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /miners/{uid} {
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          "wallet", "connectionStatus", "miningStatus",
+          "amountMined", "tokenBalance", "updatedAt"
+        ])
+        && request.resource.data.wallet is string
+        && request.resource.data.connectionStatus is string
+        && request.resource.data.miningStatus is string
+        && request.resource.data.amountMined is string
+        && request.resource.data.tokenBalance is string;
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow delete: if false;
+    }
+  }
+}

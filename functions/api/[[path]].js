@@ -31,6 +31,11 @@ async function musdPayoutChallenge(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO musd_payout_challenges (id,wallet,chain_id,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,chainId,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires,chainId,asset:"mUSD",network:"Linea Mainnet"});
 }
+async function musdPayoutWalletStatus(request,env){
+ const url=new URL(request.url),wallet=walletAddress(url.searchParams.get("wallet")||"");
+ const row=await env.SIGMA_DB.prepare("SELECT chain_id,active,verified_at FROM musd_payout_wallets WHERE wallet=?").bind(wallet).first();
+ return json({wallet,registered:!!row&&Number(row.active)===1,active:!!row&&Number(row.active)===1,chainId:row?.chain_id??null,verifiedAt:row?.verified_at??null,asset:"mUSD",network:"Linea Mainnet"});
+}
 async function registerMusdPayoutWallet(request,env){
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),challengeId=String(body.challengeId||""),signature=String(body.signature||"");
  if(signature.length>1024||!challengeId)return fail("A valid payout wallet challenge and signature are required.");
@@ -181,6 +186,7 @@ export async function onRequest(context){
   if(request.method==="POST"&&path==="/api/network/attest")return await attestNetworkTask(request,env);
   if(request.method==="POST"&&path==="/api/contributions/challenge")return await issueChallenge(request,env);
   if(request.method==="POST"&&path==="/api/payouts/musd/challenge")return await musdPayoutChallenge(request,env);
+  if(request.method==="GET"&&path==="/api/payouts/musd/wallet")return await musdPayoutWalletStatus(request,env);
   if(request.method==="POST"&&path==="/api/payouts/musd/wallet")return await registerMusdPayoutWallet(request,env);
   if(request.method==="POST"&&path==="/api/contributions")return await submitContribution(request,env);
   if(request.method==="POST"&&path==="/api/admin/contributions/pending")return await listPendingContributions(request,env);

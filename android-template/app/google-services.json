@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1033494983122",
+    "project_id": "sigma-data-network",
+    "storage_bucket": "sigma-data-network.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033494983122:android:1d6dee708731353197d80b",
+        "android_client_info": {
+          "package_name": "com.sigma.net"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVAzmUMiHqHOx3tPMchwQBm3qZIg_4mIg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
