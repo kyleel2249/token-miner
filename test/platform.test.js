@@ -323,14 +323,14 @@ const navigationStyles=fs.readFileSync("web/styles.css","utf8");
 for(const label of ["Home","Mine","Wallet","Convert"])assert.ok(appShell.includes("> "+label+"</button>")||navigation.includes("> "+label+"</button>"));
 assert.match(navigation,/view-wallet/);
 assert.match(navigation,/view-convert/);
-assert.match(navigation,/sourceNav\.innerHTML/);
+assert.match(appShell,/id="mainPageNavigation"/);
 assert.match(navigation,/history\.pushState/);
 assert.match(navigation,/popstate/);
 assert.match(navigation,/mobile-page-dock/);
 assert.match(navigation,/id="view-staking"/);
 assert.match(navigationStyles,/\.mobile-page-dock/);
 assert.match(navigationStyles,/safe-area-inset-bottom/);
-console.log("PASS four-page navigation, mobile dock, browser history and retained mining modules");
+console.log("PASS five-page Android navigation, mobile dock, browser history and retained mining modules");
 
 const appConfigSource=fs.readFileSync("web/config.js","utf8");
 assert.match(appConfigSource,/apiBaseUrl: "https:\/\/token-miner\.pages\.dev"/);
@@ -342,7 +342,7 @@ assert.match(fs.readFileSync("web/reward-values.js","utf8"),/1,000 USDT referenc
 const corsMiddleware=fs.readFileSync("functions/_middleware.js","utf8");
 assert.match(corsMiddleware,/capacitor:\/\/localhost/);
 assert.match(corsMiddleware,/Access-Control-Allow-Origin/);
-assert.match(navigation,/data-view="staking"/);
+assert.match(appShell,/data-view="staking"/);
 assert.match(navigation,/Connect MetaMask/);
 console.log("PASS Android API origin, MetaMask handoff, five destinations and revised mining economics");
 
@@ -356,7 +356,7 @@ assert.doesNotMatch(deployScript,/parseEther\("50"\)|50 SIGMA\/GiB|20_000n/);
 assert.match(fs.readFileSync(".env.example","utf8"),/REWARD_PER_GIB=1/);
 assert.match(navigation,/data-view="staking"/);
 assert.match(navigation,/view-staking/);
-assert.match(navigation,/Five separate Android destinations/);
+assert.match(navigation,/Static Android page architecture/);
 assert.match(navigationStyles,/font-weight:900/);
 assert.match(navigationStyles,/grid-template-columns:repeat\(5/);
 assert.match(navigationStyles,/display:none!important/);
@@ -375,7 +375,7 @@ for (const destination of ["overview", "mining", "wallet", "convert", "staking"]
   assert.ok(androidNavHtml.includes('data-view="' + destination + '"'), "Missing static Android navigation destination: " + destination);
 }
 assert.match(androidNavHtml, /class="mobile-page-dock"/);
-assert.match(androidDashboardJs, /document\.querySelector\("\.mobile-page-dock"\)/);
+assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
 assert.match(androidServiceWorker, /sigma-shell-v5/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
 

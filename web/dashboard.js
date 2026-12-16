@@ -67,7 +67,7 @@
     const crumb = document.getElementById("pageCrumb");
     if (crumb) crumb.textContent = pages[key].label;
     document.body.dataset.activePage = key;
-    if (updateHistory && location.hash !== "#" + key) history.replaceState(null, "", "#" + key);
+    if (updateHistory && location.hash !== "#" + key) history.pushState(null, "", "#" + key);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   dock.addEventListener("click", event => {
