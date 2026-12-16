@@ -248,6 +248,73 @@ async function reviewContribution(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.reviewed",contributionId,JSON.stringify({decision,eligibleBytes:decision==="verified"?eligibleBytes:0,evidenceRef,note}),now()).run();
  return json({id:contributionId,verificationStatus:decision,eligibleBytes:decision==="verified"?eligibleBytes:0,rewardAtoms:"0",message:"Verification recorded. Contribution reward issuance remains disabled pending a separately audited reward and supply-control design."});
 }
+function networkRenewalMessage(wallet, task, issuedAt, chainId) {
+ return [
+  "SIGMA network task renewal",
+  "Chain ID: "+chainId,
+  "Wallet: "+wallet,
+  "Task ID: "+task.task_id,
+  "Task issued at: "+task.issued_at,
+  "Task expires at: "+task.expires_at,
+  "Request issued at: "+issuedAt,
+  "This signature requests a fresh task only. It does not attest bandwidth or authorise token spending."
+ ].join("\n");
+}
+async function networkTaskStatus(request,env) {
+ const url=new URL(request.url),wallet=walletAddress(url.searchParams.get("wallet")||""),taskId=String(url.searchParams.get("taskId")||"");
+ if(!taskId||taskId.length>128)return fail("A valid taskId is required.");
+ const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!task)return fail("Network task was not found for this wallet.",404);
+ const row=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ let proofStatus=row?.status||null,proof=null,verifier=null,signature=null;
+ if(row&&(proofStatus==="signed"||proofStatus==="submitted")){
+  const config=chainConfig(env);
+  const [used,nonce]=await Promise.all([
+   tokenRead(config,"usedTaskIds(bytes32)",taskId),
+   tokenRead(config,"networkNonces(address)",wallet)
+  ]);
+  if(used||nonce>BigInt(row.nonce)){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(taskId).run();
+   proofStatus="confirmed";
+  }else if(Number(row.expires_at)<=now()){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(taskId).run();
+   proofStatus="expired";
+  }
+ }
+ if(row&&proofStatus==="signed"){
+  proof={taskId:row.task_id,miner:wallet,verifiedBytes:Number(row.verified_bytes),durationSeconds:Number(row.duration_seconds),
+   qualityBps:Number(row.quality_bps),issuedAt:Number(row.issued_at),expiresAt:Number(row.expires_at),nonce:String(row.nonce)};
+  verifier=row.verifier;signature=row.signature;
+ }
+ const status=task.status==="pending"&&Number(task.expires_at)<now()?"expired":task.status;
+ let renewalIssuedAt=null,renewalMessage=null;
+ if(row&&proofStatus==="expired"&&task.status==="verified"){
+  renewalIssuedAt=now();
+  renewalMessage=networkRenewalMessage(wallet,task,renewalIssuedAt,Number(env.SIGMA_CHAIN_ID||8217));
+ }
+ return json({taskId,wallet,status,proofStatus,proof,verifier,signature,expiresAt:Number(task.expires_at),renewalIssuedAt,renewalMessage});
+}
+async function renewNetworkProof(request,env) {
+ const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
+ const issuedAt=Number(body.issuedAt),signature=String(body.signature||"");
+ if(!taskId||taskId.length>128||!Number.isSafeInteger(issuedAt)||signature.length>1024)return fail("A valid task, renewal timestamp and wallet signature are required.");
+ if(issuedAt>now()+30||now()-issuedAt>300)return fail("Renewal request expired. Refresh task status and sign the new request.",409);
+ const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!task||task.status!=="verified")return fail("Only a verified task with an expired proof can be renewed.",409);
+ const proof=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!proof||proof.status!=="expired"||Number(proof.expires_at)>now())return fail("The proof is not eligible for renewal.",409);
+ const message=networkRenewalMessage(wallet,task,issuedAt,Number(env.SIGMA_CHAIN_ID||8217));
+ let recovered;try{recovered=getAddress(verifyMessage(message,signature));}catch{return fail("Renewal wallet signature is invalid.");}
+ if(recovered!==wallet)return fail("Renewal signature does not match the task wallet.",403);
+ const stamp=now(),newTaskId=randomTaskId(),expiresAt=stamp+900;
+ const changed=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='expired' WHERE task_id=? AND wallet=? AND status='verified'").bind(taskId,wallet).run();
+ if(!changed.meta?.changes)return fail("Task was already renewed or changed.",409);
+ await env.SIGMA_DB.prepare("INSERT INTO network_tasks (task_id,wallet,issued_at,expires_at,status,created_at) VALUES (?,?,?,?,'pending',?)").bind(newTaskId,wallet,stamp,expiresAt,stamp).run();
+ await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
+  .bind(id(),wallet,"network.task.renewed",newTaskId,JSON.stringify({previousTaskId:taskId,expiresAt}),stamp).run();
+ return json({taskId:newTaskId,wallet,issuedAt:stamp,expiresAt,status:"pending",message:"A new task was issued. Fresh network measurement and two independent auditor signatures are required."},201);
+}
+
 // [method, handler, requests allowed per client per minute]
 const ROUTES={
  "/api/network/challenge":{POST:[networkChallenge,20]},
