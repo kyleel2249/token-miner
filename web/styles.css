@@ -90,3 +90,29 @@ input,select,textarea{width:100%;box-sizing:border-box;padding:11px 12px;backgro
  .mobile-page-dock .nav-item{min-height:48px;font-size:9px}
  .wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr 1fr}
 }
+
+
+/* Android-only mobile interface: large type, touch controls, five fixed destinations. */
+:root{--android-nav-height:86px}
+html,body{width:100%;min-width:320px;min-height:100%;overflow-x:hidden;overscroll-behavior-y:contain}
+body{font-size:16px;font-weight:700;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-y}
+.app-shell{display:block;width:100%;min-height:100dvh}.sidebar{display:none!important}
+.main-area{width:100%;max-width:100%;min-width:0;margin:0;padding:0 14px calc(var(--android-nav-height) + env(safe-area-inset-bottom) + 18px);overflow-x:hidden}
+.topbar{position:sticky;top:0;z-index:20;min-height:56px;padding:10px 2px;background:rgba(7,22,41,.97);backdrop-filter:blur(14px)}
+.mobile-menu{display:none!important}.breadcrumb{font-size:15px;font-weight:900}.top-actions{margin-left:auto}
+.demo-banner{margin:10px 0;padding:13px;font-size:13px;line-height:1.55;font-weight:800}
+.page-heading{display:flex;align-items:flex-start;gap:12px;margin:20px 0}.page-heading h1{font-size:clamp(27px,7vw,36px);line-height:1.12;font-weight:900}.page-heading p{font-size:15px;line-height:1.55;font-weight:700}.eyebrow{font-size:11px;font-weight:900;letter-spacing:1.3px}
+.panel,.metric-card,.product-card{border-radius:16px}.panel{padding:17px;margin:13px 0}.panel h2,.panel-heading h2{font-size:19px;font-weight:900}.panel p,.notice-card p,.fine-print{font-size:14px;line-height:1.55;font-weight:700}
+.panel label,label{font-size:14px;font-weight:900}input,select,textarea{min-height:52px;padding:13px 14px;font-size:16px;font-weight:800;border-radius:12px}
+button,.primary-button,.secondary-button,.product-buy button{min-height:50px;padding:12px 16px;font-size:15px;font-weight:900;border-radius:12px;touch-action:manipulation}
+.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric-card{padding:14px;min-width:0}.metric-label{font-size:12px;font-weight:900}.metric-value{font-size:clamp(19px,5vw,26px);font-weight:900;overflow-wrap:anywhere}.metric-foot{font-size:12px;font-weight:800}
+.content-grid,.token-layout,.settings-grid,.product-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+.wallet-line{gap:10px;padding:12px 0;font-size:14px;font-weight:800}.wallet-line strong{font-size:14px;font-weight:900;overflow-wrap:anywhere}
+.view{width:100%;min-width:0;padding-bottom:10px;scroll-margin-top:70px}.view:not(.active){display:none!important}
+.footer{padding:14px 0 6px;font-size:11px;font-weight:800}
+.mobile-page-dock{position:fixed;z-index:100;left:8px;right:8px;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));background:rgba(5,17,32,.99);border:1px solid rgba(159,190,220,.24);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.42);backdrop-filter:blur(18px)}
+.mobile-page-dock .nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:64px;padding:5px 1px;border:0;background:transparent;color:#9bb0c5;font-size:11px;font-weight:900;line-height:1.15;white-space:nowrap}
+.mobile-page-dock .nav-icon{font-size:22px;line-height:1.1}.mobile-page-dock .nav-item.active{color:#c2fff7;background:rgba(86,214,209,.14);border-radius:12px;box-shadow:inset 0 2px var(--cyan)}
+.wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr}.status,.environment-pill{font-weight:900}
+@media(min-width:700px){.main-area{max-width:600px;margin:0 auto;padding-left:20px;padding-right:20px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.main-area{padding-left:10px;padding-right:10px}.mobile-page-dock{left:4px;right:4px}.mobile-page-dock .nav-item{font-size:10px}.mobile-page-dock .nav-icon{font-size:20px}.panel{padding:14px}}
