@@ -116,21 +116,6 @@ async function tokenRead(config,signatureText,argument){
  if(typeof result!=="string"||!/^0x[0-9a-f]+$/i.test(result))throw new HttpError("Could not read the SIGMA contract from the Kaia RPC.",503);
  return BigInt(result);
 }
-// Signs a short-lived on-chain proof for an audited measurement.
-async function signProof(env,config,measurement){
- const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
- if(!await tokenRead(config,"verifiers(address)",verifierAddress))throw new HttpError("The API signer is not an authorised verifier on the SIGMA contract.",503);
- if(await tokenRead(config,"usedTaskIds(bytes32)",measurement.taskId))throw new HttpError("This task has already been rewarded on-chain.",409);
- const nonce=await tokenRead(config,"networkNonces(address)",measurement.wallet);
- const issuedAt=now()-15,expiresAt=issuedAt+600; // backdated: block time can trail server time
- const proof={taskId:measurement.taskId,miner:measurement.wallet,verifiedBytes:measurement.verifiedBytes,durationSeconds:measurement.durationSeconds,qualityBps:measurement.qualityBps,issuedAt,expiresAt,nonce:Number(nonce)};
- const domain={name:"SIGMA",version:"1",chainId:config.chainId,verifyingContract:config.tokenAddress};
- const types={NetworkProof:[
-  {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
-  {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
-  {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
- return {proof,signature:await verifier.signTypedData(domain,types,proof),verifierAddress};
-}
 // Only one unexpired proof per wallet nonce can exist. Settle older rows first.
 async function releaseStaleProofs(env,config,wallet){
  const nonce=await tokenRead(config,"networkNonces(address)",wallet);
@@ -138,10 +123,6 @@ async function releaseStaleProofs(env,config,wallet){
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
  const active=await env.SIGMA_DB.prepare("SELECT task_id,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).first();
  if(active)throw new HttpError("This wallet already has an unsubmitted proof (task "+active.task_id+"). Submit it or wait for it to expire.",409);
-}
-function proofResponse(config,signed,status=201){
- return json({taskId:signed.proof.taskId,wallet:signed.proof.miner,verifiedBytes:signed.proof.verifiedBytes,durationSeconds:signed.proof.durationSeconds,qualityBps:signed.proof.qualityBps,issuedAt:signed.proof.issuedAt,expiresAt:signed.proof.expiresAt,nonce:signed.proof.nonce,proof:signed.proof,verifier:signed.verifierAddress,
-  chainId:config.chainId,tokenAddress:config.tokenAddress,signature:signed.signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},status);
 }
 async function attestNetworkTask(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
@@ -166,13 +147,13 @@ async function attestNetworkTask(request,env) {
  if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
  const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
  const receipt={chainId,tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
- const message=networkReceiptMessage(receipt),seen=new Set(),checked=[];
+ const message=networkReceiptMessage(receipt),seen=new Set();
  for(const item of receipts){
   let auditor;try{auditor=getAddress(String(item.auditor||""));}catch{return fail("Invalid auditor address.");}
   if(!allow.has(auditor.toLowerCase())||seen.has(auditor.toLowerCase())||auditor.toLowerCase()===wallet.toLowerCase())return fail("Auditor is not authorised, is duplicated, or is the miner.",403);
   let recovered;try{recovered=getAddress(verifyMessage(message,String(item.signature||"")));}catch{return fail("Auditor receipt signature is invalid.");}
   if(recovered!==auditor)return fail("Auditor signature does not match the receipt.",403);
-  seen.add(auditor.toLowerCase());checked.push({auditor,signature:String(item.signature)});
+  seen.add(auditor.toLowerCase());
  }
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
