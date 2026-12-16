@@ -116,3 +116,6 @@ button,.primary-button,.secondary-button,.product-buy button{min-height:50px;pad
 .wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr}.status,.environment-pill{font-weight:900}
 @media(min-width:700px){.main-area{max-width:600px;margin:0 auto;padding-left:20px;padding-right:20px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.main-area{padding-left:10px;padding-right:10px}.mobile-page-dock{left:4px;right:4px}.mobile-page-dock .nav-item{font-size:10px}.mobile-page-dock .nav-icon{font-size:20px}.panel{padding:14px}}
+
+/* Final Android viewport rules: desktop/tablet dashboard layouts are intentionally unsupported. */
+@media(min-width:481px){.app-shell{max-width:600px;margin:0 auto}.main-area{width:100%;max-width:600px;margin:0 auto}.sidebar{display:none!important}}
