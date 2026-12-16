@@ -327,7 +327,7 @@ assert.match(navigation,/sourceNav\.innerHTML/);
 assert.match(navigation,/history\.pushState/);
 assert.match(navigation,/popstate/);
 assert.match(navigation,/mobile-page-dock/);
-assert.match(navigation,/id==="view-staking"/);
+assert.match(navigation,/id="view-staking"/);
 assert.match(navigationStyles,/\.mobile-page-dock/);
 assert.match(navigationStyles,/safe-area-inset-bottom/);
 console.log("PASS four-page navigation, mobile dock, browser history and retained mining modules");
