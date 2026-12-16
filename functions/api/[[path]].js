@@ -8,8 +8,7 @@ async function bodyOf(request){try{return await request.json();}catch{throw new 
 async function issueChallenge(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet), purpose=body.purpose==="admin"?"admin":"contribution";
  const challengeId=id(), expires=now()+300, origin=new URL(request.url).origin;
- const message=["SIGMA Platform wallet authorization","Origin: "+origin,"Wallet: "+wallet,"Purpose: "+purpose,"Challenge: "+challengeId,"Expires: "+expires,"Sign this message only to authorize this requested action."].join("
-");
+ const message=["SIGMA Platform wallet authorization","Origin: "+origin,"Wallet: "+wallet,"Purpose: "+purpose,"Challenge: "+challengeId,"Expires: "+expires,"Sign this message only to authorize this requested action."].join("\n");
  await env.SIGMA_DB.prepare("INSERT INTO wallet_challenges (id,wallet,purpose,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,purpose,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires});
 }
@@ -28,8 +27,7 @@ async function musdPayoutChallenge(request,env){
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),chainId=Number(body.chainId||59144);
  if(chainId!==59144)return fail("Initial automatic mUSD payouts are supported on Linea Mainnet only (chain ID 59144).",400);
  const challengeId=id(),expires=now()+300,origin=new URL(request.url).origin;
- const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("
-");
+ const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("\n");
  await env.SIGMA_DB.prepare("INSERT INTO musd_payout_challenges (id,wallet,chain_id,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,chainId,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires,chainId,asset:"mUSD",network:"Linea Mainnet"});
 }
@@ -56,8 +54,7 @@ async function registerMusdPayoutWallet(request,env){
 function networkReceiptMessage(p) {
  return ["SIGMA NETWORK AUDIT RECEIPT","Task ID: "+p.taskId,"Miner: "+p.wallet,
   "Verified bytes: "+p.verifiedBytes,"Duration seconds: "+p.durationSeconds,
-  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("
-");
+  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("\n");
 }
 function randomTaskId() {
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
@@ -67,8 +64,7 @@ async function networkChallenge(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),challengeId=id(),expires=now()+300;
  const message=["SIGMA network mining authorization","Origin: "+new URL(request.url).origin,
   "Wallet: "+wallet,"Challenge: "+challengeId,"Expires: "+expires,
-  "This signature requests a network contribution task. It does not authorize token spending."].join("
-");
+  "This signature requests a network contribution task. It does not authorize token spending."].join("\n");
  await env.SIGMA_DB.prepare("INSERT INTO network_task_challenges (id,wallet,message,expires_at,created_at) VALUES (?,?,?,?,?)").bind(challengeId,wallet,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires});
 }
