@@ -243,3 +243,14 @@ assert.ok(androidWorkflow.includes("release-apk:"));
 assert.ok(androidWorkflow.includes("contents: write"));
 assert.doesNotMatch(androidWorkflow,/^  deployment:/m);
 console.log("PASS current Actions runtimes, least-privilege Android release job and Cloudflare migration workflow");
+
+const architectureDoc=fs.readFileSync("docs/platform-architecture.md","utf8");
+const migrationDoc=fs.readFileSync("migrations/README.md","utf8");
+assert.match(architectureDoc,/sigma-db/);
+assert.match(architectureDoc,/03c3da62-9055-4cb4-9b88-e3627db833f6/);
+assert.match(migrationDoc,/migrations list sigma-db --remote/);
+assert.match(migrationDoc,/0005/);
+assert.doesNotMatch(architectureDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/\\\\n/);
+console.log("PASS Cloudflare D1 documentation matches the configured database and migration sequence");
