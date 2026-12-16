@@ -9,6 +9,7 @@ A Cloudflare Pages + Pages Functions + D1 foundation runs alongside the Kaia net
 - Every contribution starts pending with zero eligible bytes. Submitted counters are claims, not proof of delivered or billable bandwidth.
 - Wallet authorization uses short-lived, one-use EIP-191 challenges. Challenge consumption is conditional to prevent replay.
 - Administrator review requires a wallet listed in SIGMA_ADMIN_WALLETS and an independent evidence reference.
+- Network proofs require two distinct allowlisted auditors (neither may be the miner) and an HTTPS evidence URL whose exact hostname is in SIGMA_NETWORK_EVIDENCE_HOSTS.
 - The optional Node relayer sponsors approved SIGMA staking-pool calls only. It does not relay CPU mining proofs or mint tokens.
 
 ## Production boundaries
