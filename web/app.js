@@ -8,16 +8,21 @@ const fail = e => log("Error: " + (e.shortMessage || e.message));
 
 let backgroundServiceActive = false;
 let miningActive = false;
-let minedCache = { block: 0, amount: 0n };
-try {
-  const saved = JSON.parse(localStorage.getItem("sigma.confirmedMined") || "null");
-  if (saved && Number.isSafeInteger(saved.block) && /^\d+$/.test(String(saved.amount))) {
-    minedCache = { block: saved.block, amount: BigInt(saved.amount) };
-  }
-} catch {}
+let minedCache = { block: 0, amount: 0n, key: "" };
 async function confirmedMinedAmount() {
-  if (!signer || !ethers.isAddress(($("token")?.value || "").trim())) return minedCache.amount;
+  if (!signer || !me || !ethers.isAddress(($("token")?.value || "").trim())) return minedCache.amount;
   const tokenAddress = addr("token");
+  const cacheKey = "sigma.confirmedMined:" + tokenAddress.toLowerCase() + ":" + me.toLowerCase();
+  if (minedCache.key !== cacheKey) {
+    minedCache = { block: 0, amount: 0n, key: cacheKey };
+    try {
+      const saved = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (saved && Number.isSafeInteger(saved.block) && /^\d+$/.test(String(saved.amount))) {
+        minedCache.block = saved.block;
+        minedCache.amount = BigInt(saved.amount);
+      }
+    } catch {}
+  }
   const token = new ethers.Contract(tokenAddress, [
     "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes)"
   ], signer);
@@ -28,7 +33,7 @@ async function confirmedMinedAmount() {
   const events = await token.queryFilter(token.filters.NetworkContributionMined(null, me), from, latest);
   for (const event of events) minedCache.amount += event.args.reward;
   minedCache.block = latest;
-  try { localStorage.setItem("sigma.confirmedMined", JSON.stringify({ block: latest, amount: minedCache.amount.toString() })); } catch {}
+  try { localStorage.setItem(cacheKey, JSON.stringify({ block: latest, amount: minedCache.amount.toString() })); } catch {}
   return minedCache.amount;
 }
 async function syncMiningPresence(status) {
@@ -44,15 +49,30 @@ async function syncMiningPresence(status) {
   } catch (error) { console.warn("Firebase mining status sync failed.", error); }
   try {
     const native = window.Capacitor?.Plugins?.SigmaBackground;
-    if (native && backgroundServiceActive) await native.update({ status: state, amountMined: mined });
+    if (native && backgroundServiceActive) await native.update({ status: state, amountMined: mined, amountAtoms: minedCache.amount.toString(), lastScannedBlock: String(minedCache.block) });
   } catch (error) { console.warn("Android notification update failed.", error); }
   return mined;
 }
 async function startNativeBackgroundService() {
   const native = window.Capacitor?.Plugins?.SigmaBackground;
   if (!native) return;
-  const mined = ethers.formatEther(await confirmedMinedAmount().catch(() => 0n));
-  await native.start({ status: "Network task active", amountMined: mined });
+  const tokenAddress = addr("token");
+  const network = await signer.provider.getNetwork();
+  const networkConfig = window.APP_CONFIG?.networks?.[Number(network.chainId)];
+  if (!networkConfig) throw new Error("Unsupported Kaia network for background mining status.");
+  const minedAtoms = await confirmedMinedAmount().catch(() => 0n);
+  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256)");
+  await native.start({
+    status: "Connected · network task pending",
+    amountMined: ethers.formatEther(minedAtoms),
+    amountAtoms: minedAtoms.toString(),
+    tokenAddress,
+    walletAddress: me,
+    rpcUrl: networkConfig.rpcUrl,
+    eventTopic,
+    lastScannedBlock: String(minedCache.block),
+    startBlock: String(window.APP_CONFIG.sigmaTokenStartBlock || 0)
+  });
   backgroundServiceActive = true;
 }
 
