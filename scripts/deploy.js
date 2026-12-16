@@ -4,14 +4,14 @@ const { verifyChain, ensureRpc } = require("./chains");
 (async () => {
   const e = process.env;
   await ensureRpc();
-  const network = await verifyChain(signer().provider);
+  const w = signer();\n  const network = await verifyChain(w.provider);
   if (network.id === 8217 && e.CONFIRM_MAINNET !== "YES")
     throw new Error("Mainnet deployment blocked. Complete Kairos testing, then set CONFIRM_MAINNET=YES.");
   if (e.TOKEN_ADDRESS)
     throw new Error("TOKEN_ADDRESS reuse is disabled: fixed-supply SIGMA requires a fresh deployment; existing immutable tokens cannot be converted.");
   if (e.MAX_SUPPLY && ethers.parseEther(e.MAX_SUPPLY) !== ethers.parseEther("21000000"))
     throw new Error("SIGMA maximum supply is permanently fixed at 21,000,000.");
-  const w = signer(), owner = await w.getAddress(), c = compile();
+  const owner = await w.getAddress(), c = compile();
   const deploy = async (art, args, name) => {
     const contract = await new ethers.ContractFactory(art.abi, art.bytecode, w).deploy(...args);
     await contract.waitForDeployment();
