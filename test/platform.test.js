@@ -186,7 +186,7 @@ assert.match(musdClient,/wallet_watchAsset/);
 assert.match(musdClient,/refreshRegistrationStatus/);
 assert.match(musdClient,/withdraw/);
 assert.match(api,/musdPayoutWalletStatus/);
-assert.match(api,/GET.*payouts\/musd\/wallet/);
+assert.match(api,/["\']\/api\/payouts\/musd\/wallet["\']:\{GET:\[musdPayoutWalletStatus/);
 assert.match(appClient,/NetworkContributionMined\(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros,uint256 referenceUsdtMicros\)/);
 assert.match(appClient,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256,uint256\)/);
 assert.match(appClient,/SIGMA_FIREBASE_READY/);
