@@ -117,13 +117,13 @@ async function attestNetworkTask(request,env) {
  const rpcResult=await rpcResponse.json().catch(()=>({}));
  if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
  const issuedAt=now(),expiresAt=issuedAt+300;
- const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:Number(BigInt(rpcResult.result))};
+ const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:BigInt(rpcResult.result)};
  const domain={name:"SIGMA",version:"1",chainId,verifyingContract:tokenAddress};
  const types={NetworkProof:[
   {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
   {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
   {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
- const signature=await verifier.signTypedData(domain,types,proof);
+ const signature=await verifier.signTypedData(domain,types,proof);\n const responseProof={...proof,nonce:proof.nonce.toString()};
  const lock=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='verified' WHERE task_id=? AND status='pending' AND expires_at>=?").bind(taskId,now()).run();
  if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
  await env.SIGMA_DB.prepare("INSERT INTO network_proofs (task_id,wallet,verified_bytes,duration_seconds,quality_bps,issued_at,expires_at,nonce,verifier,signature,evidence_ref,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'signed',?)")
@@ -131,7 +131,7 @@ async function attestNetworkTask(request,env) {
  for(const item of receipts){const auditor=getAddress(item.auditor);await env.SIGMA_DB.prepare("INSERT INTO network_attestations (task_id,auditor,receipt_message,signature,created_at) VALUES (?,?,?,?,?)").bind(taskId,auditor,message,item.signature,issuedAt).run();}
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),verifierAddress,"network.proof.signed",taskId,JSON.stringify({wallet,verifiedBytes,durationSeconds,qualityBps,auditors:[...seen],evidenceRef}),issuedAt).run();
- return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce,proof,verifier:verifierAddress,
+ return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce.toString(),proof:responseProof,verifier:verifierAddress,
   chainId,tokenAddress,signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},201);
 }
 
