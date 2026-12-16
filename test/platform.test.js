@@ -102,7 +102,7 @@ assert.match(androidWorkflow,/branches: \[main\]/);
 assert.match(androidWorkflow,/pull_request:/);
 assert.match(androidWorkflow,/deployment:/);
 const androidBuildScript=fs.readFileSync("scripts/build-android.js","utf8");
-assert.match(androidBuildScript,/assembleDebug/);
+assert.match(androidBuildScript,/assembleDebug/);\nassert.match(androidBuildScript,/MAVEN_CENTRAL_MIRROR/);\nassert.match(androidBuildScript,/mavenCentral\\(\\)/);\nassert.match(androidBuildScript,/max-workers=2/);
 assert.match(androidWorkflow,/npm run android:build/);
 assert.match(androidWorkflow,/actions\/upload-artifact@v4/);
 assert.match(androidWorkflow,/softprops\/action-gh-release@v2/);
