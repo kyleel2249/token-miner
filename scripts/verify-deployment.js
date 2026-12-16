@@ -29,11 +29,14 @@ const { CHAINS, verifyChain } = require("./chains");
 
   const [name, symbol, decimals, maxSupply, totalSupply, miningReserve, ecosystemReserve,
     siloLink, tokenOwner, siloToken, siloOwner, stakeToken, rewardToken, poolOwner,
-    trustedForwarder] = await Promise.all([
+    trustedForwarder, verifierConfigured, siloOperatorConfigured, stakingRate, stakingPeriodEnd] = await Promise.all([
     token.name(), token.symbol(), token.decimals(), token.maxSupply(), token.totalSupply(),
     token.miningReserveRemaining(), token.ecosystemReserveRemaining(), token.bandwidthSilo(),
     token.owner(), silo.sigmaToken(), silo.owner(), pool.stakeToken(), pool.rewardToken(),
-    pool.owner(), pool.trustedForwarder()
+    pool.owner(), pool.trustedForwarder(),
+    token.verifiers(process.env.NETWORK_VERIFIER_ADDRESS || ethers.ZeroAddress),
+    silo.operators(process.env.SILO_OPERATOR_ADDRESS || ethers.ZeroAddress),
+    pool.rate(), pool.periodEnd()
   ]);
 
   const expectedCap = ethers.parseEther("21000000");
@@ -63,6 +66,11 @@ const { CHAINS, verifyChain } = require("./chains");
   console.log("TOTAL_SUPPLY=" + ethers.formatEther(totalSupply));
   console.log("MINING_RESERVE_REMAINING=" + ethers.formatEther(miningReserve));
   console.log("ECOSYSTEM_RESERVE_REMAINING=" + ethers.formatEther(ecosystemReserve));
+  console.log("MINING_VERIFIER_AUTHORIZED=" + verifierConfigured);
+  console.log("BANDWIDTH_GATEWAY_AUTHORIZED=" + siloOperatorConfigured);
+  console.log("STAKING_REWARDS_FUNDED=" + (stakingRate > 0n && stakingPeriodEnd > BigInt(Math.floor(Date.now() / 1000))));
+  console.log("STAKING_REWARD_RATE=" + stakingRate.toString());
+  console.log("STAKING_PERIOD_END=" + stakingPeriodEnd.toString());
 
   const failed = checks.filter(([, ok]) => !ok);
   if (failed.length) throw new Error(`${failed.length} deployment integrity check(s) failed.`);
