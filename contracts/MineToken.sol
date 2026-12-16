@@ -6,7 +6,6 @@ import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Burnable.sol";
 import "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
-import "@openzeppelin/contracts/utils/Pausable.sol";
 
 interface ISigmaBandwidthSilo {
     function recordVerifiedBandwidth(address beneficiary, uint256 verifiedBytes, bytes32 taskId) external;
@@ -172,7 +171,7 @@ contract MineToken is ERC20, ERC20Permit, ERC20Burnable, Ownable {
         NetworkProof calldata proof,
         address verifier,
         bytes calldata signature
-    ) external whenNotPaused {
+    ) external {
         require(proof.miner != address(0) && proof.taskId != bytes32(0), "invalid identity");
         require(verifiers[verifier] && authorizedMiningApplications[verifier], "unauthorized mining application");
         require(!usedTaskIds[proof.taskId], "task already used");
