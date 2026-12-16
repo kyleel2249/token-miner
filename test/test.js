@@ -12,12 +12,12 @@ const { solve } = require("../scripts/miner");
     await c.waitForDeployment(); return c;
   };
   const unit = ethers.parseEther;
-  const token = await deploy(art.MineToken, ["Collective", "CLT", unit("150"), unit("50"), 2n, 60n, 8]);
+  const token = await deploy(art.MineToken, ["SIGMA", "SIGMA", unit("150"), unit("50"), 2n, 60n, 8]);
   const ownerAddress = await owner.getAddress(), userAddress = await user.getAddress();
-  assert.equal(await token.name(), "Collective");
-  assert.equal(await token.symbol(), "CLT");
+  assert.equal(await token.name(), "SIGMA");
+  assert.equal(await token.symbol(), "SIGMA");
   assert.equal(await token.maxSupply(), unit("150"));
-  console.log("PASS Collective token identity and cap");
+  console.log("PASS SIGMA token identity and cap");
 
   const mine = async () => {
     const challenge = await token.challenge(), target = await token.difficultyTarget();
@@ -54,7 +54,7 @@ const { solve } = require("../scripts/miner");
   assert((await pool.earned(userAddress)) > 0n);
   await (await pool.connect(user).withdraw(unit("20"))).wait();
   assert.equal(await pool.staked(userAddress), 0n);
-  console.log("PASS Collective-only staking, reward funding and withdrawal");
+  console.log("PASS SIGMA-only staking, reward funding and withdrawal");
 
   const { CHAINS, verifyChain } = require("../scripts/chains");
   assert.deepEqual(Object.keys(CHAINS).sort(), ["kaia", "kairos"]);
