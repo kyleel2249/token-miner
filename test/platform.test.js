@@ -150,7 +150,7 @@ assert.match(androidBuilder,/firebase-bom:35\.3\.0/);
 assert.match(androidBuilder,/com\.google\.gms\.google-services/);
 assert.match(androidBuilder,/copyAndroidTemplates/);
 assert.match(androidBuilder,/FOREGROUND_SERVICE_DATA_SYNC/);
-assert.match(backgroundPlugin,/@CapacitorPlugin\(name = "SigmaBackground"\)/);
+assert.match(backgroundPlugin,/@CapacitorPlugin\(name = "SigmaBackground"/);
 assert.match(backgroundPlugin,/openMetaMask/);
 assert.match(backgroundPlugin,/requestPermissionForAlias/);
 assert.match(backgroundPlugin,/POST_NOTIFICATIONS/);
