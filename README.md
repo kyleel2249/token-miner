@@ -61,11 +61,11 @@ Every submitted record starts as pending with zero eligible bytes. A wallet sign
 
 ### Cloudflare setup
 
-1. Create a separate D1 database: `npx wrangler d1 create sigma-platform-db`.
-2. In Cloudflare Pages → token-miner → Settings → Functions → D1 database bindings, add binding name `SIGMA_DB` and select the new database.
+1. Use the SIGMA-only D1 database already configured in `wrangler.toml` (database name `sigma-db`; do not create a replacement database for routine deployment).
+2. In Cloudflare Pages → token-miner → Settings → Bindings → D1 database, verify binding name `SIGMA_DB` points to that same database ID.
 3. Set the Pages variable `SIGMA_ADMIN_WALLETS` to comma-separated administrator wallet addresses.
-4. Apply schema: `npx wrangler d1 migrations apply sigma-platform-db --remote`.
-5. Build and deploy: `npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner`.
+4. Review pending migrations, then apply them with `npx wrangler@4 d1 migrations apply sigma-db --remote`.
+5. Build and deploy with `npm run check && npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner --branch=main`.
 6. Check `/api/health` and test on Kairos before production use.
 
 The repository does not contain a fabricated D1 database ID. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
@@ -96,7 +96,7 @@ The SIGMA web application now uses the same presentation and deployment approach
 | Build output directory | `dist` |
 | Node.js | `22` |
 
-Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. Create a separate SIGMA D1 database and attach it in **Workers & Pages → token-miner → Settings → Bindings → D1 database** with variable name `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
+Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. The SIGMA-only database is named `sigma-db` and its ID is pinned in `wrangler.toml` and `wrangler.musd-payout.toml`. Verify that Cloudflare Pages and the payout Worker both bind this same database as `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
 
 The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia network-data-mined token with its capped supply, verifier-attested issuance, gasless relayer and prefunded staking pool.
 
