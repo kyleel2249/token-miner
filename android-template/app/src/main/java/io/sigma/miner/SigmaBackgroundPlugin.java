@@ -1,4 +1,4 @@
-package io.sigma.miner;
+package com.sigma.net;
 
 import android.Manifest;
 import android.content.Intent;
