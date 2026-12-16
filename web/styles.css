@@ -50,3 +50,16 @@
 
 /* SIGMA form controls: retain the DataX design language for inputs and actions. */
 input,select,textarea{width:100%;box-sizing:border-box;padding:11px 12px;background:#081b2e;border:1px solid var(--line);border-radius:8px;color:#e7f1fb;font:inherit}input::placeholder{color:#7189a1}label{display:block;margin:13px 0 7px;color:#a9bfd2;font-size:10px}a.nav-item{color:#9bb0c5;text-decoration:none}button:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Lightweight startup splash; the app remains available if startup resources are slow. */
+.app-splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#071629;opacity:1;visibility:visible;transition:opacity .35s ease,visibility .35s ease}
+.app-splash.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.splash-content{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px;text-align:center}
+.splash-content img{width:88px;height:88px;filter:drop-shadow(0 0 24px rgba(243,189,105,.18))}
+.splash-brand{font:700 28px var(--display);letter-spacing:3px;color:#edf5ff}
+.splash-subtitle{font-size:9px;font-weight:700;letter-spacing:2.4px;color:#91a6bc}
+.splash-progress{display:block;width:142px;height:3px;margin-top:14px;overflow:hidden;border-radius:3px;background:rgba(159,190,220,.16)}
+.splash-progress span{display:block;width:38%;height:100%;border-radius:3px;background:linear-gradient(90deg,#f3bd69,#56d6d1);animation:sigma-splash-progress 1.25s ease-in-out infinite}
+@keyframes sigma-splash-progress{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}
+@media(prefers-reduced-motion:reduce){.app-splash{transition:none}.splash-progress span{animation:none;width:100%}}
