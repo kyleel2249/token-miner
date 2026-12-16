@@ -326,7 +326,7 @@ assert.match(navigation,/view-convert/);
 assert.match(appShell,/id="mainPageNavigation"/);
 assert.match(navigation,/history\.pushState/);
 assert.match(navigation,/popstate/);
-assert.match(navigation,/mobile-page-dock/);
+assert.match(appShell,/class="mobile-page-dock"/);
 assert.match(navigation,/id="view-staking"/);
 assert.match(navigationStyles,/\.mobile-page-dock/);
 assert.match(navigationStyles,/safe-area-inset-bottom/);
