@@ -214,6 +214,12 @@ async function submitContribution(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.submitted",contributionId,JSON.stringify({source,reportedBytes,eligibleBytes:0,verificationStatus:"pending"}),now()).run();
  return json({id:contributionId,wallet,reportedBytes,eligibleBytes:0,verificationStatus:"pending",rewardAtoms:"0",message:"Recorded for review. No SIGMA reward is earned until independent verification."},201);
 }
+async function listMyContributions(request,env){
+ const body=await bodyOf(request),wallet=walletAddress(body.wallet);
+ await consumeChallenge(env,body.challengeId,wallet,"contribution",body.signature);
+ const rows=await env.SIGMA_DB.prepare("SELECT id,source,reported_bytes,eligible_bytes,verification_status,evidence_ref,verification_note,submitted_at,verified_at FROM contributions WHERE wallet=? ORDER BY submitted_at DESC LIMIT 100").bind(wallet).all();
+ return json({items:rows.results||[]});
+}
 async function listPendingContributions(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet);
  const admins=(env.SIGMA_ADMIN_WALLETS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
