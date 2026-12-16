@@ -1,4 +1,4 @@
-import { verifyMessage, getAddress, isAddress, Wallet, id } from "ethers";
+import { verifyMessage, getAddress, isAddress, Wallet, id as ethersId } from "ethers";
 const json = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
 const now=()=>Math.floor(Date.now()/1000);
@@ -107,7 +107,7 @@ async function attestNetworkTask(request,env) {
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
  const rpcUrl=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
- const callData=id("networkNonces(address)").slice(0,10)+wallet.toLowerCase().slice(2).padStart(64,"0");
+ const callData=ethersId("networkNonces(address)").slice(0,10)+wallet.toLowerCase().slice(2).padStart(64,"0");
  const rpcResponse=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:tokenAddress,data:callData},"latest"]})});
  const rpcResult=await rpcResponse.json().catch(()=>({}));
  if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
