@@ -3,7 +3,7 @@ const json = (data,status=200)=>new Response(JSON.stringify(data),{status,header
 const fail=(message,status=400)=>json({error:message},status);
 const now=()=>Math.floor(Date.now()/1000);
 const id=()=>crypto.randomUUID();
-function walletAddress(value){if(typeof value!=="string"||!isAddress(value))throw new Error("A valid Kaia-compatible wallet address is required.");return getAddress(value);}
+function walletAddress(value){if(typeof value!=="string"||!isAddress(value))throw new Error("A valid EVM wallet address is required.");return getAddress(value);}
 async function bodyOf(request){try{return await request.json();}catch{throw new Error("Request body must be valid JSON.");}}
 async function issueChallenge(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet), purpose=body.purpose==="admin"?"admin":"contribution";
@@ -27,7 +27,7 @@ async function musdPayoutChallenge(request,env){
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),chainId=Number(body.chainId||59144);
  if(chainId!==59144)return fail("Initial automatic mUSD payouts are supported on Linea Mainnet only (chain ID 59144).",400);
  const challengeId=id(),expires=now()+300,origin=new URL(request.url).origin;
- const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("\\n");
+ const message=["SIGMA MetaMask USD payout destination authorization","Origin: "+origin,"Wallet: "+wallet,"Asset: MetaMask USD (mUSD)","Network: Linea Mainnet","Chain ID: "+chainId,"Challenge: "+challengeId,"Expires: "+expires,"This signature registers a payout destination only. It does not authorize token spending."].join("\n");
  await env.SIGMA_DB.prepare("INSERT INTO musd_payout_challenges (id,wallet,chain_id,message,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(challengeId,wallet,chainId,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires,chainId,asset:"mUSD",network:"Linea Mainnet"});
 }
