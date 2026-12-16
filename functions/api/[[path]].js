@@ -126,7 +126,7 @@ async function attestNetworkTask(request,env) {
  for(const item of receipts){const auditor=getAddress(item.auditor);await env.SIGMA_DB.prepare("INSERT INTO network_attestations (task_id,auditor,receipt_message,signature,created_at) VALUES (?,?,?,?,?)").bind(taskId,auditor,message,item.signature,issuedAt).run();}
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),verifierAddress,"network.proof.signed",taskId,JSON.stringify({wallet,verifiedBytes,durationSeconds,qualityBps,auditors:[...seen],evidenceRef}),issuedAt).run();
- return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce,verifier:verifierAddress,
+ return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce,proof,verifier:verifierAddress,
   chainId,tokenAddress,signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},201);
 }
 
