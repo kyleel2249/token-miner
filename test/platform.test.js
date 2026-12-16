@@ -225,7 +225,7 @@ const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
 assert.match(indexHtml,/id="appSplash"/);
 assert.match(indexHtml,/assets\/favicon\.svg/);
 assert.match(indexHtml,/dismissSplash/);
-assert.match(serviceWorker,/sigma-shell-v3/);
+assert.match(serviceWorker,/sigma-shell-v4/);
 assert.match(serviceWorker,/assets\/favicon\.svg/);
 assert.match(relayerSource,/SIGMA staking gas sponsor/);
 assert.match(relayerSource,/forward-info/);
