@@ -62,6 +62,6 @@ const { solve } = require("../scripts/miner");
   assert.equal((await verifyChain(fake(8217), { CHAIN: "kaia" })).symbol, "KAIA");
   assert.equal((await verifyChain(fake(1001), { CHAIN: "kairos" })).testnet, true);
   await assert.rejects(verifyChain(fake(61), { CHAIN: "kaia" }), /expects 8217/);
-  await assert.rejects(verifyChain(fake(8217), { CHAIN: "etc" }), /only Kaia/);
+  await assert.rejects(verifyChain(fake(8217), { CHAIN: "etc" }), /No other networks/);
   console.log("PASS Kaia/Kairos-only network guard");
 })().catch(e => { console.error("FAIL", e); process.exit(1); });
