@@ -8,6 +8,27 @@ const gradle = process.platform === "win32"
   ? path.join(androidDir, "gradlew.bat")
   : path.join(androidDir, "gradlew");
 
+const MAVEN_CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/";
+
+function patchMavenRepositories(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (![".gradle", "build"].includes(entry.name)) patchMavenRepositories(file);
+      continue;
+    }
+    if (!/\\.gradle(?:\\.kts)?$/.test(entry.name)) continue;
+    let source = fs.readFileSync(file, "utf8");
+    if (source.includes(MAVEN_CENTRAL_MIRROR)) continue;
+    const before = source;
+    source = source.replace(/^(\\s*)mavenCentral\\(\\)/gm, (_match, indent) =>
+      `${indent}maven { url '${MAVEN_CENTRAL_MIRROR}' }\\n${indent}mavenCentral()`);
+    source = source.replace(/^(\\s*)mavenCentral\\(\\)/gm, (_match, indent) =>
+      `${indent}maven { url = uri("${MAVEN_CENTRAL_MIRROR}") }\\n${indent}mavenCentral()`);
+    if (source !== before) fs.writeFileSync(file, source);
+  }
+}
+
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
@@ -33,7 +54,7 @@ run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]
 if (!fs.existsSync(gradle)) throw new Error("Capacitor sync completed without creating the Android Gradle wrapper.");
 
 run(process.platform === "win32" ? "cmd.exe" : gradle,
-  process.platform === "win32" ? ["/d", "/s", "/c", gradle + " --no-daemon assembleDebug"] : ["--no-daemon", "assembleDebug"],
+  process.platform === "win32" ? ["/d", "/s", "/c", gradle + " --no-daemon assembleDebug"] : ["--no-daemon", "--max-workers=2", "--console=plain", "assembleDebug"],
   { cwd: androidDir });
 
 const apk = path.join(androidDir, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
