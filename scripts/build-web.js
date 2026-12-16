@@ -41,6 +41,13 @@ if (!appConfig || !appConfig.networks || !appConfig.musd) {
   throw new Error("web/config.js must define networks and the MetaMask USD configuration.");
 }
 appConfig.relayerUrl = relayerUrl || appConfig.relayerUrl || "";
+if (process.env.SIGMA_API_BASE_URL) {
+  let api;
+  try { api = new URL(process.env.SIGMA_API_BASE_URL); } catch { throw new Error("SIGMA_API_BASE_URL must be a valid absolute URL."); }
+  if (api.protocol !== "https:") throw new Error("SIGMA_API_BASE_URL must use HTTPS.");
+  appConfig.apiBaseUrl = api.origin;
+}
+if (!appConfig.apiBaseUrl || !/^https:\/\//.test(appConfig.apiBaseUrl)) throw new Error("A valid HTTPS apiBaseUrl is required for Android API connectivity.");
 fs.writeFileSync(path.join(dist, "config.js"), "window.APP_CONFIG=" + JSON.stringify(appConfig) + ";");
 const builtConfigSource = fs.readFileSync(path.join(dist, "config.js"), "utf8");
 if (!builtConfigSource.includes(appConfig.musd.address) || !builtConfigSource.includes('"chainId":59144')) {
