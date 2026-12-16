@@ -383,7 +383,7 @@ for (const destination of ["overview", "mining", "wallet", "convert", "staking"]
 }
 assert.match(androidNavHtml, /class="mobile-page-dock"/);
 assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
-assert.match(androidServiceWorker, /sigma-shell-v7/);
+assert.match(androidServiceWorker, /sigma-shell-v8/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
 
 
