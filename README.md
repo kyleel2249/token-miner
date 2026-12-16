@@ -89,7 +89,7 @@ Staking rewards are not automatic new issuance: the pool must be funded with alr
 The dashboard is static. Wallet signatures and local CPU hashing run in the visitor's browser; no private key is sent to Cloudflare.
 ```bash
 npm run build
-npx wrangler@4 pages deploy dist --project-name=collective-miner
+npx wrangler@4 pages deploy dist --project-name=token-miner
 ```
 Set the Cloudflare Pages build output directory to `dist` and build command to `npm run build`. Review the hosting provider's acceptable-use terms before enabling browser mining.
 
