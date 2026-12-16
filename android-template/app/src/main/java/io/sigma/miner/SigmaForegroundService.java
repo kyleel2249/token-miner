@@ -14,6 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
@@ -181,7 +182,7 @@ public class SigmaForegroundService extends Service {
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
         byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
-        connection.getOutputStream().write(body);
+        try (OutputStream output = connection.getOutputStream()) { output.write(body); }
         int code = connection.getResponseCode();
         if (code < 200 || code >= 300) throw new IllegalStateException("Kaia RPC returned HTTP " + code);
         StringBuilder result = new StringBuilder();
