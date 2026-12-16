@@ -55,7 +55,7 @@ assert.ok(api.includes("verifyMessage(row.message,signature)"));
 assert.ok(musdWorker.includes("CHAIN=59144"));
 assert.ok(musdWorker.includes("status='sending'"));
 assert.ok(musdWorker.includes("manual_review"));
-assert.ok(musdWorker.includes("expected mUSD Transfer event"));
+assert.ok(musdWorker.includes("expected net mUSD Transfer event"));
 assert.ok(payoutAdapter.includes('reward.status!=="funded"'));
 assert.ok(payoutAdapter.includes("quoteRef"));
 assert.ok(musdClient.includes("wallet_switchEthereumChain"));
