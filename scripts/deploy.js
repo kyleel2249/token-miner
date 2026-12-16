@@ -18,20 +18,30 @@ const { verifyChain, ensureRpc } = require("./chains");
     if (!ethers.isAddress(token)) throw new Error("TOKEN_ADDRESS is invalid");
     const existing = new ethers.Contract(token, [
       "function name() view returns(string)", "function symbol() view returns(string)",
-      "function totalVerifiedBytes() view returns(uint256)", "function submitNetworkProof((bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce),address,bytes)"
+      "function totalVerifiedBytes() view returns(uint256)", "function initialReward() view returns(uint256)",
+      "function REFERENCE_USD_MICRO_PER_GIB() view returns(uint256)",
+      "function submitNetworkProof((bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce),address,bytes)"
     ], w);
     if (await existing.name() !== "SIGMA" || await existing.symbol() !== "SIGMA")
       throw new Error("TOKEN_ADDRESS must be the SIGMA (SIGMA) token. Other tokens are not supported.");
-    try { await existing.totalVerifiedBytes(); }
-    catch { throw new Error("TOKEN_ADDRESS is a legacy token without network-data mining. Deploy a new network-proof SIGMA contract; existing immutable proof-of-work contracts cannot be converted."); }
-    console.log("Using existing network-mined SIGMA token:", token);
+    try {
+      await existing.totalVerifiedBytes();
+      if (await existing.initialReward() !== ethers.parseEther("50")) throw new Error("TOKEN_ADDRESS does not use the required 50 SIGMA/GiB initial reward.");
+      if (await existing.REFERENCE_USD_MICRO_PER_GIB() !== 1_000_000_000_000n) throw new Error("TOKEN_ADDRESS does not expose the required $1,000,000/GiB reference accounting.");
+    } catch (error) {
+      if (/required 50 SIGMA|reference accounting/.test(error.message)) throw error;
+      throw new Error("TOKEN_ADDRESS is a legacy token without the required network-mining economics. Deploy a new network-proof SIGMA contract; existing immutable contracts cannot be converted.");
+    }
+    console.log("Using existing network-mined SIGMA token with verified target economics:", token);
   } else {
     const qualityBps = Number(e.MIN_QUALITY_BPS || 7000);
     const minSessionSeconds = Number(e.MIN_SESSION_SECONDS || 60);
     if (!Number.isInteger(qualityBps) || qualityBps < 0 || qualityBps > 10000) throw new Error("MIN_QUALITY_BPS must be 0-10000");
     if (!Number.isInteger(minSessionSeconds) || minSessionSeconds < 1) throw new Error("MIN_SESSION_SECONDS must be positive");
+    if (e.REWARD_PER_GIB && ethers.parseEther(e.REWARD_PER_GIB) !== ethers.parseEther("50"))
+      throw new Error("REWARD_PER_GIB is fixed at 50 to preserve 50 SIGMA = $1,000,000 reference = 1 GiB.");
     token = await deploy(c.MineToken, ["SIGMA", "SIGMA",
-      ethers.parseEther(e.MAX_SUPPLY || "21000000"), ethers.parseEther(e.REWARD_PER_GIB || "50"),
+      ethers.parseEther(e.MAX_SUPPLY || "21000000"), ethers.parseEther("50"),
       BigInt(e.HALVING_GIB || 210000), minSessionSeconds, qualityBps]);
     console.log("TOKEN_ADDRESS=" + token);
   }

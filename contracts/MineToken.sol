@@ -10,6 +10,12 @@ import "@openzeppelin/contracts/access/Ownable.sol";
 /// No CPU hash puzzle, nonce search, GPU work or local processor benchmark can mint tokens.
 contract MineToken is ERC20, ERC20Permit, Ownable {
     uint256 public constant BYTES_PER_GIB = 1_073_741_824;
+    uint256 public constant INITIAL_SIGMA_PER_GIB = 50 ether;
+    /// @notice Fixed accounting reference only: USD 1,000,000 per GiB, expressed in micro-USD.
+    /// @dev This is not a market price, reserve, redemption promise or token peg.
+    uint256 public constant REFERENCE_USD_MICRO_PER_GIB = 1_000_000_000_000;
+    /// @notice Derived from the initial schedule: USD 20,000 reference per initial SIGMA.
+    uint256 public constant REFERENCE_USD_MICRO_PER_SIGMA = 20_000_000_000;
     uint256 public constant MAX_PROOF_WINDOW = 15 minutes;
     uint256 public constant MAX_QUALITY_BPS = 10_000;
 
@@ -48,7 +54,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         uint32 minSessionSeconds,
         uint16 minQualityBps
     ) ERC20(n, s) ERC20Permit(n) Ownable(msg.sender) {
-        require(cap > 0 && rewardPerGiB > 0 && halvingGiB > 0, "bad economics");
+        require(cap > 0 && rewardPerGiB == INITIAL_SIGMA_PER_GIB && halvingGiB > 0, "bad economics");
         require(minSessionSeconds > 0 && minQualityBps <= MAX_QUALITY_BPS, "bad network policy");
         maxSupply = cap;
         initialReward = rewardPerGiB;
@@ -63,6 +69,11 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         uint256 era = totalVerifiedBytes / (halvingInterval * BYTES_PER_GIB);
         if (era >= 256) return 0;
         return initialReward >> era;
+    }
+
+    /// @notice USD reference accounting for bytes, not a token price or payable balance.
+    function referenceUsdMicrosForBytes(uint256 verifiedBytes) external pure returns (uint256) {
+        return REFERENCE_USD_MICRO_PER_GIB * verifiedBytes / BYTES_PER_GIB;
     }
 
     function rewardForBytes(uint256 verifiedBytes) public view returns (uint256) {

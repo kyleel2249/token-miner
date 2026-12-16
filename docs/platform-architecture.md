@@ -1,9 +1,9 @@
 # SIGMA contribution platform
 
-A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the existing Kaia proof-of-work miner.
+A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the Kaia network-data miner.
 
 ## Components
-- Existing browser/Node proof-of-work miner and SIGMA MineToken remain unchanged.
+- The browser/Node client requests network tasks; SIGMA MineToken issues rewards only for independently attested network-data delivery.
 - Pages Functions provide wallet-signed contribution intake and administrator review.
 - D1 stores one-use challenges, contribution records, a source-separated ledger, audit records and marketplace schema.
 - Every contribution starts pending with zero eligible bytes. Submitted counters are claims, not proof of delivered or billable bandwidth.
@@ -13,8 +13,8 @@ A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the
 ## Production boundaries
 - The API does not issue SIGMA, mint tokens, create a cash balance, promise a fiat peg or process cash redemption.
 - No ISP/network gateway is connected. A real gateway must independently attest delivery, consent, source, eligible bytes and attributable revenue before rewards can be considered.
-- The existing MineToken issuance path is proof-of-work only. Do not add another mint path without a separate contract design, audit, supply-cap reconciliation and explicit deployment approval.
-- The ledger schema separates PoW rewards, contribution rewards, staking and marketplace activity. It is a record model, not proof that external events occurred.
+- MineToken issuance is based on independently attested network-data delivery; CPU/GPU proof-of-work issuance is disabled. Do not add another mint path without a separate contract design, audit, supply-cap reconciliation and explicit deployment approval.
+- The ledger schema separates network-mining rewards, contribution records, staking and marketplace activity. It is a record model, not proof that external events occurred.
 - Marketplace tables are schema groundwork only; checkout and settlement are not active.
 - D1 binding is SIGMA_DB, database name sigma-platform-db. Set the real database ID in wrangler.toml before deployment. Create a separate database; never reuse DataX database IDs or credentials.
 
