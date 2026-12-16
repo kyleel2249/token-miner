@@ -152,6 +152,33 @@ function patchAndroidManifest(directory) {
   fs.writeFileSync(manifest, source);
 }
 
+
+function installLauncherIcon(directory) {
+  const res = path.join(directory, "app", "src", "main", "res");
+  const mipmap = path.join(res, "mipmap-anydpi-v26");
+  const legacyMipmap = path.join(res, "mipmap-anydpi");
+  const vector = path.join(res, "drawable");
+  fs.mkdirSync(mipmap, { recursive: true });
+  fs.mkdirSync(legacyMipmap, { recursive: true });
+  fs.mkdirSync(vector, { recursive: true });
+  const foreground = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#0B1D32" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/><path android:fillColor="#DCE8F2" android:pathData="M343,156l65,-67 17,17 -65,67z"/></vector>`;
+  const background = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/></vector>`;
+  const adaptive = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/sigma_launcher_background"/><foreground android:drawable="@drawable/sigma_launcher_foreground"/></adaptive-icon>`;
+  fs.writeFileSync(path.join(vector, "sigma_launcher_foreground.xml"), foreground);
+  fs.writeFileSync(path.join(vector, "sigma_launcher_background.xml"), background);
+  fs.writeFileSync(path.join(mipmap, "ic_launcher.xml"), adaptive);
+  fs.writeFileSync(path.join(mipmap, "ic_launcher_round.xml"), adaptive);
+  const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/></vector>`;
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher.xml"), legacy);
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher_round.xml"), legacy);
+  const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
+  let source = fs.readFileSync(manifest, "utf8");
+  source = source.replace(/android:icon="[^"]+"/, 'android:icon="@mipmap/ic_launcher"');
+  if (/android:roundIcon="[^"]+"/.test(source)) source = source.replace(/android:roundIcon="[^"]+"/, 'android:roundIcon="@mipmap/ic_launcher_round"');
+  else source = source.replace(/android:icon="@mipmap\/ic_launcher"/, 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"');
+  fs.writeFileSync(manifest, source);
+}
+
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
@@ -178,6 +205,7 @@ copyAndroidTemplates();
 patchAndroidPackage(androidDir);
 patchFirebaseGradle(androidDir);
 patchAndroidManifest(androidDir);
+installLauncherIcon(androidDir);
 patchMavenRepositories(androidDir);
 if (!fs.existsSync(gradle)) {
   throw new Error("Capacitor sync completed without creating the Android Gradle wrapper.");
