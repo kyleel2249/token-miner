@@ -16,7 +16,10 @@
     "android:build": "npm run build && node scripts/build-android.js",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
-    "build:pages-functions": "npx wrangler@4 pages functions build ./functions --outdir ./.wrangler/pages-functions"
+    "build:pages-functions": "npx wrangler@4 pages functions build ./functions --outdir ./.wrangler/pages-functions",
+    "deploy:kairos": "node scripts/deploy-testnet.js",
+    "deploy:mainnet": "node scripts/deploy-mainnet.js",
+    "verify:deployment": "node scripts/verify-deployment.js"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
