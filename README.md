@@ -99,7 +99,7 @@ The SIGMA web application now uses the same presentation and deployment approach
 
 Do not copy DataX's `DATA_DB` binding or database ID into SIGMA. Create a separate SIGMA D1 database and attach it in **Workers & Pages → token-miner → Settings → Bindings → D1 database** with variable name `SIGMA_DB`. Configure `SIGMA_ADMIN_WALLETS` as a Pages environment variable. The API returns HTTP 503 until the D1 binding is present; this is intentional and avoids fake success responses.
 
-The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia PoW token with its existing capped supply, mining, gasless relayer and prefunded staking pool.
+The DataX design system is reused as a UI and application-shell foundation, not as a source of SIGMA monetary rules. DTX balances, its GH₵1 reference value, cash repurchase controls, simulated reserves and bandwidth rewards are not imported into SIGMA. SIGMA remains a Kaia network-data-mined token with its capped supply, verifier-attested issuance, gasless relayer and prefunded staking pool.
 
 ## Security
 
