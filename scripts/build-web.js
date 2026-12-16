@@ -15,5 +15,9 @@ if (process.env.RELAYER_URL) {
   const headers = path.join(dist, "_headers");
   fs.writeFileSync(headers, fs.readFileSync(headers, "utf8").replace("connect-src 'self'", `connect-src 'self' ${relayerUrl}`));
 }
-fs.writeFileSync(path.join(dist, "config.js"), "window.APP_CONFIG=" + JSON.stringify({ relayerUrl }));
+const networks = {
+  8217: { name: "Kaia Mainnet", chainId: "0x2019", chainIdDecimal: 8217, rpcUrl: "https://public-en.node.kaia.io", explorerUrl: "https://kaiascan.io", nativeCurrency: { name: "KAIA", symbol: "KAIA", decimals: 18 } },
+  1001: { name: "Kairos Testnet", chainId: "0x3e9", chainIdDecimal: 1001, rpcUrl: "https://public-en-kairos.node.kaia.io", explorerUrl: "https://kairos.kaiascan.io", nativeCurrency: { name: "KAIA", symbol: "KAIA", decimals: 18 } }
+};
+fs.writeFileSync(path.join(dist, "config.js"), "window.APP_CONFIG=" + JSON.stringify({ relayerUrl, networks }) + ";");
 console.log("Built dist/" + (relayerUrl ? ` with gasless relayer ${relayerUrl}` : ""));
