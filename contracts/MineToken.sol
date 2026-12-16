@@ -29,7 +29,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
     uint256 public totalVerifiedBytes;
     uint256 public proofCount;
     mapping(address => bool) public verifiers;
-    mapping(address => uint256) public nonces;
+    mapping(address => uint256) public networkNonces;
     mapping(bytes32 => bool) public usedTaskIds;
 
     event NetworkVerifierUpdated(address indexed verifier, bool enabled);
@@ -102,7 +102,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         require(miner != address(0) && taskId != bytes32(0), "invalid identity");
         require(verifiers[verifier], "untrusted verifier");
         require(!usedTaskIds[taskId], "task already used");
-        require(nonce == nonces[miner], "invalid nonce");
+        require(nonce == networkNonces[miner], "invalid network nonce");
         require(verifiedBytes > 0 && verifiedBytes <= maxBytesPerProof, "invalid byte count");
         require(durationSeconds >= minimumSessionSeconds, "session too short");
         require(qualityBps >= minimumQualityBps && qualityBps <= MAX_QUALITY_BPS, "quality below threshold");
@@ -120,7 +120,7 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         require(reward > 0, "reward exhausted or below precision");
 
         usedTaskIds[taskId] = true;
-        nonces[miner] = nonce + 1;
+        networkNonces[miner] = nonce + 1;
         totalVerifiedBytes += verifiedBytes;
         proofCount += 1;
         _mint(miner, reward);
