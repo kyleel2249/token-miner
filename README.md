@@ -180,3 +180,34 @@ The Pages project `token-miner` must use root directory `/`, build command `npm 
 - `CLOUDFLARE_ACCOUNT_ID`.
 
 Node.js 22 is pinned in `.nvmrc` and `.node-version`. GitHub CI separately runs the contract/API tests, static build and Wrangler Pages Functions bundle check. The Pages preview status itself still depends on the Cloudflare project settings and credentials above.
+
+
+## MetaMask USD (mUSD) wallet and withdrawals
+
+SIGMA mining stays on Kaia. The mUSD wallet module uses MetaMask USD at `0xacA92E438df0B2401fF60dA7E4337B687a2435DA` on Linea Mainnet (chain ID 59144), matching the existing mUSD payout worker. The app checks the token name, symbol and 6-decimal precision before displaying a balance or sending a transfer.
+
+- An already-authorised MetaMask session is detected without prompting. The user explicitly connects/registers when required.
+- Registration signs a one-use wallet ownership challenge; it does not approve token spending.
+- The wallet balance is read directly from the token contract.
+- The Withdraw / send control transfers only from the connected user's wallet, after MetaMask displays and the user approves the transaction. Linea ETH is required for gas.
+- Eligible platform rewards are a separate treasury payout process. They require funded reward-ledger entries and a funded payout treasury; this UI does not fabricate reward balances or withdraw from a platform treasury.
+
+MetaMask Mobile can open the hosted dapp using its official dapp deep link when the Capacitor WebView has no injected provider.
+
+## Firebase setup
+
+The supplied Firebase web app configuration is wired into `web/firebase.js`. The app signs in anonymously and writes wallet-scoped connection state, mining status, and confirmed mined totals to Firestore. The rules in `firestore.rules` restrict each anonymous user to their own document.
+
+Before production use, open Firebase Console for project `sigma-data-network` and:
+1. Enable **Authentication → Sign-in method → Anonymous**.
+2. Create the **Cloud Firestore** database.
+3. Deploy the repository rules with `firebase deploy --only firestore:rules`.
+4. Register an Android app with package name `io.sigma.miner` and download its real `google-services.json` into `android/app/google-services.json`.
+
+The web SDK works with the provided web app configuration. The Android build includes Firebase BoM `35.3.0`, Auth, Firestore and Messaging libraries, and declares Google Services Gradle plugin `4.6.0`. It applies that plugin only when the Android-specific `google-services.json` exists, so CI can build an APK before the Android Firebase app registration is supplied. Do not create a fake Google Services file from the web app ID.
+
+## Android foreground mining status
+
+The Capacitor build script generates the native Android project, copies the Java plugin and foreground service from `android-template/`, adds notification and foreground-service permissions, and configures Firebase Gradle dependencies for either Groovy or Kotlin DSL. The foreground service displays connection state and on-chain confirmed SIGMA mining rewards in an ongoing notification. It is started only after the user starts a network contribution session and stopped when the user stops it.
+
+Android keeps the notification and service alive while the app is backgrounded, subject to Android battery, notification and foreground-service policies. The service reports status; it does not perform CPU mining or replace the independently operated bandwidth-serving node and auditor services. Mined totals are calculated from the `NetworkContributionMined` event logs scanned since the configured token deployment block; set `sigmaTokenStartBlock` in `web/config.js` to the actual deployment block for complete lifetime totals. If left at `0`, the initial scan is limited to the latest 50,000 blocks.
