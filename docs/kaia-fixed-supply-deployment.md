@@ -37,7 +37,7 @@ Do not place private keys, seed phrases, RPC credentials or API secrets in front
    ```bash
    git clone https://github.com/kyleel2249/token-miner.git
    cd token-miner
-   git checkout feature/kaia-fixed-supply-sigma-silo
+   git checkout main
    npm ci
    ```
 

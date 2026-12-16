@@ -23,10 +23,14 @@ KAIA pays deployment, mining and normal transaction gas. The dashboard includes 
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
 git checkout main
-npm install
+npm ci
 cp .env.example .env
-npm test
+npm run check
 npm run build
+npm run deploy:kairos
+# After Kairos testing and independent review only:
+# set CHAIN=kaia and CONFIRM_MAINNET=YES in .env
+# npm run deploy:mainnet
 ```
 
 The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new network-proof SIGMA token deployment is required. An already-deployed PoW token is immutable and cannot be converted in place.
@@ -222,4 +226,4 @@ Android keeps the notification and service alive while the app is backgrounded, 
 
 ## Fixed-supply Kaia contract deployment
 
-The fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md). The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
+The fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md) and the [step-by-step Kaia deployment runbook](docs/kaia-deployment-runbook.md). Use `npm run deploy:kairos` for testnet, `npm run deploy:mainnet` for explicitly confirmed Mainnet deployment, and `npm run verify:deployment` to check deployed contract links and configuration. The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
