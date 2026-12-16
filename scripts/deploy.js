@@ -3,7 +3,7 @@ const { verifyChain, ensureRpc } = require("./chains");
 (async () => {
   const e = process.env;
   await ensureRpc();
-  if (e.CHAIN === "kaia" && e.CONFIRM_MAINNET !== "YES")
+  if (String(e.CHAIN || "").toLowerCase() === "kaia" && e.CONFIRM_MAINNET !== "YES")
     throw new Error("Mainnet deployment blocked. Set CONFIRM_MAINNET=YES after completing a Kairos test deployment.");
   const w = signer(), c = compile(), network = await verifyChain(w.provider);
   const deploy = async (art, args) => {
