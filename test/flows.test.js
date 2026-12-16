@@ -89,6 +89,7 @@ const adapter = require("../web/adapter");
   const renewed = await call("/api/network/renew", { wallet: miner.address, taskId, issuedAt: expiredStatus.renewalIssuedAt, signature: renewalSignature });
   assert.equal(renewed.status, 201);
   const renewedTaskId = renewed.data.taskId;
+  db.raw.prepare("UPDATE network_tasks SET issued_at=issued_at-300 WHERE task_id=?").run(renewedTaskId);
   assert.equal((await attest(receiptFor(renewedTaskId, miner))).status, 201, "renewal requires fresh independent auditor receipts");
   await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: renewedTaskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
   assert.equal(await token.balanceOf(miner.address), unit("1"));
