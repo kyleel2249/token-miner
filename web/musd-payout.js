@@ -173,6 +173,7 @@
     window.ethereum.on("accountsChanged", accounts => {
       wallet = accounts?.[0] ? ethers.getAddress(accounts[0]) : null;
       balanceNode.textContent = wallet ? "Refresh to check balance" : "Wallet disconnected";
+      if (wallet) addressNode.textContent = wallet + " · Linea Mainnet";
       else { addressNode.textContent = "No payout wallet registered."; setStatus("NOT CONNECTED"); }
     });
     window.ethereum.on("chainChanged", () => {
