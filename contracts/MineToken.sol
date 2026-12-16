@@ -87,46 +87,51 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
         emit NetworkPolicyUpdated(maxBytes, minSessionSeconds, minQualityBps);
     }
 
+    struct NetworkProof {
+        bytes32 taskId;
+        address miner;
+        uint256 verifiedBytes;
+        uint32 durationSeconds;
+        uint16 qualityBps;
+        uint64 issuedAt;
+        uint64 expiresAt;
+        uint256 nonce;
+    }
+
     function submitNetworkProof(
-        bytes32 taskId,
-        address miner,
-        uint256 verifiedBytes,
-        uint32 durationSeconds,
-        uint16 qualityBps,
-        uint64 issuedAt,
-        uint64 expiresAt,
-        uint256 nonce,
+        NetworkProof calldata proof,
         address verifier,
         bytes calldata signature
     ) external {
-        require(miner != address(0) && taskId != bytes32(0), "invalid identity");
+        require(proof.miner != address(0) && proof.taskId != bytes32(0), "invalid identity");
         require(verifiers[verifier], "untrusted verifier");
-        require(!usedTaskIds[taskId], "task already used");
-        require(nonce == networkNonces[miner], "invalid network nonce");
-        require(verifiedBytes > 0 && verifiedBytes <= maxBytesPerProof, "invalid byte count");
-        require(durationSeconds >= minimumSessionSeconds, "session too short");
-        require(qualityBps >= minimumQualityBps && qualityBps <= MAX_QUALITY_BPS, "quality below threshold");
-        require(issuedAt <= block.timestamp && expiresAt > block.timestamp, "proof not active");
-        require(expiresAt > issuedAt && expiresAt - issuedAt <= MAX_PROOF_WINDOW, "invalid proof window");
+        require(!usedTaskIds[proof.taskId], "task already used");
+        require(proof.nonce == networkNonces[proof.miner], "invalid network nonce");
+        require(proof.verifiedBytes > 0 && proof.verifiedBytes <= maxBytesPerProof, "invalid byte count");
+        require(proof.durationSeconds >= minimumSessionSeconds, "session too short");
+        require(proof.qualityBps >= minimumQualityBps && proof.qualityBps <= MAX_QUALITY_BPS, "quality below threshold");
+        require(proof.issuedAt <= block.timestamp && proof.expiresAt > block.timestamp, "proof not active");
+        require(proof.expiresAt > proof.issuedAt && proof.expiresAt - proof.issuedAt <= MAX_PROOF_WINDOW, "invalid proof window");
 
         bytes32 structHash = keccak256(abi.encode(
-            NETWORK_PROOF_TYPEHASH, taskId, miner, verifiedBytes, durationSeconds,
-            qualityBps, issuedAt, expiresAt, nonce
+            NETWORK_PROOF_TYPEHASH, proof.taskId, proof.miner, proof.verifiedBytes,
+            proof.durationSeconds, proof.qualityBps, proof.issuedAt, proof.expiresAt, proof.nonce
         ));
         bytes32 digest = _hashTypedDataV4(structHash);
         require(SignatureChecker.isValidSignatureNow(verifier, digest, signature), "invalid verifier signature");
 
-        uint256 reward = rewardForBytes(verifiedBytes);
+        uint256 reward = rewardForBytes(proof.verifiedBytes);
         require(reward > 0, "reward exhausted or below precision");
 
-        usedTaskIds[taskId] = true;
-        networkNonces[miner] = nonce + 1;
-        totalVerifiedBytes += verifiedBytes;
+        usedTaskIds[proof.taskId] = true;
+        networkNonces[proof.miner] = proof.nonce + 1;
+        totalVerifiedBytes += proof.verifiedBytes;
         proofCount += 1;
-        _mint(miner, reward);
+        _mint(proof.miner, reward);
 
         emit NetworkContributionMined(
-            taskId, miner, verifier, verifiedBytes, durationSeconds, qualityBps, reward, totalVerifiedBytes
+            proof.taskId, proof.miner, verifier, proof.verifiedBytes,
+            proof.durationSeconds, proof.qualityBps, reward, totalVerifiedBytes
         );
     }
 
