@@ -11,12 +11,14 @@ const enabled = name => process.env[name] === "YES";
 
 (async () => {
   if (process.env.CHAIN !== "kaia") throw new Error("This operations script is Mainnet-only: set CHAIN=kaia.");
-  if (process.env.RPC_URL !== "https://public-en.node.kaia.io" && !process.env.RPC_URL)
-    throw new Error("Set RPC_URL to a trusted Kaia Mainnet RPC endpoint.");
+  if (!process.env.RPC_URL) throw new Error("Set RPC_URL to a trusted Kaia Mainnet RPC endpoint.");
   const wallet = signer();
   const network = await verifyChain(wallet.provider);
   if (network.id !== 8217) throw new Error("Refusing to operate outside Kaia Mainnet (8217).");
   const owner = await wallet.getAddress();
+  for (const [label, value] of [["NETWORK_VERIFIER_ADDRESS", process.env.NETWORK_VERIFIER_ADDRESS], ["SILO_OPERATOR_ADDRESS", process.env.SILO_OPERATOR_ADDRESS]]) {
+    if (value && !ethers.isAddress(value)) throw new Error(label + " is not a valid EVM address.");
+  }
   const art = compile();
   const token = new ethers.Contract(process.env.TOKEN_ADDRESS || TOKEN, art.MineToken.abi, wallet);
   const silo = new ethers.Contract(process.env.SILO_ADDRESS || SILO, art.SigmaBandwidthSilo.abi, wallet);
