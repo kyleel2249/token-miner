@@ -44,12 +44,19 @@ public class SigmaBackgroundPlugin extends Plugin {
         intent.putExtra(SigmaForegroundService.EXTRA_TOPIC, call.getString("eventTopic", ""));
         intent.putExtra(SigmaForegroundService.EXTRA_LAST_BLOCK, call.getString("lastScannedBlock", "0"));
         intent.putExtra(SigmaForegroundService.EXTRA_START_BLOCK, call.getString("startBlock", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_TASK_ID, call.getString("taskId", ""));
+        intent.putExtra(SigmaForegroundService.EXTRA_API, call.getString("apiBaseUrl", ""));
         ContextCompat.startForegroundService(getContext(), intent);
         call.resolve();
     }
 
     @PluginMethod
     public void update(PluginCall call) {
+        // After Stop in the notification, a status refresh must not bring the service back.
+        if (!SigmaForegroundService.isActive(getContext())) {
+            call.resolve();
+            return;
+        }
         Intent intent = new Intent(getContext(), SigmaForegroundService.class);
         intent.setAction(SigmaForegroundService.ACTION_UPDATE);
         intent.putExtra(SigmaForegroundService.EXTRA_STATUS, call.getString("status", "Monitoring"));
@@ -79,6 +86,8 @@ public class SigmaBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
+        getContext().getSharedPreferences("sigma_mining_background", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("active", false).apply();
         getContext().stopService(new Intent(getContext(), SigmaForegroundService.class));
         call.resolve();
     }

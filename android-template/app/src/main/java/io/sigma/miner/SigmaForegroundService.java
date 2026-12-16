@@ -3,6 +3,8 @@ package com.sigma.net;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -27,6 +29,22 @@ import java.util.concurrent.TimeUnit;
 public class SigmaForegroundService extends Service {
     public static final String ACTION_START = "com.sigma.net.action.START";
     public static final String ACTION_UPDATE = "com.sigma.net.action.UPDATE";
+    public static final String ACTION_STOP = "com.sigma.net.action.STOP";
+    public static final String EXTRA_TASK_ID = "taskId";
+    public static final String EXTRA_API = "apiBaseUrl";
+    private static final String ALERT_CHANNEL_ID = "sigma_mining_alerts";
+    private static final int ALERT_ID = 8218;
+    private String taskId = "";
+    private String apiBaseUrl = "";
+    private String alerted = "";
+
+    public static boolean isActive(Context context) {
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("active", false);
+    }
+
+    private void setActive(boolean active) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("active", active).apply();
+    }
     public static final String EXTRA_STATUS = "status";
     public static final String EXTRA_AMOUNT = "amountMined";
     public static final String EXTRA_AMOUNT_ATOMS = "amountAtoms";
@@ -58,14 +76,18 @@ public class SigmaForegroundService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
-            if ("com.sigma.net.action.STOP".equals(intent.getAction())) {
+            if (ACTION_STOP.equals(intent.getAction())) {
+                setActive(false);
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
                 return START_NOT_STICKY;
             }
+            // Recover saved state first, so a restarted service never overwrites it with blanks.
+            if (tokenAddress.isEmpty() && walletAddress.isEmpty()) restore();
             String nextStatus = intent.getStringExtra(EXTRA_STATUS);
             if (nextStatus != null) status = nextStatus;
             if (ACTION_START.equals(intent.getAction())) {
+                setActive(true);
                 String nextToken = value(intent, EXTRA_TOKEN, "");
                 String nextWallet = value(intent, EXTRA_WALLET, "");
                 if (!tokenAddress.equalsIgnoreCase(nextToken) || !walletAddress.equalsIgnoreCase(nextWallet)) {
@@ -77,7 +99,10 @@ public class SigmaForegroundService extends Service {
                 rpcUrl = value(intent, EXTRA_RPC, rpcUrl);
                 eventTopic = value(intent, EXTRA_TOPIC, eventTopic);
                 configuredStartBlock = longValue(intent, EXTRA_START_BLOCK, configuredStartBlock);
-                lastScannedBlock = longValue(intent, EXTRA_LAST_BLOCK, lastScannedBlock);
+                // Never rewind for the same wallet: rescanning would count rewards twice.
+                lastScannedBlock = Math.max(lastScannedBlock, longValue(intent, EXTRA_LAST_BLOCK, lastScannedBlock));
+                taskId = value(intent, EXTRA_TASK_ID, taskId);
+                apiBaseUrl = value(intent, EXTRA_API, apiBaseUrl);
             }
             String amount = intent.getStringExtra(EXTRA_AMOUNT_ATOMS);
             if (amount != null) {
@@ -91,7 +116,12 @@ public class SigmaForegroundService extends Service {
             }
             persist();
         } else {
+            // Sticky restart after Android reclaimed the process.
             restore();
+            if (!isActive(this)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
         }
         startForeground(NOTIFICATION_ID, buildNotification());
         startPoller();
@@ -115,6 +145,11 @@ public class SigmaForegroundService extends Service {
             );
             channel.setDescription("Persistent connection and confirmed mining reward status.");
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
+            NotificationChannel alerts = new NotificationChannel(
+                ALERT_CHANNEL_ID, "SIGMA alerts", NotificationManager.IMPORTANCE_DEFAULT
+            );
+            alerts.setDescription("Proof ready, reward confirmed and task ended alerts.");
+            getSystemService(NotificationManager.class).createNotificationChannel(alerts);
         }
     }
 
@@ -128,18 +163,79 @@ public class SigmaForegroundService extends Service {
                 "Connection/mining status: " + status + "\nConfirmed mined amount: " + amount + " SIGMA"
             ))
             .setOngoing(true)
+            .setContentIntent(openApp())
+            .addAction(0, "Stop", PendingIntent.getService(this, 1,
+                new Intent(this, SigmaForegroundService.class).setAction(ACTION_STOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build();
     }
 
+    private PendingIntent openApp() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        return PendingIntent.getActivity(this, 0, launch,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void alert(String title, String text) {
+        Notification notification = new NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(getApplicationInfo().icon)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .build();
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(ALERT_ID, notification);
+    }
+
+    // Asks the SIGMA server about the open task and alerts once for each new state.
+    private void pollTask() throws Exception {
+        String id = taskId;
+        if (id.isEmpty() || walletAddress.isEmpty() || !apiBaseUrl.startsWith("https://")) return;
+        HttpURLConnection connection = (HttpURLConnection) new URL(apiBaseUrl.replaceAll("/+$", "")
+            + "/api/network/tasks/status?wallet=" + walletAddress + "&taskId=" + id).openConnection();
+        connection.setConnectTimeout(10000);
+        connection.setReadTimeout(15000);
+        StringBuilder body = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) body.append(line);
+        } finally {
+            connection.disconnect();
+        }
+        JSONObject data = new JSONObject(body.toString());
+        String task = data.optString("status");
+        String proof = data.optString("proofStatus");
+        String state;
+        if ("confirmed".equals(proof)) state = "confirmed";
+        else if ("expired".equals(task) || "rejected".equals(task)) state = task;
+        else if ("expired".equals(proof)) state = "proof-expired";
+        else if (data.optJSONObject("proof") != null) state = "ready";
+        else return;
+        if (!(id + ":" + state).equals(alerted)) {
+            alerted = id + ":" + state;
+            if ("ready".equals(state)) alert("SIGMA proof ready", "Open SIGMA to submit the proof before it expires.");
+            else if ("confirmed".equals(state)) alert("SIGMA reward confirmed", "Your network contribution was rewarded on-chain.");
+            else alert("SIGMA task expired or rejected", "Open SIGMA to start or renew a network contribution.");
+        }
+        if ("confirmed".equals(state) || "expired".equals(state) || "rejected".equals(state)) taskId = "";
+        persist();
+    }
+
     private void startPoller() {
-        if (poller != null || tokenAddress.isEmpty() || walletAddress.isEmpty() || eventTopic.isEmpty()) return;
+        if (poller != null || walletAddress.isEmpty()) return;
         poller = Executors.newSingleThreadScheduledExecutor();
         poller.scheduleWithFixedDelay(() -> {
             try {
-                pollConfirmedMiningEvents();
+                pollTask();
+            } catch (Exception error) {
+                android.util.Log.w("SigmaService", "Task check failed", error);
+            }
+            try {
+                if (!tokenAddress.isEmpty() && !eventTopic.isEmpty()) pollConfirmedMiningEvents();
             } catch (Exception error) {
                 status = "Network disconnected · retrying Kaia";
                 refreshNotification();
@@ -208,7 +304,8 @@ public class SigmaForegroundService extends Service {
             .putString("token", tokenAddress).putString("wallet", walletAddress)
             .putString("rpc", rpcUrl).putString("topic", eventTopic)
             .putString("mined", minedAtoms.toString()).putLong("lastBlock", lastScannedBlock)
-            .putLong("startBlock", configuredStartBlock).putString("status", status).apply();
+            .putLong("startBlock", configuredStartBlock).putString("status", status)
+            .putString("task", taskId).putString("api", apiBaseUrl).putString("alerted", alerted).apply();
     }
 
     private void restore() {
@@ -220,6 +317,9 @@ public class SigmaForegroundService extends Service {
         status = prefs.getString("status", "Restored · checking Kaia connection");
         lastScannedBlock = prefs.getLong("lastBlock", 0);
         configuredStartBlock = prefs.getLong("startBlock", 0);
+        taskId = prefs.getString("task", "");
+        apiBaseUrl = prefs.getString("api", "");
+        alerted = prefs.getString("alerted", "");
         try { minedAtoms = new BigInteger(prefs.getString("mined", "0")); }
         catch (NumberFormatException ignored) { minedAtoms = BigInteger.ZERO; }
     }
@@ -233,6 +333,8 @@ public class SigmaForegroundService extends Service {
     @Override
     public void onTimeout(int startId, int fgsType) {
         persist();
+        setActive(false);
+        alert("SIGMA background monitoring paused", "Android's daily background limit was reached. Open SIGMA to resume.");
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf(startId);
     }

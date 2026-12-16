@@ -13,5 +13,5 @@
   if (document.readyState === "complete") dismissSplash();
 })();
 
-// Loaded after app.js and dashboard.js, which guest mining extends.
-document.body.appendChild(Object.assign(document.createElement("script"), { src: "guest-mining.js" }));
+// Loaded after app.js and dashboard.js, which these extend. async=false keeps their order.
+for (const src of ["guest-mining.js", "background.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src, async: false }));

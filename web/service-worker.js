@@ -1,5 +1,5 @@
 const CACHE_NAME = "sigma-shell-v10";
-const APP_SHELL = ["./", "./index.html", "./splash.js", "./dashboard.js", "./reward-values.js", "./musd-payout.js", "./styles.css", "./style.css", "./wallet.js", "./holdings.js", "./app.js", "./guest-mining.js", "./adapter.js", "./config.js", "./firebase.js", "./worker.js", "./ethers.js", "./contracts.js", "./manifest.webmanifest", "./offline.html", "./assets/sigma-icon.svg", "./assets/favicon.svg"];
+const APP_SHELL = ["./", "./index.html", "./splash.js", "./dashboard.js", "./reward-values.js", "./musd-payout.js", "./styles.css", "./style.css", "./wallet.js", "./holdings.js", "./app.js", "./guest-mining.js", "./background.js", "./adapter.js", "./config.js", "./firebase.js", "./worker.js", "./ethers.js", "./contracts.js", "./manifest.webmanifest", "./offline.html", "./assets/sigma-icon.svg", "./assets/favicon.svg"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => Promise.allSettled(APP_SHELL.map(path => cache.add(path)))).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", event => {
@@ -13,4 +13,10 @@ self.addEventListener("fetch", event => {
   }).catch(async () => (await caches.match(req, { ignoreSearch: true }))
     || (req.mode === "navigate" && await caches.match(url.pathname.replace(/\/$/, "") + ".html"))
     || (req.mode === "navigate" ? caches.match("./offline.html") : Response.error())));
+});
+// Tapping a SIGMA notification returns to the open app, or opens the miner.
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list =>
+    list.length ? list[0].focus() : self.clients.openWindow("./#mining")));
 });
