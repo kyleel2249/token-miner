@@ -1,4 +1,4 @@
-package io.sigma.miner;
+package com.sigma.net;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -25,8 +25,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class SigmaForegroundService extends Service {
-    public static final String ACTION_START = "io.sigma.miner.action.START";
-    public static final String ACTION_UPDATE = "io.sigma.miner.action.UPDATE";
+    public static final String ACTION_START = "com.sigma.net.action.START";
+    public static final String ACTION_UPDATE = "com.sigma.net.action.UPDATE";
     public static final String EXTRA_STATUS = "status";
     public static final String EXTRA_AMOUNT = "amountMined";
     public static final String EXTRA_AMOUNT_ATOMS = "amountAtoms";
@@ -58,7 +58,7 @@ public class SigmaForegroundService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
-            if ("io.sigma.miner.action.STOP".equals(intent.getAction())) {
+            if ("com.sigma.net.action.STOP".equals(intent.getAction())) {
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
                 return START_NOT_STICKY;
