@@ -36,8 +36,7 @@ const { ethers, compile } = require("../scripts/common");
       verifiedBytes: bytes, durationSeconds: 60, qualityBps: quality, issuedAt,
       expiresAt: issuedAt + 300n, nonce };
     const signature = await owner.signTypedData(domain, types, proof);
-    await (await token.connect(user).submitNetworkProof(proof.taskId, proof.miner, proof.verifiedBytes,
-      proof.durationSeconds, proof.qualityBps, proof.issuedAt, proof.expiresAt, proof.nonce, ownerAddress, signature)).wait();
+    await (await token.connect(user).submitNetworkProof(proof, ownerAddress, signature)).wait();
     nonce++;
     return proof;
   };
