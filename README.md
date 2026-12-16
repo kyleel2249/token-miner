@@ -125,7 +125,7 @@ npm run android:build
 
 The first Android build creates the native `android/` project automatically. Later builds sync the current web bundle and rebuild the APK without replacing the native project. Open the generated project in Android Studio with `npm run android:open`.
 
-The installable debug APK is written to:
+The build also configures Google's public Maven Central mirror ahead of Maven Central. This helps avoid shared-runner HTTP 429 rate limits while retaining Maven Central as a fallback. Gradle workers are capped at two to reduce concurrent dependency requests.\n\nThe installable debug APK is written to:
 
 ```
 android/app/build/outputs/apk/debug/app-debug.apk
