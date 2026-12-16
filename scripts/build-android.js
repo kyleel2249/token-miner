@@ -61,8 +61,8 @@ function insertDependencies(source, kotlin) {
   }
   if (end < 0) throw new Error("Android app dependencies block is unbalanced.");
   const deps = kotlin
-    ? "    implementation(platform(\\"com.google.firebase:firebase-bom:35.3.0\\"))\\n    implementation(\\"com.google.firebase:firebase-auth\\")\\n    implementation(\\"com.google.firebase:firebase-firestore\\")\\n    implementation(\\"com.google.firebase:firebase-messaging\\")\\n"
-    : "    implementation platform('com.google.firebase:firebase-bom:35.3.0')\\n    implementation 'com.google.firebase:firebase-auth'\\n    implementation 'com.google.firebase:firebase-firestore'\\n    implementation 'com.google.firebase:firebase-messaging'\\n";
+    ? '    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))\n    implementation("com.google.firebase:firebase-auth")\n    implementation("com.google.firebase:firebase-firestore")\n    implementation("com.google.firebase:firebase-messaging")\n'
+    : "    implementation platform('com.google.firebase:firebase-bom:35.3.0')\n    implementation 'com.google.firebase:firebase-auth'\n    implementation 'com.google.firebase:firebase-firestore'\n    implementation 'com.google.firebase:firebase-messaging'\n";
   return source.slice(0, end) + deps + source.slice(end);
 }
 
@@ -85,7 +85,7 @@ function patchFirebaseGradle(directory) {
   let appSource = fs.readFileSync(appGradle, "utf8");
   appSource = insertDependencies(appSource, appKotlin);
   const applyPlugin = appKotlin
-    ? "\nif (file(\\"google-services.json\\").exists()) {\n    apply(plugin = \\"com.google.gms.google-services\\")\n}\n"
+    ? '\nif (file("google-services.json").exists()) {\n    apply(plugin = "com.google.gms.google-services")\n}\n'
     : "\nif (file('google-services.json').exists()) {\n    apply plugin: 'com.google.gms.google-services'\n}\n";
   if (!appSource.includes("com.google.gms.google-services")) appSource += applyPlugin;
   fs.writeFileSync(appGradle, appSource);
