@@ -216,3 +216,17 @@ assert.match(economicsUi,/does not transfer mUSD/);
 assert.match(economicsDoc,/both the SIGMA reward per GiB and its linked mUSD reference allocation are halved/);
 assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
 console.log("PASS enforced 50 SIGMA = 1 mUSD reference = 1 GiB economics");
+
+
+const serviceWorker=fs.readFileSync("web/service-worker.js","utf8");
+const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
+assert.match(indexHtml,/id="appSplash"/);
+assert.match(indexHtml,/assets\/favicon\.svg/);
+assert.match(indexHtml,/dismissSplash/);
+assert.match(serviceWorker,/sigma-shell-v3/);
+assert.match(serviceWorker,/assets\/favicon\.svg/);
+assert.match(relayerSource,/SIGMA staking gas sponsor/);
+assert.match(relayerSource,/forward-info/);
+assert.doesNotMatch(relayerSource,/mineWithSig|difficultyTarget|challenge\(\)/);
+assert.doesNotMatch(relayerSource,/url\.pathname === "\/relay"/);
+console.log("PASS SIGMA splash lifecycle, cache invalidation and pool-only gas sponsorship");
