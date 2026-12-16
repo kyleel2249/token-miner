@@ -387,3 +387,10 @@ for (const page of ["overview", "mining", "wallet", "convert", "staking"]) {
 assert.match(fs.readFileSync("web/dashboard.js", "utf8"), /document\.getElementById\("mainPageNavigation"\)/);
 assert.match(fs.readFileSync("web/styles.css", "utf8"), /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
 console.log("PASS static Android five-page navigation, persistent page roots and five-column bottom dock");
+
+assert.match(androidDashboardJs, /document\\.addEventListener\\("click"/);
+assert.match(androidDashboardJs, /showPage\\(requested\\)/);
+assert.match(androidDashboardJs, /aria-current/);
+assert.match(androidDashboardJs, /SIGMA_NAVIGATION/);
+assert.match(androidDashboardJs, /event\\.preventDefault\\(\)/);
+console.log("PASS delegated Android navigation taps, page switching and active-tab accessibility");
