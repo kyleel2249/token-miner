@@ -52,8 +52,8 @@
     const network = await provider.getNetwork();
     if (Number(network.chainId) !== CHAIN_ID) throw new Error("Switch to Linea Mainnet (59144).");
     token = new ethers.Contract(TOKEN, ABI, signer);
-    const [symbol, decimals] = await Promise.all([token.symbol(), token.decimals()]);
-    if (String(symbol).toUpperCase() !== "MUSD" || Number(decimals) !== Number(MUSD.decimals || 6)) {
+    const [name, symbol, decimals] = await Promise.all([token.name(), token.symbol(), token.decimals()]);
+    if (!String(name).toLowerCase().includes("metamask") || String(symbol).toUpperCase() !== "MUSD" || Number(decimals) !== Number(MUSD.decimals || 6)) {
       throw new Error("The configured contract did not validate as 6-decimal MetaMask USD.");
     }
     return token;
@@ -74,6 +74,11 @@
       await getWallet(true);
       await ensureLinea();
       await getToken();
+      try {
+        await window.ethereum.request({ method: "wallet_watchAsset", params: {
+          type: "ERC20", options: { address: TOKEN, symbol: "MUSD", decimals: Number(MUSD.decimals || 6) }
+        }});
+      } catch {}
       const challengeResponse = await fetch("/api/payouts/musd/challenge", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ wallet, chainId: CHAIN_ID })
