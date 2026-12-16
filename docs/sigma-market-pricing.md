@@ -21,7 +21,7 @@ The older `SIGMA_COINGECKO_ID` option remains as an explicit legacy aggregated-m
 
 ## API response and app display
 
-`GET /api/prices` returns timestamped USDT/USD and KAIA/USD references plus SIGMA/USD, SIGMA per USDT, qualifying pool count, liquidity, 24-hour volume and trade count when available. The dashboard labels these as indicative market conversions, not executable quotes or cash balances. Market-price snapshots are stored in the existing `market_price_snapshots` table when the SIGMA D1 binding is available.
+`GET /api/prices` returns timestamped USDT/USD and KAIA/USD references plus SIGMA/USD, SIGMA per USDT, qualifying pool count, combined qualifying-pool liquidity, 24-hour volume and trade count, market cap, fully diluted valuation and 24-hour price movement when supplied by the DEX indexer. The dashboard labels these as indicative market conversions, not executable quotes or cash balances. Market-price snapshots are stored in the existing `market_price_snapshots` table when the SIGMA D1 binding is available.
 
 The Android and web clients call the same Pages API. No API key is exposed to the browser. The client refreshes at a one-minute cadence, matching GeckoTerminal's public API cache/rate-limit guidance.
 
