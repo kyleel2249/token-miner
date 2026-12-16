@@ -4,7 +4,8 @@ const { verifyChain, ensureRpc } = require("./chains");
 (async () => {
   const e = process.env;
   await ensureRpc();
-  const w = signer();\n  const network = await verifyChain(w.provider);
+  const w = signer();
+  const network = await verifyChain(w.provider);
   if (network.id === 8217 && e.CONFIRM_MAINNET !== "YES")
     throw new Error("Mainnet deployment blocked. Complete Kairos testing, then set CONFIRM_MAINNET=YES.");
   if (e.TOKEN_ADDRESS)
