@@ -1,5 +1,6 @@
 const assert = require("assert");
-const { ethers, network } = require("hardhat");
+const { network } = require("hardhat");
+const { ethers } = require("../scripts/common");
 const { compile } = require("../scripts/common");
 const { solve } = require("../scripts/miner");
 (async () => {
@@ -12,6 +13,7 @@ const { solve } = require("../scripts/miner");
   };
   const unit = ethers.parseEther;
   const token = await deploy(art.MineToken, ["Collective", "CLT", unit("150"), unit("50"), 2n, 60n, 8]);
+  const ownerAddress = await owner.getAddress(), userAddress = await user.getAddress();
   assert.equal(await token.name(), "Collective");
   assert.equal(await token.symbol(), "CLT");
   assert.equal(await token.maxSupply(), unit("150"));
@@ -19,12 +21,14 @@ const { solve } = require("../scripts/miner");
 
   const mine = async () => {
     const challenge = await token.challenge(), target = await token.difficultyTarget();
-    const nonce = await solve({ challenge, target, address: owner.address, threads: 1 });
+    const nonce = await solve({ challenge, target, address: ownerAddress, threads: 1 });
     await (await token.mine(nonce)).wait();
   };
-  await mine();
-  assert.equal(await token.balanceOf(owner.address), unit("50"));
-  await assert.rejects(token.mine.staticCall(0));
+  const firstChallenge = await token.challenge(), firstTarget = await token.difficultyTarget();
+  const firstNonce = await solve({ challenge: firstChallenge, target: firstTarget, address: ownerAddress, threads: 1 });
+  await (await token.mine(firstNonce)).wait();
+  assert.equal(await token.balanceOf(ownerAddress), unit("50"));
+  await assert.rejects(token.mine.staticCall(firstNonce));
   console.log("PASS proof-of-work validation and replay rejection");
   await mine(); await mine();
   assert.equal(await token.balanceOf(owner.address), unit("125"));
@@ -34,10 +38,10 @@ const { solve } = require("../scripts/miner");
   console.log("PASS halving and hard supply cap");
 
   const forwarder = await deploy(art.MinerForwarder, []);
-  const pool = await deploy(art.StakePool, [await token.getAddress(), await token.getAddress(), owner.address, await forwarder.getAddress()]);
+  const pool = await deploy(art.StakePool, [await token.getAddress(), await token.getAddress(), ownerAddress, await forwarder.getAddress()]);
   assert.equal((await pool.stakeToken()).toLowerCase(), (await token.getAddress()).toLowerCase());
   assert.equal((await pool.rewardToken()).toLowerCase(), (await token.getAddress()).toLowerCase());
-  await (await token.transfer(user.address, unit("20"))).wait();
+  await (await token.transfer(userAddress, unit("20"))).wait();
   await (await token.approve(await pool.getAddress(), unit("50"))).wait();
   await (await token.connect(user).approve(await pool.getAddress(), unit("20"))).wait();
   await (await pool.stake(unit("50"))).wait();
@@ -45,10 +49,10 @@ const { solve } = require("../scripts/miner");
   await (await pool.fund(unit("10"), 1000)).wait();
   await network.provider.send("evm_increaseTime", [500]);
   await network.provider.send("evm_mine");
-  assert((await pool.earned(owner.address)) > 0n);
-  assert((await pool.earned(user.address)) > 0n);
+  assert((await pool.earned(ownerAddress)) > 0n);
+  assert((await pool.earned(userAddress)) > 0n);
   await (await pool.connect(user).withdraw(unit("20"))).wait();
-  assert.equal(await pool.staked(user.address), 0n);
+  assert.equal(await pool.staked(userAddress), 0n);
   console.log("PASS Collective-only staking, reward funding and withdrawal");
 
   const { CHAINS, verifyChain } = require("../scripts/chains");
