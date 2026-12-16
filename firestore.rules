@@ -12,7 +12,13 @@ service cloud.firestore {
         && request.resource.data.connectionStatus is string
         && request.resource.data.miningStatus is string
         && request.resource.data.amountMined is string
-        && request.resource.data.tokenBalance is string;
+        && request.resource.data.tokenBalance is string
+        && request.resource.data.wallet.matches('^0x[0-9a-f]{40}$')
+        && request.resource.data.connectionStatus.size() <= 32
+        && request.resource.data.miningStatus.size() <= 48
+        && request.resource.data.amountMined.size() <= 64
+        && request.resource.data.tokenBalance.size() <= 64
+        && request.resource.data.updatedAt == request.time;
       allow read: if request.auth != null && request.auth.uid == uid;
       allow delete: if false;
     }

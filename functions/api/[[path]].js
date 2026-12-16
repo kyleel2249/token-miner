@@ -1,10 +1,29 @@
 import { verifyMessage, getAddress, isAddress, Wallet, id as ethersId } from "ethers";
 const json = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
+// Capacitor serves the Android app from https://localhost, so it needs CORS. No cookies are used.
+const APP_ORIGINS=["https://localhost","capacitor://localhost"];
+class HttpError extends Error{constructor(message,status=400){super(message);this.status=status;}}
+const MAX_BODY_BYTES=16384;
 const now=()=>Math.floor(Date.now()/1000);
 const id=()=>crypto.randomUUID();
-function walletAddress(value){if(typeof value!=="string"||!isAddress(value))throw new Error("A valid EVM wallet address is required.");return getAddress(value);}
-async function bodyOf(request){try{return await request.json();}catch{throw new Error("Request body must be valid JSON.");}}
+function walletAddress(value){if(typeof value!=="string"||!isAddress(value))throw new HttpError("A valid EVM wallet address is required.");return getAddress(value);}
+async function bodyOf(request){
+ const text=await request.text();
+ if(text.length>MAX_BODY_BYTES)throw new HttpError("Request body is too large.",413);
+ let body;try{body=JSON.parse(text);}catch{throw new HttpError("Request body must be valid JSON.");}
+ if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError("Request body must be a JSON object.");
+ return body;
+}
+// Fixed-window limiter. Fails open if migration 0006 is not applied yet, so an upgrade cannot take the API down.
+async function rateLimit(env,bucket,max,windowSeconds){
+ const start=now()-(now()%windowSeconds);
+ let row;
+ try{row=await env.SIGMA_DB.prepare("INSERT INTO rate_limits (bucket,window_start,count) VALUES (?,?,1) ON CONFLICT(bucket,window_start) DO UPDATE SET count=count+1 RETURNING count").bind(bucket,start).first();
+  if(row?.count===1)await env.SIGMA_DB.prepare("DELETE FROM rate_limits WHERE window_start<?").bind(now()-86400).run();
+ }catch(error){console.warn("Rate limiter unavailable:",error?.message);return;}
+ if(Number(row?.count)>max)throw new HttpError("Too many requests. Wait a moment and try again.",429);
+}
 async function issueChallenge(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet), purpose=body.purpose==="admin"?"admin":"contribution";
  const challengeId=id(), expires=now()+300, origin=new URL(request.url).origin;
@@ -13,13 +32,13 @@ async function issueChallenge(request,env){
  return json({challengeId,message,expiresAt:expires});
 }
 async function consumeChallenge(env,challengeId,wallet,purpose,signature){
- if(typeof challengeId!=="string"||typeof signature!=="string"||signature.length>1024)throw new Error("Challenge and wallet signature are required.");
+ if(typeof challengeId!=="string"||typeof signature!=="string"||signature.length>1024)throw new HttpError("Challenge and wallet signature are required.",400);
  const row=await env.SIGMA_DB.prepare("SELECT * FROM wallet_challenges WHERE id=? AND wallet=? AND purpose=?").bind(challengeId,wallet,purpose).first();
- if(!row||row.used_at||row.expires_at<now())throw new Error("Challenge is missing, expired, or already used.");
- let signer;try{signer=getAddress(verifyMessage(row.message,signature));}catch{throw new Error("Wallet signature is invalid.");}
- if(signer!==wallet)throw new Error("Signature does not match the requested wallet.");
+ if(!row||row.used_at||row.expires_at<now())throw new HttpError("Challenge is missing, expired, or already used.",409);
+ let signer;try{signer=getAddress(verifyMessage(row.message,signature));}catch{throw new HttpError("Wallet signature is invalid.",400);}
+ if(signer!==wallet)throw new HttpError("Signature does not match the requested wallet.",403);
  const result=await env.SIGMA_DB.prepare("UPDATE wallet_challenges SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>=?").bind(now(),challengeId,now()).run();
- if(!result.meta?.changes)throw new Error("Challenge was already consumed. Request a new challenge.");
+ if(!result.meta?.changes)throw new HttpError("Challenge was already consumed. Request a new challenge.",409);
  return row;
 }
 
@@ -51,8 +70,8 @@ async function registerMusdPayoutWallet(request,env){
 }
 
 
-function networkReceiptMessage(p) {
- return ["SIGMA NETWORK AUDIT RECEIPT","Task ID: "+p.taskId,"Miner: "+p.wallet,
+export function networkReceiptMessage(p) {
+ return ["SIGMA NETWORK AUDIT RECEIPT","Chain ID: "+p.chainId,"Token: "+p.tokenAddress,"Task ID: "+p.taskId,"Miner: "+p.wallet,
   "Verified bytes: "+p.verifiedBytes,"Duration seconds: "+p.durationSeconds,
   "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("\n");
 }
@@ -82,6 +101,48 @@ async function createNetworkTask(request,env) {
   requiredAuditors:2,measurement:"An authorised node must deliver a real, unique network task. Two independent auditors must sign the same measured receipt.",
   message:"Task issued. No reward is created from self-reported bytes or a speed-test screenshot."},201);
 }
+function chainConfig(env){
+ if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)throw new HttpError("Network proof signer and SIGMA token are not configured.",503);
+ const chainId=Number(env.SIGMA_CHAIN_ID||8217);
+ if(![8217,1001].includes(chainId))throw new HttpError("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
+ return {chainId,tokenAddress:walletAddress(env.SIGMA_TOKEN_ADDRESS),
+  rpcUrl:env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io")};
+}
+async function tokenRead(config,signatureText,argument){
+ const data=ethersId(signatureText).slice(0,10)+argument.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+ let result;
+ try{const response=await fetch(config.rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:config.tokenAddress,data},"latest"]}),signal:AbortSignal.timeout(8000)});
+  result=response.ok?(await response.json()).result:null;}catch{result=null;}
+ if(typeof result!=="string"||!/^0x[0-9a-f]+$/i.test(result))throw new HttpError("Could not read the SIGMA contract from the Kaia RPC.",503);
+ return BigInt(result);
+}
+// Signs a short-lived on-chain proof for an audited measurement.
+async function signProof(env,config,measurement){
+ const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
+ if(!await tokenRead(config,"verifiers(address)",verifierAddress))throw new HttpError("The API signer is not an authorised verifier on the SIGMA contract.",503);
+ if(await tokenRead(config,"usedTaskIds(bytes32)",measurement.taskId))throw new HttpError("This task has already been rewarded on-chain.",409);
+ const nonce=await tokenRead(config,"networkNonces(address)",measurement.wallet);
+ const issuedAt=now()-15,expiresAt=issuedAt+600; // backdated: block time can trail server time
+ const proof={taskId:measurement.taskId,miner:measurement.wallet,verifiedBytes:measurement.verifiedBytes,durationSeconds:measurement.durationSeconds,qualityBps:measurement.qualityBps,issuedAt,expiresAt,nonce:Number(nonce)};
+ const domain={name:"SIGMA",version:"1",chainId:config.chainId,verifyingContract:config.tokenAddress};
+ const types={NetworkProof:[
+  {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
+  {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
+  {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
+ return {proof,signature:await verifier.signTypedData(domain,types,proof),verifierAddress};
+}
+// Only one unexpired proof per wallet nonce can exist. Settle older rows first.
+async function releaseStaleProofs(env,config,wallet){
+ const nonce=await tokenRead(config,"networkNonces(address)",wallet);
+ await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE wallet=? AND status IN ('signed','submitted') AND CAST(nonce AS INTEGER)<?").bind(wallet,Number(nonce)).run();
+ await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
+ const active=await env.SIGMA_DB.prepare("SELECT task_id,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).first();
+ if(active)throw new HttpError("This wallet already has an unsubmitted proof (task "+active.task_id+"). Submit it or wait for it to expire.",409);
+}
+function proofResponse(config,signed,status=201){
+ return json({taskId:signed.proof.taskId,wallet:signed.proof.miner,verifiedBytes:signed.proof.verifiedBytes,durationSeconds:signed.proof.durationSeconds,qualityBps:signed.proof.qualityBps,issuedAt:signed.proof.issuedAt,expiresAt:signed.proof.expiresAt,nonce:signed.proof.nonce,proof:signed.proof,verifier:signed.verifierAddress,
+  chainId:config.chainId,tokenAddress:config.tokenAddress,signature:signed.signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},status);
+}
 async function attestNetworkTask(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
  const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
@@ -99,14 +160,14 @@ async function attestNetworkTask(request,env) {
  const allow=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  const receipts=Array.isArray(body.auditorReceipts)?body.auditorReceipts:[];
  if(receipts.length<2||receipts.length>4)return fail("Two to four independent auditor signatures are required.");
- const receipt={taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
- const message=networkReceiptMessage(receipt),seen=new Set();
+ const receipt={chainId:config.chainId,tokenAddress:config.tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
+ const message=networkReceiptMessage(receipt),seen=new Set(),checked=[];
  for(const item of receipts){
   let auditor;try{auditor=getAddress(String(item.auditor||""));}catch{return fail("Invalid auditor address.");}
   if(!allow.has(auditor.toLowerCase())||seen.has(auditor.toLowerCase())||auditor.toLowerCase()===wallet.toLowerCase())return fail("Auditor is not authorised, is duplicated, or is the miner.",403);
   let recovered;try{recovered=getAddress(verifyMessage(message,String(item.signature||"")));}catch{return fail("Auditor receipt signature is invalid.");}
   if(recovered!==auditor)return fail("Auditor signature does not match the receipt.",403);
-  seen.add(auditor.toLowerCase());
+  seen.add(auditor.toLowerCase());checked.push({auditor,signature:String(item.signature)});
  }
  if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)return fail("Network proof signer and SIGMA token are not configured.",503);
  const chainId=Number(env.SIGMA_CHAIN_ID||8217);
@@ -170,6 +231,7 @@ async function reviewContribution(request,env){
  if(body.decision!=="verify"&&body.decision!=="reject")return fail("Decision must be verify or reject.");
  const decision=body.decision==="reject"?"rejected":"verified";
  const eligibleBytes=Number(body.eligibleBytes);
+ if(!decision)return fail("decision must be 'verify' or 'reject'.");
  if(!contributionId||!evidenceRef)return fail("Contribution ID and independent evidence reference are required.");
  let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
  const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
@@ -179,28 +241,56 @@ async function reviewContribution(request,env){
  const row=await env.SIGMA_DB.prepare("SELECT * FROM contributions WHERE id=?").bind(contributionId).first();
  if(!row)return fail("Contribution not found.",404);
  if(row.verification_status!=="pending")return fail("Only pending contributions can be reviewed.",409);
+ if(row.wallet===wallet)return fail("Administrators cannot review their own submissions.",403);
  if(decision==="verified"&&eligibleBytes>row.reported_bytes)return fail("Eligible bytes cannot exceed the submitted byte count.");
  const result=await env.SIGMA_DB.prepare("UPDATE contributions SET verification_status=?,eligible_bytes=?,evidence_ref=?,verifier_wallet=?,verification_note=?,verified_at=? WHERE id=? AND verification_status='pending'").bind(decision,decision==="verified"?eligibleBytes:0,evidenceRef,wallet,note,now(),contributionId).run();
  if(!result.meta?.changes)return fail("Contribution was already reviewed.",409);
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.reviewed",contributionId,JSON.stringify({decision,eligibleBytes:decision==="verified"?eligibleBytes:0,evidenceRef,note}),now()).run();
  return json({id:contributionId,verificationStatus:decision,eligibleBytes:decision==="verified"?eligibleBytes:0,rewardAtoms:"0",message:"Verification recorded. Contribution reward issuance remains disabled pending a separately audited reward and supply-control design."});
 }
+// [method, handler, requests allowed per client per minute]
+const ROUTES={
+ "/api/network/challenge":{POST:[networkChallenge,20]},
+ "/api/network/tasks":{POST:[createNetworkTask,20]},
+ "/api/network/tasks/status":{GET:[networkTaskStatus,120]},
+ "/api/network/attest":{POST:[attestNetworkTask,60]},
+ "/api/network/renew":{POST:[renewNetworkProof,10]},
+ "/api/contributions/challenge":{POST:[issueChallenge,30]},
+ "/api/contributions":{POST:[submitContribution,20]},
+ "/api/contributions/mine":{POST:[listMyContributions,20]},
+ "/api/payouts/musd/challenge":{POST:[musdPayoutChallenge,20]},
+ "/api/payouts/musd/wallet":{GET:[musdPayoutWalletStatus,120],POST:[registerMusdPayoutWallet,20]},
+ "/api/admin/contributions/pending":{POST:[listPendingContributions,60]},
+ "/api/admin/contributions/review":{POST:[reviewContribution,60]},
+};
+function withCors(response,origin){
+ if(!APP_ORIGINS.includes(origin))return response;
+ response.headers.set("access-control-allow-origin",origin);
+ response.headers.set("vary","origin");
+ return response;
+}
+async function route(request,env,path){
+ if(request.method==="GET"&&path==="/api/health"){
+  let database="ok";try{await env.SIGMA_DB.prepare("SELECT 1 FROM network_tasks LIMIT 1").first();}catch{database="unavailable";}
+  return json({service:"sigma-platform-api",status:database==="ok"?"ok":"degraded",database,miningMode:"network-data",cpuMining:"disabled",contributionRewards:"disabled",cashRedemption:"disabled"},database==="ok"?200:503);
+ }
+ if(request.method==="GET"&&path==="/api/network/status")return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,auditorsConfigured:(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").filter(x=>isAddress(x.trim())).length>=2,chainId:Number(env.SIGMA_CHAIN_ID||8217),tokenAddress:isAddress(env.SIGMA_TOKEN_ADDRESS||"")?getAddress(env.SIGMA_TOKEN_ADDRESS):null});
+ const entry=ROUTES[path];
+ if(!entry)return fail("Route not found.",404);
+ if(!entry[request.method])return fail("Method not allowed.",405);
+ const [handler,perMinute]=entry[request.method];
+ await rateLimit(env,path+":"+(request.headers.get("cf-connecting-ip")||"unknown"),perMinute,60);
+ return await handler(request,env);
+}
 export async function onRequest(context){
- const {request,env}=context;if(!env.SIGMA_DB)return fail("SIGMA_DB D1 binding is not configured.",503);
+ const {request,env}=context,origin=request.headers.get("origin");
+ if(request.method==="OPTIONS")return withCors(new Response(null,{status:204,headers:{"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type","access-control-max-age":"86400"}}),origin);
+ if(!env.SIGMA_DB)return withCors(fail("SIGMA_DB D1 binding is not configured.",503),origin);
  const path=new URL(request.url).pathname.replace(/\/+$/,"")||"/";
- try{
-  if(request.method==="GET"&&path==="/api/health")return json({service:"sigma-platform-api",status:"ok",miningMode:"network-data",cpuMining:"disabled",contributionRewards:"disabled",cashRedemption:"disabled"});
-  if(request.method==="GET"&&path==="/api/network/status")return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,auditorsConfigured:(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").filter(Boolean).length>=2,chainId:Number(env.SIGMA_CHAIN_ID||8217)});
-  if(request.method==="POST"&&path==="/api/network/challenge")return await networkChallenge(request,env);
-  if(request.method==="POST"&&path==="/api/network/tasks")return await createNetworkTask(request,env);
-  if(request.method==="POST"&&path==="/api/network/attest")return await attestNetworkTask(request,env);
-  if(request.method==="POST"&&path==="/api/contributions/challenge")return await issueChallenge(request,env);
-  if(request.method==="POST"&&path==="/api/payouts/musd/challenge")return await musdPayoutChallenge(request,env);
-  if(request.method==="GET"&&path==="/api/payouts/musd/wallet")return await musdPayoutWalletStatus(request,env);
-  if(request.method==="POST"&&path==="/api/payouts/musd/wallet")return await registerMusdPayoutWallet(request,env);
-  if(request.method==="POST"&&path==="/api/contributions")return await submitContribution(request,env);
-  if(request.method==="POST"&&path==="/api/admin/contributions/pending")return await listPendingContributions(request,env);
-  if(request.method==="POST"&&path==="/api/admin/contributions/review")return await reviewContribution(request,env);
-  return fail("Route not found.",404);
- }catch(error){return fail(error?.message||"Request failed.",400);}
+ try{return withCors(await route(request,env,path),origin);}
+ catch(error){
+  if(error instanceof HttpError)return withCors(fail(error.message,error.status),origin);
+  console.error("Unhandled API error",path,error?.stack||error); // details stay in server logs
+  return withCors(fail("Request failed. Try again shortly.",500),origin);
+ }
 }

@@ -3,9 +3,10 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "test": "node --check 'functions/api/[[path]].js' && node test/test.js && node test/platform.test.js",
+    "test": "node --check 'functions/api/[[path]].js' && node test/test.js && node test/platform.test.js && HARDHAT_CHAIN_ID=1001 node test/flows.test.js && HARDHAT_CHAIN_ID=59144 node test/worker.test.js",
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
+    "audit": "node scripts/auditor.js",
     "stake": "node scripts/stake.js",
     "build": "node scripts/build-web.js",
     "deploy:cloudflare": "npm run check && npm run build && npx wrangler@4 d1 migrations apply sigma-db --remote && npx wrangler@4 pages deploy --project-name=token-miner --branch=main",
@@ -22,19 +23,19 @@
     "verify:deployment": "node scripts/verify-deployment.js"
   },
   "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1",
     "@openzeppelin/contracts": "5.0.2",
     "ethers": "^6.17.0",
-    "solc": "0.8.26",
-    "@capacitor/core": "8.7.1",
-    "@capacitor/android": "8.7.1"
+    "solc": "0.8.26"
   },
   "overrides": {
     "ws": "8.23.1",
     "tmp": "0.2.7"
   },
   "devDependencies": {
-    "hardhat": "2.26.3",
-    "@capacitor/cli": "8.7.1"
+    "@capacitor/cli": "8.7.1",
+    "hardhat": "^2.30.0"
   },
   "engines": {
     "node": ">=22.0.0"

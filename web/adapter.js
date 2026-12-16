@@ -79,6 +79,10 @@
     const { nonce: _omit, ...body } = request;
     return relayerCall(relayerUrl, "/forward", { request: { ...body, value: "0", signature } });
   }
-  const api = { detect, NETWORK_PROOF_TYPES, GASLESS_TYPES, gaslessDomain, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
+  // Lets a relayer pay the gas for a signed network proof; the reward still mints to proof.miner.
+  async function relayProof({ relayerUrl, token, proof, verifier, signature }) {
+    return relayerCall(relayerUrl, "/relay", { token, proof, verifier, signature });
+  }
+  const api = { relayProof, detect, NETWORK_PROOF_TYPES, GASLESS_TYPES, gaslessDomain, FORWARD_TYPES, PERMIT_TYPES, poolGasless, FORWARD_GAS };
   if (typeof module !== "undefined") module.exports = api; else root.ADAPTER = api;
 })(this);

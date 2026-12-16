@@ -41,6 +41,9 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Build web app, sync Capacitor and compile APK
+        env:
+          SIGMA_PUBLIC_URL: ${{ vars.SIGMA_PUBLIC_URL }}
+          SIGMA_TOKEN_START_BLOCK: ${{ vars.SIGMA_TOKEN_START_BLOCK }}
         run: npm run android:build
 
       - name: Verify APK output

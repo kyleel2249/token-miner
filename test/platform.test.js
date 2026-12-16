@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const migration=fs.readFileSync("migrations/0001_sigma_platform.sql","utf8");
 const api=fs.readFileSync("functions/api/[[path]].js","utf8");
 const page=fs.readFileSync("web/contributions.html","utf8");
-const admin=fs.readFileSync("web/admin.html","utf8");
+const admin=fs.readFileSync("web/admin.html","utf8")+fs.readFileSync("web/admin.js","utf8");
 const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));
 assert.match(pkg.engines.node,/>=22/);
 assert.equal(fs.readFileSync(".nvmrc","utf8").trim(),"22");
@@ -133,7 +133,7 @@ assert.match(api,/auditorReceipts/);
 assert.match(api,/SIGMA_NETWORK_VERIFIER_PRIVATE_KEY/);
 assert.match(api,/verifyMessage\(message/);
 assert.match(networkToken,/submitNetworkProof/);
-assert.match(networkToken,/verifiedBytes \/ BYTES_PER_GIB/);
+assert.match(networkToken,/rate \* chunk \/ BYTES_PER_GIB/); // proportional per era; behaviour is covered in test.js
 assert.match(networkToken,/CPU mining disabled/);
 assert.doesNotMatch(api,/\\\\n  if\(request\.method/);
 console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");

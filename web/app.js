@@ -7,6 +7,17 @@ let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 const log = m => ($("log").textContent = m);
 const fail = e => log("Error: " + (e.shortMessage || e.message));
+// The web app calls its own origin; the Android app is built with apiBaseUrl pointing at the deployed site.
+const API = String(window.APP_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
+async function api(path, body) {
+  if (!API && window.Capacitor?.isNativePlatform?.()) throw new Error("This app build has no SIGMA server address. Rebuild it with SIGMA_PUBLIC_URL set.");
+  const response = await fetch(API + path, body
+    ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+    : { cache: "no-store" });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(data?.error || "The SIGMA service is unavailable (HTTP " + response.status + ").");
+  return data;
+}
 if ($("connectionStatus")) $("connectionStatus").textContent = navigator.onLine ? "Online" : "Offline";
 
 let backgroundServiceActive = false;
@@ -14,7 +25,11 @@ let miningActive = false;
 let lastFirebaseSyncAt = 0;
 let lastFirebaseFingerprint = "";
 let minedCache = { block: 0, amount: 0n, key: "" };
-async function confirmedMinedAmount() {
+let scanInFlight = null;
+function confirmedMinedAmount() {
+  return (scanInFlight ||= scanMinedAmount().finally(() => { scanInFlight = null; }));
+}
+async function scanMinedAmount() {
   if (!signer || !me || !ethers.isAddress(($("token")?.value || "").trim())) return minedCache.amount;
   const tokenAddress = addr("token");
   const cacheKey = "sigma.confirmedMined:" + tokenAddress.toLowerCase() + ":" + me.toLowerCase();
@@ -35,10 +50,18 @@ async function confirmedMinedAmount() {
   if (latest <= minedCache.block) return minedCache.amount;
   const configuredStart = Number(window.APP_CONFIG?.sigmaTokenStartBlock || 0);
   const from = minedCache.block > 0 ? minedCache.block + 1 : (configuredStart > 0 ? configuredStart : Math.max(0, latest - 50000));
-  const events = await token.queryFilter(token.filters.NetworkContributionMined(null, me), from, latest);
-  for (const event of events) minedCache.amount += event.args.reward;
-  minedCache.block = latest;
-  try { localStorage.setItem(cacheKey, JSON.stringify({ block: latest, amount: minedCache.amount.toString() })); } catch {}
+  // Public RPCs reject large ranges, so scan in chunks, halve on refusal and save progress as we go.
+  let start = from, step = 5000, chunks = 0;
+  while (start <= latest && chunks < 40) {
+    const end = Math.min(latest, start + step - 1);
+    let events;
+    try { events = await token.queryFilter(token.filters.NetworkContributionMined(null, me), start, end); }
+    catch (error) { if (step <= 100) throw error; step = Math.floor(step / 2); continue; }
+    if (minedCache.key !== cacheKey) return minedCache.amount;
+    for (const event of events) minedCache.amount += event.args.reward;
+    minedCache.block = end; start = end + 1; chunks++;
+    try { localStorage.setItem(cacheKey, JSON.stringify({ block: end, amount: minedCache.amount.toString() })); } catch {}
+  }
   return minedCache.amount;
 }
 async function syncMiningPresence(status) {
@@ -146,13 +169,14 @@ async function refresh() {
   if (await t.name() !== "SIGMA" || await t.symbol() !== "SIGMA") throw new Error("Pool token is not SIGMA (SIGMA).");
   await t.totalVerifiedBytes();
   const [mine, earned, total] = await Promise.all([p.staked(me), p.earned(me), p.totalStaked()]);
+  if ($("overviewStake")) $("overviewStake").textContent = ethers.formatEther(mine) + " SIGMA";
   $("stats").textContent = `Your stake ${ethers.formatEther(mine)} SIGMA · Earned ${ethers.formatEther(earned)} SIGMA · Total staked ${ethers.formatEther(total)} SIGMA`;
 }
 async function deploy(art, args, id) {
   need(); await requireKaia(); log("Confirm deployment in your wallet…");
   const c = await new ethers.ContractFactory(art.abi, art.bytecode, signer).deploy(...args);
   await c.waitForDeployment(); const address = await c.getAddress();
-  if (id) { $(id).value = address; try { localStorage.setItem(id, address); } catch {} log(`Deployed ${id}: ${address}`); }
+  if (id) { $(id).value = address; $(id).dispatchEvent(new Event("input")); try { localStorage.setItem(id, address); } catch {} log(`Deployed ${id}: ${address}`); }
   return address;
 }
 async function poolAction(action) {
@@ -198,6 +222,8 @@ function stopMining() {
 }
 async function startMining() {
   stopMining(); need(); await requireKaia();
+  const status = await api("/api/network/status");
+  if (!$("token").value.trim() && status.tokenAddress) { $("token").value = status.tokenAddress; $("token").dispatchEvent(new Event("input")); }
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
   if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
   await miningToken.totalVerifiedBytes();
@@ -226,10 +252,92 @@ async function startMining() {
   $("overviewMining").textContent = "Task pending";
   $("miningState").textContent = "Network task pending";
   miningActive = true;
+  watchTask();
   await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
   await syncMiningPresence("Network task pending");
   log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
 }
+
+// ---- Task tracking and proof submission ----
+let currentTask = null, currentProof = null, taskTimer = null;
+function setProofUi(text, canSubmit, canRenew) {
+  if ($("proofStatus")) $("proofStatus").textContent = text;
+  if ($("submitProof")) $("submitProof").hidden = !canSubmit;
+  if ($("renewProof")) $("renewProof").hidden = !canRenew;
+}
+function clearTask(text) {
+  clearInterval(taskTimer); currentTask = currentProof = null;
+  try { localStorage.removeItem("sigma.task"); } catch {}
+  setProofUi(text, false, false);
+}
+function restoreTask() {
+  clearInterval(taskTimer); currentTask = currentProof = null;
+  setProofUi("No open network task.", false, false);
+  try {
+    const saved = JSON.parse(localStorage.getItem("sigma.task") || "null");
+    if (saved?.wallet === me) { currentTask = saved; watchTask(); }
+  } catch {}
+}
+function watchTask() {
+  clearInterval(taskTimer);
+  checkTask().catch(error => setProofUi(error.message, false, false));
+  taskTimer = setInterval(() => checkTask().catch(() => {}), 10000);
+}
+async function checkTask() {
+  const task = currentTask;
+  if (!task) return;
+  const data = await api(`/api/network/tasks/status?wallet=${task.wallet}&taskId=${task.taskId}`);
+  if (task !== currentTask) return;
+  currentProof = data.proof ? { proof: data.proof, verifier: data.verifier, signature: data.signature } : null;
+  if (currentProof) return setProofUi("Proof ready: " + data.proof.verifiedBytes.toLocaleString() + " verified bytes. Submit before " + new Date(data.proof.expiresAt * 1000).toLocaleTimeString() + ".", true, false);
+  if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
+  if (data.proofStatus === "confirmed") return clearTask("Proof confirmed on-chain.");
+  $("rateDetail").textContent = "Delivery verified and rewarded";
+  if (data.proofStatus === "expired") return setProofUi("The proof expired before submission. You can renew it for 24 hours.", false, true);
+  setProofUi("Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
+}
+async function submitProof() {
+  need(); await requireKaia();
+  if (!currentProof) throw new Error("No proof is ready yet.");
+  const token = new ethers.Contract(currentTask.token, CONTRACTS.MineToken.abi, signer);
+  const { proof, verifier, signature } = currentProof;
+  if (RELAYER && $("gasless")?.checked) {
+    const out = await ADAPTER.relayProof({ relayerUrl: RELAYER, token: currentTask.token, proof, verifier, signature });
+    log("Proof confirmed gaslessly (" + out.txHash.slice(0, 10) + "…)");
+  } else {
+    await send(token, "submitNetworkProof", proof, verifier, signature);
+    log("Proof confirmed. SIGMA reward minted to your wallet.");
+  }
+  clearTask("Proof confirmed on-chain.");
+  $("overviewMining").textContent = "Reward confirmed"; $("miningState").textContent = "Reward confirmed";
+  miningActive = false;
+  await syncMiningPresence("Connected · idle");
+  await refreshTokenStats();
+}
+async function renewProof() {
+  need();
+  if (!currentTask) throw new Error("There is no task to renew.");
+  await api("/api/network/renew", { wallet: currentTask.wallet, taskId: currentTask.taskId });
+  await checkTask();
+}
+
+// ---- Live token statistics (read-only; works without a wallet) ----
+async function refreshTokenStats() {
+  const value = $("token").value.trim();
+  if (!$("statSupply") || !ethers.isAddress(value)) return;
+  const net = window.APP_CONFIG.networks[window.APP_CONFIG.defaultChainId || 8217];
+  const provider = signer ? signer.provider : new ethers.JsonRpcProvider(net.rpcUrl, net.chainIdDecimal, { staticNetwork: true });
+  const t = new ethers.Contract(value, CONTRACTS.MineToken.abi, provider);
+  const [supply, cap, bytes, rate, interval] = await Promise.all([t.totalSupply(), t.maxSupply(), t.totalVerifiedBytes(), t.currentReward(), t.halvingInterval()]);
+  const gib = 1073741824n, era = interval * gib, toHalving = era - (bytes % era);
+  const trim = n => Number(ethers.formatEther(n)).toLocaleString(undefined, { maximumFractionDigits: 4 });
+  $("statSupply").textContent = `${trim(supply)} / ${trim(cap)} SIGMA`;
+  $("statBytes").textContent = (Number(bytes * 1000n / gib) / 1000).toLocaleString() + " GiB";
+  $("statRate").textContent = trim(rate) + " SIGMA / GiB";
+  $("statHalving").textContent = (Number(toHalving * 10n / gib) / 10).toLocaleString() + " GiB";
+  if (me && $("statBalance")) $("statBalance").textContent = trim(await t.balanceOf(me)) + " SIGMA";
+}
+
 const on = (id, fn) => ($(id).onclick = async () => {
   const b = $(id); b.disabled = true;
   try { await fn(); await refresh(); } catch (e) { fail(e); } finally { b.disabled = false; }
@@ -249,6 +357,12 @@ on("deployPool", async () => {
   log(`SIGMA staking pool deployed: ${poolAddress}`);
 });
 for (const action of ["stake", "withdraw", "claim", "fund"]) on(action, () => poolAction(action));
+on("refreshPool", async () => { need(); addr("pool"); });
+on("submitProof", submitProof);
+on("renewProof", renewProof);
+if ($("gaslessRow")) $("gaslessRow").hidden = !RELAYER;
+$("token").addEventListener("input", () => refreshTokenStats().catch(() => {}));
+refreshTokenStats().catch(() => {});
 const startNetworkMining = () => startMining().catch(e => { stopMining(); fail(e); });
 $("start").onclick = startNetworkMining;
 $("startMiningButton").onclick = startNetworkMining;
@@ -256,6 +370,7 @@ $("stop").onclick = stopMining;
 $("stopMiningButton").onclick = stopMining;
 setInterval(() => {
   refresh().catch(() => {});
+  refreshTokenStats().catch(() => {});
   if (me) syncMiningPresence(miningActive ? (navigator.onLine ? "Network task active" : "Offline · waiting for connection") : "Connected · idle").catch(() => {});
 }, 30000);
 window.addEventListener("online", () => { if (me) syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {}); });
@@ -275,10 +390,9 @@ if (window.ethereum) {
   window.ethereum.request({ method: "eth_accounts" }).then(async accounts => {
     if (!accounts?.length) return;
     const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
-    const network = await provider.getNetwork();
-    if (![8217n, 1001n].includes(network.chainId)) return;
-    signer = await provider.getSigner(); me = await signer.getAddress();
-    $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + network.chainId;
+    if (![8217n, 1001n].includes((await provider.getNetwork()).chainId)) return;
+    await useWallet(provider);
+    bindWalletEvents();
     await syncMiningPresence("Connected · idle");
     await refresh().catch(() => {});
   }).catch(() => {});

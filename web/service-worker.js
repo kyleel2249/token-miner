@@ -3,8 +3,14 @@ const APP_SHELL = ["./", "./index.html", "./dashboard.js", "./reward-values.js",
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => Promise.allSettled(APP_SHELL.map(path => cache.add(path)))).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", event => {
- const req=event.request,url=new URL(req.url);
- if(req.method!=="GET"||url.origin!==self.location.origin||url.pathname.startsWith("/api/")) return;
- if(req.mode==="navigate"){event.respondWith(fetch(req).then(res=>{if(res.ok)caches.open(CACHE_NAME).then(c=>c.put("./index.html",res.clone()));return res;}).catch(()=>caches.match("./index.html").then(r=>r||caches.match("./offline.html"))));return;}
- event.respondWith(fetch(req).then(res=>{if(res.ok)caches.open(CACHE_NAME).then(c=>c.put(req,res.clone()));return res;}).catch(()=>caches.match(req).then(r=>r||Response.error())));
+  const req = event.request, url = new URL(req.url);
+  // API responses can be private or time-sensitive and are never cached.
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  event.respondWith(fetch(req).then(res => {
+    // Each page is stored under its own URL, so one page can never replace another offline.
+    if (res.ok) { const copy = unredirected(res.clone()); event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(req, copy))); }
+    return res;
+  }).catch(async () => (await caches.match(req, { ignoreSearch: true }))
+    || (req.mode === "navigate" && await caches.match(url.pathname.replace(/\/$/, "") + ".html"))
+    || (req.mode === "navigate" ? caches.match("./offline.html") : Response.error())));
 });

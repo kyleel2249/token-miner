@@ -2,6 +2,7 @@ const API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,""
 const apiUrl=path=>API_BASE+path;
 (() => {
   const $ = id => document.getElementById(id);
+  const API = String(window.APP_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
   const registerButton = $("registerMusdWallet");
   if (!registerButton) return;
   const status = $("musdWalletStatus"), addressNode = $("musdWalletAddress");
@@ -161,11 +162,15 @@ const apiUrl=path=>API_BASE+path;
     }
   }
   openMetaMaskButton?.addEventListener("click", async () => {
-    const url = location.origin + location.pathname + location.search + location.hash;
+    const native_ = window.Capacitor?.isNativePlatform?.();
+    // Inside the Android app location is https://localhost, which MetaMask cannot open.
+    if (native_ && !API) { txStatus.textContent = "This app build has no public SIGMA address to open in MetaMask."; return; }
+    const site = native_ ? new URL(API) : location;
+    const url = (native_ ? API : location.origin) + location.pathname + location.search + location.hash;
     const native = window.Capacitor?.Plugins?.SigmaBackground;
     try {
       if (native?.openMetaMask) await native.openMetaMask({ url });
-      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
+      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(site.host + location.pathname + location.search + location.hash);
     } catch (error) { txStatus.textContent = error.message || "Could not open MetaMask."; }
   });
   registerButton.addEventListener("click", () => register().catch(() => {}));
