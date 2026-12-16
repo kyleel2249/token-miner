@@ -11,7 +11,7 @@ let miningActive = false;
 let minedCache = { block: 0, amount: 0n };
 try {
   const saved = JSON.parse(localStorage.getItem("sigma.confirmedMined") || "null");
-  if (saved && Number.isSafeInteger(saved.block) && /^\\d+$/.test(String(saved.amount))) {
+  if (saved && Number.isSafeInteger(saved.block) && /^\d+$/.test(String(saved.amount))) {
     minedCache = { block: saved.block, amount: BigInt(saved.amount) };
   }
 } catch {}
