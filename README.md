@@ -33,8 +33,12 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 ## Token economics
 
+The enforced initial mining reference is **50 SIGMA = USD 1,000,000 reference accounting = 1 GiB** (1,073,741,824 bytes) of independently verified network delivery.
+
 - Maximum supply: 21,000,000 SIGMA
-- Initial mining rate: 50 SIGMA per verified GiB
+- Initial mining rate: exactly 50 SIGMA per verified GiB (constructor rejects a different initial rate)
+- Reference accounting: USD 1,000,000 per verified GiB, represented on-chain in integer micro-USD
+- Derived initial reference ratio: USD 20,000 per SIGMA (not a market quote)
 - Halving interval: every 210,000 cumulative verified GiB
 - Reward: proportional to independently verified bytes delivered
 - Default minimum session: 60 seconds
@@ -42,7 +46,7 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 - Default maximum accepted bytes per proof: 1 GiB
 - Proof expiry: 5 minutes from verifier issuance
 
-These are constructor defaults, not a promise of market value or mining income. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet.
+The USD amount is a protocol reference unit for contribution accounting only. It is **not** a SIGMA market valuation, fiat peg, collateral/reserve, cash balance, redemption right, guaranteed income or payout promise. Live SIGMA market equivalents remain separately sourced from the configured price provider. After a mining halving, SIGMA issuance per GiB decreases; the fixed USD reference does not become a promise to pay the difference. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet. See [mining economics specification](docs/mining-economics.md).
 
 ## Mining and staking
 
