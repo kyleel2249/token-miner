@@ -1,6 +1,6 @@
-# Collective (CLT) — Kaia Proof-of-Work Token Miner
+# SIGMA (SIGMA) — Kaia Proof-of-Work Token Miner
 
-This repository deploys and mines one application-level proof-of-work ERC-20 token: **Collective (CLT)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine the native KAIA coin, validate Kaia blocks, or support mining other tokens.
+This repository deploys and mines one application-level proof-of-work ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine the native KAIA coin, validate Kaia blocks, or support mining other tokens.
 
 ## Network configuration
 
@@ -23,7 +23,7 @@ KAIA is required to pay deployment, mining and normal transaction gas. The brows
 ```bash
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
-git checkout kaia-collective-only
+git checkout kaia-sigma-only
 npm install
 cp .env.example .env
 ```
@@ -41,9 +41,9 @@ npm test
 node --env-file=.env scripts/deploy.js
 ```
 
-The deployment script prints the Collective token, forwarder and staking pool addresses plus transaction hashes. Save those addresses securely.
+The deployment script prints the SIGMA token, forwarder and staking pool addresses plus transaction hashes. Save those addresses securely.
 
-## Deploy Collective to Kaia Mainnet
+## Deploy SIGMA to Kaia Mainnet
 
 After validating the Kairos deployment and application:
 1. Fund a dedicated deployer wallet with enough KAIA for three contract deployments.
@@ -52,12 +52,12 @@ After validating the Kairos deployment and application:
 4. Run `node --env-file=.env scripts/deploy.js`.
 5. Verify each transaction and contract address on https://kaiascan.io.
 
-The script refuses a mismatched chain ID, and refuses mainnet deployment unless `CONFIRM_MAINNET=YES` is set. It always creates the token with the fixed name `Collective` and symbol `CLT`. If `TOKEN_ADDRESS` is supplied to deploy only the pool, it must resolve to a token whose on-chain name and symbol are exactly Collective/CLT.
+The script refuses a mismatched chain ID, and refuses mainnet deployment unless `CONFIRM_MAINNET=YES` is set. It always creates the token with the fixed name `SIGMA` and symbol `SIGMA`. If `TOKEN_ADDRESS` is supplied to deploy only the pool, it must resolve to a token whose on-chain name and symbol are exactly SIGMA/SIGMA.
 
 ## Token economics defaults
 
-- Maximum supply: 21,000,000 CLT
-- Initial mining reward: 50 CLT
+- Maximum supply: 21,000,000 SIGMA
+- Initial mining reward: 50 SIGMA
 - Halving interval: 210,000 successful mining submissions
 - Target solve interval: 60 seconds (difficulty retargets every 16 solves)
 - Initial difficulty: 22 bits
@@ -70,11 +70,11 @@ Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run:
 ```bash
 node --env-file=.env scripts/miner.js
 ```
-The miner uses CPU threads and the deployer key to submit Collective solutions. For gasless mining, run a relayer configured only with the Collective address in `RELAYER_TOKENS`; users sign EIP-712 messages and the relayer pays KAIA gas, taking only the fee they approve.
+The miner uses CPU threads and the deployer key to submit SIGMA solutions. For gasless mining, run a relayer configured only with the SIGMA address in `RELAYER_TOKENS`; users sign EIP-712 messages and the relayer pays KAIA gas, taking only the fee they approve.
 
 ## Staking
 
-The generated pool stakes CLT and pays CLT rewards from a reward balance funded by the pool owner:
+The generated pool stakes SIGMA and pays SIGMA rewards from a reward balance funded by the pool owner:
 ```bash
 node --env-file=.env scripts/stake.js status
 node --env-file=.env scripts/stake.js fund 1000 30
@@ -82,7 +82,7 @@ node --env-file=.env scripts/stake.js stake 100
 node --env-file=.env scripts/stake.js claim
 node --env-file=.env scripts/stake.js withdraw 100
 ```
-Staking rewards are not automatic new issuance: the pool must be funded with already minted CLT.
+Staking rewards are not automatic new issuance: the pool must be funded with already minted SIGMA.
 
 ## Cloudflare Pages
 
