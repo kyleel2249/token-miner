@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#071629"><meta name="description" content="SIGMA verified network-data mining, staking and Kaia network dashboard.">
+<meta name="theme-color" content="#071629"><meta name="sigma-app-version" content="1.1.0"><meta name="description" content="SIGMA verified network-data mining, staking and Kaia network dashboard.">
 <title>SIGMA — Network Mining Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@
 <div class="profile"><div class="avatar">Σ</div><div><strong id="profileName">Wallet not connected</strong><small id="profileSub">Connect to Kaia</small></div></div></div>
 </aside>
 <main class="main-area">
-<header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Overview</strong></div><div class="top-actions"><span class="environment-pill"><i></i> Kaia · SIGMA</span></div></header>
+<header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="pageCrumb">Overview</strong></div><div class="top-actions"><button class="secondary-button" id="checkForUpdates" type="button">Update app</button><span id="updateStatus" role="status" aria-live="polite"></span><span class="environment-pill"><i></i> Kaia · SIGMA</span></div></header>
 <div class="demo-banner"><span class="banner-icon">ⓘ</span><span><strong>Network notice:</strong> Mining and staking submit real blockchain transactions. Confirm the network, contract addresses and KAIA gas costs before signing.</span></div>
 <section class="view active" id="view-overview">
 <div class="page-heading"><div><div class="eyebrow">KAIA · VERIFIED NETWORK CONTRIBUTIONS · SIGMA</div><h1>Mining <em>dashboard.</em></h1><p>Monitor your SIGMA miner, wallet connection and staking position.</p></div><button class="primary-button" id="connect"><span>＋</span> Connect wallet</button></div>
@@ -88,6 +88,6 @@
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Network-Data Mining · SIGMA v1.1.0</span></footer>
 </main></div>
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
-<script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
+<script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script><script src="update.js"></script>
 
 </body></html>
