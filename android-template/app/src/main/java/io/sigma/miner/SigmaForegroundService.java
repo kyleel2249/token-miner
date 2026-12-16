@@ -65,6 +65,20 @@ public class SigmaForegroundService extends Service {
             }
             String nextStatus = intent.getStringExtra(EXTRA_STATUS);
             if (nextStatus != null) status = nextStatus;
+            if (ACTION_START.equals(intent.getAction())) {
+                String nextToken = value(intent, EXTRA_TOKEN, "");
+                String nextWallet = value(intent, EXTRA_WALLET, "");
+                if (!tokenAddress.equalsIgnoreCase(nextToken) || !walletAddress.equalsIgnoreCase(nextWallet)) {
+                    minedAtoms = BigInteger.ZERO;
+                    lastScannedBlock = 0;
+                }
+                tokenAddress = nextToken;
+                walletAddress = nextWallet;
+                rpcUrl = value(intent, EXTRA_RPC, rpcUrl);
+                eventTopic = value(intent, EXTRA_TOPIC, eventTopic);
+                configuredStartBlock = longValue(intent, EXTRA_START_BLOCK, configuredStartBlock);
+                lastScannedBlock = longValue(intent, EXTRA_LAST_BLOCK, lastScannedBlock);
+            }
             String amount = intent.getStringExtra(EXTRA_AMOUNT_ATOMS);
             if (amount != null) {
                 try {
@@ -72,18 +86,10 @@ public class SigmaForegroundService extends Service {
                     if (next.compareTo(minedAtoms) > 0) minedAtoms = next;
                 } catch (NumberFormatException ignored) { }
             }
-            if (ACTION_START.equals(intent.getAction())) {
-                tokenAddress = value(intent, EXTRA_TOKEN, tokenAddress);
-                walletAddress = value(intent, EXTRA_WALLET, walletAddress);
-                rpcUrl = value(intent, EXTRA_RPC, rpcUrl);
-                eventTopic = value(intent, EXTRA_TOPIC, eventTopic);
-                lastScannedBlock = longValue(intent, EXTRA_LAST_BLOCK, lastScannedBlock);
-                configuredStartBlock = longValue(intent, EXTRA_START_BLOCK, configuredStartBlock);
-                persist();
-            } else if (ACTION_UPDATE.equals(intent.getAction())) {
+            if (ACTION_UPDATE.equals(intent.getAction())) {
                 lastScannedBlock = Math.max(lastScannedBlock, longValue(intent, EXTRA_LAST_BLOCK, lastScannedBlock));
-                persist();
             }
+            persist();
         } else {
             restore();
         }
@@ -135,7 +141,7 @@ public class SigmaForegroundService extends Service {
             try {
                 pollConfirmedMiningEvents();
             } catch (Exception error) {
-                status = "Connected · chain status refresh delayed";
+                status = "Network disconnected · retrying Kaia";
                 refreshNotification();
             }
         }, 2, 30, TimeUnit.SECONDS);
