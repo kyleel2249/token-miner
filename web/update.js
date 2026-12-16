@@ -39,7 +39,7 @@
         status.textContent = "You're up to date · v" + installedVersion;
         return;
       }
-      const apk = (release.assets || []).find(asset => asset.name === "sigma-release.apk" && asset.content_type === "application/vnd.android.package-archive");
+      const apk = (release.assets || []).find(asset => asset.name === "sigma-release.apk");
       if (!apk || !apk.browser_download_url || !/^https:\/\/(github\.com|release-assets\.githubusercontent\.com|objects\.githubusercontent\.com)\//.test(apk.browser_download_url)) {
         throw new Error("The release does not contain the expected official Android APK.");
       }
