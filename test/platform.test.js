@@ -184,3 +184,19 @@ assert.match(indexHtml,/id="withdrawMusd"/);
 assert.match(indexHtml,/id="openInMetaMask"/);
 assert.match(indexHtml,/firebase\.js/);
 console.log("PASS Firebase persistence, Linea MUSD wallet transfers, MetaMask deeplink and Android foreground service invariants");
+
+
+const economicsContract=fs.readFileSync("contracts/MineToken.sol","utf8");
+const economicsDeploy=fs.readFileSync("scripts/deploy.js","utf8");
+const economicsDoc=fs.readFileSync("docs/mining-economics.md","utf8");
+const economicsUi=fs.readFileSync("web/reward-values.js","utf8");
+assert.match(economicsContract,/INITIAL_SIGMA_PER_GIB = 50 ether/);
+assert.match(economicsContract,/REFERENCE_USD_MICRO_PER_GIB = 1_000_000_000_000/);
+assert.match(economicsContract,/REFERENCE_USD_MICRO_PER_SIGMA = 20_000_000_000/);
+assert.match(economicsContract,/referenceUsdMicrosForBytes/);
+assert.match(economicsContract,/rewardPerGiB == INITIAL_SIGMA_PER_GIB/);
+assert.match(economicsDeploy,/REWARD_PER_GIB is fixed at 50/);
+assert.match(economicsDoc,/not a market price/);
+assert.match(economicsUi,/50 SIGMA = USD 1,000,000 reference accounting = 1 GiB/);
+assert.match(economicsUi,/not market value or a user cash reward/);
+console.log("PASS enforced 50 SIGMA = USD 1,000,000 reference = 1 GiB economics");
