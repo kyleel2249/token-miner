@@ -73,8 +73,10 @@ contract MineToken is ERC20, ERC20Permit, Ownable {
 
     /// @notice mUSD reference allocation for verified bytes, in mUSD's 6-decimal base units.
     /// @dev This view function does not transfer or promise mUSD; payouts require the separate funded Linea treasury.
-    function referenceMusdMicrosForBytes(uint256 verifiedBytes) external pure returns (uint256) {
-        return REFERENCE_MUSD_MICRO_PER_GIB * verifiedBytes / BYTES_PER_GIB;
+    function referenceMusdMicrosForBytes(uint256 verifiedBytes) external view returns (uint256) {
+        // Keep the 0.02 mUSD/SIGMA reference ratio aligned with bandwidth halvings.
+        return currentReward() * verifiedBytes * REFERENCE_MUSD_MICRO_PER_GIB
+            / (BYTES_PER_GIB * INITIAL_SIGMA_PER_GIB);
     }
 
     function rewardForBytes(uint256 verifiedBytes) public view returns (uint256) {
