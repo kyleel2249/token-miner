@@ -7,3 +7,9 @@ compatibility_flags = ["nodejs_compat"]
 binding = "SIGMA_DB"
 database_name = "sigma-db"
 database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"
+
+[vars]
+SIGMA_CHAIN_ID = "8217"
+SIGMA_MAX_PROOF_BYTES = "1073741824"
+SIGMA_MIN_SESSION_SECONDS = "60"
+SIGMA_MIN_QUALITY_BPS = "7000"
