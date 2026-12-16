@@ -84,4 +84,7 @@ assert.match(payoutWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6
 assert.match(pagesWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"/);
 assert.match(payoutAdapter,/conversionFeeMicrousd/);
 console.log("PASS SIGMA Pages and payout Worker D1 bindings target sigma-db");
-\nassert.match(feeMigration,/fee_quote_expires_at/);\nassert.match(payoutAdapter,/feeQuoteExpiresAt/);\nassert.match(musdWorker,/fee_quote_expires_at/);\n
+
+assert.match(feeMigration,/fee_quote_expires_at/);
+assert.match(payoutAdapter,/feeQuoteExpiresAt/);
+assert.match(musdWorker,/fee_quote_expires_at/);
