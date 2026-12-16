@@ -21,11 +21,11 @@ const apiUrl=path=>API_BASE+path;
   const first=panel.querySelector(".panel-heading");if(first)first.insertAdjacentElement("afterend",note);else panel.prepend(note);
  }
  addReferenceNote(".usdt-reward-panel","data-sigma-reference-economics","SIGMA / mUSD mining reference",
-  "Initial schedule: 50 SIGMA = 1.000000 MetaMask USD (mUSD) = 1 GiB (1,073,741,824 bytes) of independently verified network delivery. The initial reference is 0.020000 mUSD per SIGMA. Both reference allocation and SIGMA emission halve together.");
+  "Initial schedule: 1 SIGMA = 1,000 MetaMask USD (mUSD) + 1,000 USDT reference = 1 GiB (1,073,741,824 bytes) of independently verified network delivery. The initial reference is 1,000 mUSD and 1,000 USDT reference per SIGMA. Reference amounts are not funded balances or automatic transfers.");
  addReferenceNote("#view-mining .token-layout","data-sigma-reference-economics","Mining reward reference",
-  "50 SIGMA and 1.000000 mUSD per verified GiB at the initial emission rate. mUSD is settled separately on Linea; this Kaia mining contract records a reference calculation only and does not transfer mUSD. Actual payouts require a funded, activated Linea payout service.");
+  "1 SIGMA, 1,000 mUSD reference and 1,000 USDT reference per verified GiB. mUSD is settled separately on Linea; this Kaia mining contract records a reference calculation only and does not transfer mUSD. Actual payouts require a funded, activated Linea payout service.");
  addReferenceNote("#view-musd article.panel","data-sigma-reference-economics","Mining-to-payout reference",
-  "Initial conversion: 1 verified GiB corresponds to 50 SIGMA and a 1.000000 mUSD reference allocation. The payout service remains separately gated by verified funded rewards, wallet registration, a valid fee quote and a funded Linea treasury.");
+  "Initial target: 1 verified GiB corresponds to 1 SIGMA, 1,000 mUSD reference and 1,000 USDT reference. The payout service remains separately gated by verified funded rewards, wallet registration, a valid fee quote and a funded Linea treasury.");
  if(amount)amount.addEventListener("input",render);
  async function refresh(){
   if(!f.status)return;
