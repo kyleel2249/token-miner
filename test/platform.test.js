@@ -328,3 +328,17 @@ assert.match(navigation,/id==="view-staking"/);
 assert.match(navigationStyles,/\.mobile-page-dock/);
 assert.match(navigationStyles,/safe-area-inset-bottom/);
 console.log("PASS four-page navigation, mobile dock, browser history and retained mining modules");
+
+const appConfigSource=fs.readFileSync("web/config.js","utf8");
+assert.match(appConfigSource,/apiBaseUrl: "https:\/\/token-miner\.pages\.dev"/);
+const walletAppSource=fs.readFileSync("web/app.js","utf8");
+assert.match(walletAppSource,/referenceUsdtMicros/);
+assert.match(walletAppSource,/wallet_switchEthereumChain/);
+assert.match(walletAppSource,/ethers.parseEther\("1"\)/);
+assert.match(fs.readFileSync("web/reward-values.js","utf8"),/1,000 USDT reference/);
+const corsMiddleware=fs.readFileSync("functions/_middleware.js","utf8");
+assert.match(corsMiddleware,/capacitor:\/\/localhost/);
+assert.match(corsMiddleware,/Access-Control-Allow-Origin/);
+assert.match(navigation,/data-view=\\\"staking\\\"/);
+assert.match(navigation,/Connect MetaMask/);
+console.log("PASS Android API origin, MetaMask handoff, five destinations and revised mining economics");
