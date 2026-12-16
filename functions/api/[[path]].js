@@ -153,6 +153,7 @@ async function attestNetworkTask(request,env) {
  if(!Number.isInteger(durationSeconds)||durationSeconds<Number(env.SIGMA_MIN_SESSION_SECONDS||60)||durationSeconds>86400)return fail("Network session duration is below the policy threshold.");
  if(!Number.isInteger(qualityBps)||qualityBps<Number(env.SIGMA_MIN_QUALITY_BPS||7000)||qualityBps>10000)return fail("Network quality is below the policy threshold.");
  if(!Number.isSafeInteger(observedAt)||Math.abs(now()-observedAt)>300)return fail("Network measurement is stale.");
+ if(observedAt<Number(task.issued_at)||durationSeconds>observedAt-Number(task.issued_at))return fail("Network session duration exceeds the issued task age.");
  let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
  const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  if(!evidenceHosts.size)return fail("Trusted network evidence hosts are not configured.",503);
@@ -160,7 +161,11 @@ async function attestNetworkTask(request,env) {
  const allow=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  const receipts=Array.isArray(body.auditorReceipts)?body.auditorReceipts:[];
  if(receipts.length<2||receipts.length>4)return fail("Two to four independent auditor signatures are required.");
- const receipt={chainId:config.chainId,tokenAddress:config.tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
+ if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)return fail("Network proof signer and SIGMA token are not configured.",503);
+ const chainId=Number(env.SIGMA_CHAIN_ID||8217);
+ if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
+ const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
+ const receipt={chainId,tokenAddress,taskId,wallet,verifiedBytes,durationSeconds,qualityBps,evidenceRef,observedAt};
  const message=networkReceiptMessage(receipt),seen=new Set(),checked=[];
  for(const item of receipts){
   let auditor;try{auditor=getAddress(String(item.auditor||""));}catch{return fail("Invalid auditor address.");}
@@ -169,10 +174,6 @@ async function attestNetworkTask(request,env) {
   if(recovered!==auditor)return fail("Auditor signature does not match the receipt.",403);
   seen.add(auditor.toLowerCase());checked.push({auditor,signature:String(item.signature)});
  }
- if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)return fail("Network proof signer and SIGMA token are not configured.",503);
- const chainId=Number(env.SIGMA_CHAIN_ID||8217);
- if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
- const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
  const rpcUrl=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
