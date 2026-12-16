@@ -6,7 +6,7 @@
 <title>SIGMA — Kaia Mining Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="app-shell">
@@ -67,7 +67,7 @@
 <section class="view" id="view-contracts">
 <div class="page-heading"><div><div class="eyebrow">DEPLOYMENT · CONTRACT ADDRESSES</div><h1>SIGMA <em>contracts.</em></h1><p>Deploy contracts on Kairos for testing or Kaia Mainnet after review.</p></div></div>
 <div class="notice-card"><strong>Deployment warning</strong><p>Contract deployment is an on-chain action that spends KAIA. Verify the selected chain and review constructor parameters before confirming.</p></div>
-<div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped proof-of-work issuance and halving schedule.</p><label for="token">Token address</label><input id="token" placeholder="0x…"><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><label for="pool">Pool address</label><input id="pool" placeholder="0x…"><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
+<div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped proof-of-work issuance and halving schedule.</p><p>The token address is configured in Proof-of-work mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
 </section>
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Proof-of-Work · SIGMA v1.1.0</span></footer>
 </main></div>
