@@ -45,24 +45,26 @@ const { ethers, compile } = require("../scripts/common");
       verifiedBytes: bytes, durationSeconds: 60, qualityBps: quality, issuedAt,
       expiresAt: issuedAt + 300n, nonce };
     const signature = await owner.signTypedData(domain, types, proof);
-    await (await token.connect(user).submitNetworkProof(proof, ownerAddress, signature)).wait();
+    const tx = await token.connect(user).submitNetworkProof(proof, ownerAddress, signature);
+    const receipt = await tx.wait();
+    const event = receipt.logs.map(log => { try { return token.interface.parseLog(log); } catch { return null; } })
+      .find(parsed => parsed?.name === "NetworkContributionMined");
+    assert.ok(event, "mining event must be emitted");
     nonce++;
-    return proof;
+    return { proof, referenceMusdMicros: event.args.referenceMusdMicros };
   };
   await assert.rejects(token.mine(1n), /CPU mining disabled/);
   await assert.rejects(token.mineFor(ownerAddress, 1n), /CPU mining disabled/);
   await assert.rejects(token.mineWithSig(ownerAddress, 1n, 0n, 0n, "0x"), /CPU mining disabled/);
   await assert.rejects(mineNetwork(ownerAddress, gib, 6000), /quality below threshold/);
-  await mineNetwork(ownerAddress, gib);
-  assert.equal(await token.balanceOf(ownerAddress), unit("50"));
+  const firstMined = await mineNetwork(ownerAddress, gib);\n  assert.equal(firstMined.referenceMusdMicros, 1_000_000n);\n  assert.equal(await token.balanceOf(ownerAddress), unit("50"));
   assert.equal(await token.totalVerifiedBytes(), gib);
   const replayBlock = await provider.getBlock("latest");
   const replayProof = { taskId: ethers.keccak256(ethers.toUtf8Bytes("replay")), miner: ownerAddress,
     verifiedBytes: gib, durationSeconds: 60, qualityBps: 9000,
     issuedAt: BigInt(replayBlock.timestamp), expiresAt: BigInt(replayBlock.timestamp + 300), nonce: 0n };
   await assert.rejects(token.connect(user).submitNetworkProof(replayProof, ownerAddress, "0x"), /invalid network nonce/);
-  await mineNetwork(ownerAddress, gib);
-  assert.equal(await token.currentReward(), unit("25"));
+  const halvingMined = await mineNetwork(ownerAddress, gib);\n  assert.equal(halvingMined.referenceMusdMicros, 500_000n);\n  assert.equal(await token.currentReward(), unit("25"));
   assert.equal(await token.referenceMusdMicrosForBytes(gib), 500_000n);
   assert.equal(await token.referenceMusdMicrosForReward(unit("25")), 500_000n);
   await mineNetwork(ownerAddress, gib);
