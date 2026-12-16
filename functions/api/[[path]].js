@@ -105,7 +105,7 @@ async function attestNetworkTask(request,env) {
  if(![8217,1001].includes(chainId))return fail("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
  const tokenAddress=walletAddress(env.SIGMA_TOKEN_ADDRESS);
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
- const nonceInit=await env.SIGMA_DB.prepare("INSERT OR IGNORE INTO network_wallet_nonces (wallet,next_nonce) VALUES (?,0)").bind(wallet).run();
+ await env.SIGMA_DB.prepare("INSERT OR IGNORE INTO network_wallet_nonces (wallet,next_nonce) VALUES (?,0)").bind(wallet).run();
  const nonceRow=await env.SIGMA_DB.prepare("UPDATE network_wallet_nonces SET next_nonce=next_nonce+1 WHERE wallet=? RETURNING next_nonce-1 AS nonce").bind(wallet).first();
  if(!nonceRow)return fail("Could not allocate a unique network proof nonce.",503);
  const issuedAt=now(),expiresAt=issuedAt+300;
