@@ -13,13 +13,13 @@
       let gasless = false;
       try { await c.eip712Domain(); gasless = true; }
       catch (e) { if (e.code !== "BAD_DATA" && e.code !== "CALL_EXCEPTION") throw e; }
-      return { kind: "Collective", gasless, contract: c, address,
+      return { kind: "SIGMA", gasless, contract: c, address,
         challenge: () => c.challenge(), target: () => c.difficultyTarget(), reward: () => c.currentReward(),
         submit: nonce => ["mine", [nonce]] };
     } catch (e) {
       if (e.code !== "BAD_DATA" && e.code !== "CALL_EXCEPTION") throw e;
     }
-    return null; // only Collective (CLT) MineToken contracts are supported
+    return null; // only SIGMA (SIGMA) MineToken contracts are supported
   }
   // EIP-712 message a miner signs so a relayer can submit (and be paid for) their solution
   const GASLESS_TYPES = { Mine: [
