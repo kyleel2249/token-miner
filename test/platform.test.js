@@ -212,7 +212,7 @@ assert.match(economicsContract,/_mint\(address\(this\), FIXED_MAX_SUPPLY\)/);
 assert.match(economicsContract,/_transfer\(address\(this\), proof\.miner, reward\)/);
 assert.match(economicsContract,/miningReserveRemaining/);
 assert.doesNotMatch(economicsContract,/function mint\(/);
-assert.match(economicsDeploy,/MAX_SUPPLY is permanently fixed at 21,000,000/);
+assert.match(economicsDeploy,/maximum supply is permanently fixed at 21,000,000/);
 assert.match(economicsDeploy,/setBandwidthSilo/);
 assert.match(economicsDeploy,/setVerifier/);
 assert.match(economicsDoc,/Stablecoin settlement is separate/);
