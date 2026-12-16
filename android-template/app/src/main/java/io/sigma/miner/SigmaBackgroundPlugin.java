@@ -12,14 +12,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class SigmaBackgroundPlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
-        String status = call.getString("status", "Network task active");
-        String amount = call.getString("amountMined", "0");
         Intent intent = new Intent(getContext(), SigmaForegroundService.class);
         intent.setAction(SigmaForegroundService.ACTION_START);
-        intent.putExtra(SigmaForegroundService.EXTRA_STATUS, status);
-        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT, amount);
-        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT_ATOMS, call.getString("amountAtoms", "0"));
-        intent.putExtra(SigmaForegroundService.EXTRA_LAST_BLOCK, call.getString("lastScannedBlock", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_STATUS, call.getString("status", "Network task pending"));
         intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT_ATOMS, call.getString("amountAtoms", "0"));
         intent.putExtra(SigmaForegroundService.EXTRA_TOKEN, call.getString("tokenAddress", ""));
         intent.putExtra(SigmaForegroundService.EXTRA_WALLET, call.getString("walletAddress", ""));
@@ -33,12 +28,11 @@ public class SigmaBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void update(PluginCall call) {
-        String status = call.getString("status", "Monitoring");
-        String amount = call.getString("amountMined", "0");
         Intent intent = new Intent(getContext(), SigmaForegroundService.class);
         intent.setAction(SigmaForegroundService.ACTION_UPDATE);
-        intent.putExtra(SigmaForegroundService.EXTRA_STATUS, status);
-        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT, amount);
+        intent.putExtra(SigmaForegroundService.EXTRA_STATUS, call.getString("status", "Monitoring"));
+        intent.putExtra(SigmaForegroundService.EXTRA_AMOUNT_ATOMS, call.getString("amountAtoms", "0"));
+        intent.putExtra(SigmaForegroundService.EXTRA_LAST_BLOCK, call.getString("lastScannedBlock", "0"));
         ContextCompat.startForegroundService(getContext(), intent);
         call.resolve();
     }
