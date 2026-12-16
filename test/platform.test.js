@@ -283,3 +283,10 @@ console.log("PASS Cloudflare deployment preflight includes app and Pages Functio
 assert.match(relayerSource,/executionGasLimit = estimate \+ estimate \/ 5n/);
 assert.match(relayerSource,/executionGasLimit > maxForwardGas/);
 console.log("PASS relayer gas cap includes its execution safety margin");
+
+const envExample=fs.readFileSync(".env.example","utf8");
+assert.doesNotMatch(envExample,/^(THREADS|RELAYER_TOKENS|RELAYER_MIN_FEE_BPS|MINER_PRIVATE_KEY|MINER_FEE_BPS|MINER_MAX_FEE_BPS)=/m);
+assert.match(envExample,/RELAYER_POOLS=/);
+assert.match(envExample,/RELAYER_MAX_FORWARD_GAS=600000/);
+assert.match(envExample,/RELAYER_MAX_PER_MINUTE=60/);
+console.log("PASS environment template contains only supported network-mining and staking-relayer settings");
