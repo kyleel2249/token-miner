@@ -65,7 +65,7 @@ const apiUrl=path=>API_BASE+path;
   async function refreshRegistrationStatus() {
     if (!wallet) return;
     try {
-      const response = await fetch(apiUrl("/api/payouts/musd/wallet?wallet=" + encodeURIComponent(wallet), { cache: "no-store" });
+      const response = await fetch(apiUrl("/api/payouts/musd/wallet?wallet=" + encodeURIComponent(wallet)), { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Registration status unavailable.");
       if (result.registered) {
@@ -98,7 +98,7 @@ const apiUrl=path=>API_BASE+path;
           type: "ERC20", options: { address: TOKEN, symbol: "MUSD", decimals: Number(MUSD.decimals || 6) }
         }});
       } catch {}
-      const challengeResponse = await fetch(apiUrl("/api/payouts/musd/challenge", {
+      const challengeResponse = await fetch(apiUrl("/api/payouts/musd/challenge"), {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ wallet, chainId: CHAIN_ID })
       });
@@ -108,7 +108,7 @@ const apiUrl=path=>API_BASE+path;
         method: "personal_sign",
         params: ["0x" + Array.from(new TextEncoder().encode(challenge.message), b => b.toString(16).padStart(2, "0")).join(""), wallet]
       });
-      const saved = await fetch(apiUrl("/api/payouts/musd/wallet", {
+      const saved = await fetch(apiUrl("/api/payouts/musd/wallet"), {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ wallet, challengeId: challenge.challengeId, signature })
       });
