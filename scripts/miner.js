@@ -44,6 +44,7 @@ async function main() {
   const wallet = signer(), address = await wallet.getAddress();
   await require("./chains").verifyChain(wallet.provider);
   const token = new ethers.Contract(env("TOKEN_ADDRESS"), compile().MineToken.abi, wallet);
+  if (await token.name() !== "Collective" || await token.symbol() !== "CLT") throw new Error("Only Collective (CLT) can be mined by this application.");
   const threads = Number(process.env.THREADS) || Math.max(1, os.cpus().length - 1);
   console.log(`Mining as ${address} on ${threads} threads. Ctrl+C to stop.`);
   for (;;) {

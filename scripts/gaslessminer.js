@@ -18,6 +18,7 @@ async function mineGasless({ wallet, relayerUrl, token, feeBps = 1000, maxFeeBps
   while (claimed < rounds && !signal?.aborted && failures < 5) {
     try {
       const info = await api(`${base}/info?token=${token}`);
+      if (info.name !== "Collective" || ![8217, 1001].includes(Number(info.chainId))) throw new Error("Gasless mining supports only Collective (CLT) on Kaia/Kairos.");
       if (BigInt(info.reward) === 0n) { log("Supply fully mined."); break; }
       // Never pay more than we chose, whatever the relayer advertises
       const fee = Math.max(feeBps, info.minFeeBps);

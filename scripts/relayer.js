@@ -6,7 +6,7 @@ const { ethers } = require("ethers");
 const MAX_FEE_BPS = 5000;
 const ABI = [
   "function challenge() view returns (bytes32)", "function difficultyTarget() view returns (uint256)",
-  "function currentReward() view returns (uint256)", "function name() view returns (string)",
+  "function currentReward() view returns (uint256)", "function name() view returns (string)", "function symbol() view returns (string)",
   "function mineWithSig(address,uint256,uint256,uint256,bytes)",
   "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
 ];
@@ -19,7 +19,7 @@ const FORWARDER_ABI = [
   "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
 ];
 const POOL_ABI = [
-  "function trustedForwarder() view returns (address)",
+  "function trustedForwarder() view returns (address)", "function stakeToken() view returns (address)", "function rewardToken() view returns (address)",
   "function stake(uint256)", "function stakeWithPermit(uint256,uint256,uint8,bytes32,bytes32)", "function withdraw(uint256)",
   "function claim()", "function fund(uint256,uint256)", "function fundWithPermit(uint256,uint256,uint256,uint8,bytes32,bytes32)",
 ];
@@ -28,7 +28,8 @@ const SPONSORED = new Set(["stake", "stakeWithPermit", "withdraw", "claim", "fun
 
 function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForwardGas = 600000n, minBalance = 0n, maxGas = 400000n, maxPerMinerPerHour = 120,
   maxPerMinute = 60, maxDeadlineSeconds = 3600, now = () => Date.now() }) {
-  if (!tokens.length && !pools.length) throw new Error("Configure RELAYER_TOKENS and/or RELAYER_POOLS");
+  if (!tokens.length && !pools.length) throw new Error("Configure the Collective RELAYER_TOKENS and/or RELAYER_POOLS address.");
+  if (tokens.length > 1 || pools.length > 1) throw new Error("Collective relayer accepts only one CLT token and one CLT pool.");
   const allowed = new Map(tokens.map(t => [ethers.getAddress(t), new ethers.Contract(t, ABI, wallet)]));
   const poolIface = new ethers.Interface(POOL_ABI);
   const allowedPools = new Map(pools.map(a => [ethers.getAddress(a), new ethers.Contract(a, POOL_ABI, wallet)]));
@@ -38,6 +39,10 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
     const key = ethers.getAddress(addr), pool = allowedPools.get(key);
     if (!pool) throw bad(403, "Pool is not sponsored by this relayer");
     if (!forwarders.has(key)) {
+      const [stakeAddress, rewardAddress] = await Promise.all([pool.stakeToken(), pool.rewardToken()]);
+      if (stakeAddress.toLowerCase() !== rewardAddress.toLowerCase()) throw bad(422, "Pool must stake and reward only Collective (CLT).");
+      const clt = new ethers.Contract(stakeAddress, ["function name() view returns(string)", "function symbol() view returns(string)"], wallet);
+      if (await clt.name() !== "Collective" || await clt.symbol() !== "CLT") throw bad(422, "Pool is not a Collective (CLT) pool.");
       const f = await pool.trustedForwarder();
       if (f === ethers.ZeroAddress) throw bad(422, "Pool has no trusted forwarder");
       forwarders.set(key, new ethers.Contract(f, FORWARDER_ABI, wallet));
@@ -62,11 +67,16 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
     if (!c) throw bad(403, "Token is not sponsored by this relayer");
     return c;
   };
+  async function assertCollective(c) {
+    if (await c.name() !== "Collective" || await c.symbol() !== "CLT") throw bad(403, "Only Collective (CLT) is supported.");
+  }
 
   async function info(addr) {
     const c = token(addr);
+    await assertCollective(c);
     const [challenge, target, reward, domain, network] = await Promise.all([
       c.challenge(), c.difficultyTarget(), c.currentReward(), c.eip712Domain(), wallet.provider.getNetwork()]);
+    if (Number(network.chainId) !== 8217 && Number(network.chainId) !== 1001) throw bad(403, "Collective relayer only supports Kaia and Kairos.");
     return { token: await c.getAddress(), relayer: await wallet.getAddress(), chainId: Number(network.chainId),
       name: domain[1], version: domain[2], challenge, target: target.toString(), reward: reward.toString(),
       minFeeBps, maxFeeBps: MAX_FEE_BPS };
@@ -74,6 +84,9 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
 
   async function relay(body) {
     const c = token(body?.token);
+    await assertCollective(c);
+    const [chain] = await Promise.all([wallet.provider.getNetwork()]);
+    if (![8217n, 1001n].includes(chain.chainId)) throw bad(403, "Collective relayer only supports Kaia and Kairos.");
     if (!ethers.isAddress(body.miner || "")) throw bad(400, "Invalid miner address");
     if (!/^\d{1,78}$/.test(String(body.nonce))) throw bad(400, "Invalid nonce");
     if (!/^\d{1,5}$/.test(String(body.feeBps))) throw bad(400, "Invalid feeBps");
@@ -113,6 +126,8 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
   async function forward(body) {
     const q = body?.request;
     if (!q || typeof q !== "object") throw bad(400, "Missing request");
+    const network = await wallet.provider.getNetwork();
+    if (network.chainId !== 8217n && network.chainId !== 1001n) throw bad(403, "Collective relayer only supports Kaia and Kairos.");
     const f = await forwarderFor(q.to);
     if (!ethers.isAddress(q.from || "")) throw bad(400, "Invalid from address");
     if (String(q.value) !== "0") throw bad(400, "Value transfers are not sponsored");
@@ -183,6 +198,7 @@ if (require.main === module) (async () => {
   const wallet = signer(process.env.RELAYER_PRIVATE_KEY ? "RELAYER_PRIVATE_KEY" : "PRIVATE_KEY");
   const list = v => (process.env[v] || "").split(",").map(s => s.trim()).filter(Boolean);
   const tokens = list("RELAYER_TOKENS"), pools = list("RELAYER_POOLS");
+  if (tokens.length > 1 || pools.length > 1) throw new Error("Configure only one Collective token and one Collective pool.");
   const relayer = createRelayer({ wallet, tokens, pools, minFeeBps: Number(process.env.RELAYER_MIN_FEE_BPS || 0),
     minBalance: ethers.parseEther(process.env.RELAYER_MIN_BALANCE || "0"),
     maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120) });
