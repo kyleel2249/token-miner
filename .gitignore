@@ -3,3 +3,8 @@ node_modules
 dist
 cache
 artifacts
+
+# Capacitor-generated native Android build output
+android/.gradle/
+android/local.properties
+android/**/build/
