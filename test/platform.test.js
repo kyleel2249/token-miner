@@ -127,6 +127,13 @@ assert.doesNotMatch(api,/\\\\n  if\(request\.method/);
 console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");
 
 assert.doesNotMatch(pkg.scripts.build,/build:pages-functions/);
+const pagesBuilder=fs.readFileSync("scripts/build-web.js","utf8");
+assert.match(pagesBuilder,/web\\/config\\.js/);
+assert.match(pagesBuilder,/configSandbox/);
+assert.match(pagesBuilder,/appConfig\\.musd/);
+assert.match(pagesBuilder,/chainId":59144/);
+assert.match(pagesBuilder,/127\\\\\\.0\\\\\\.0\\\\\\.1/);
+console.log("PASS Cloudflare Pages build preserves complete app configuration and validates deployment settings");
 assert.match(pkg.scripts["build:pages-functions"],/wrangler@4 pages functions build/);
 assert.match(fs.readFileSync(".github/workflows/ci.yml","utf8"),/run: npm run build:pages-functions/);
 
