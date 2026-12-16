@@ -429,7 +429,7 @@ assert.match(marketApi,/transactions\?\.h24/);
 assert.match(marketApi,/minimumLiquidity/);
 assert.match(marketApi,/minimumVolume/);
 assert.match(marketApi,/minimumTrades/);
-assert.match(marketApi,/const price=median\(prices\)/);
+assert.match(marketApi,/price=median\(prices\)/);
 assert.match(marketApi,/deviationBps>maxDeviationBps/);
 assert.match(marketApi,/No Kaia SIGMA pool currently meets/);
 assert.match(marketApi,/Indicative market conversions only/);
