@@ -7,10 +7,12 @@
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
-    "build": "node scripts/build-web.js",
-    "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
+    "build": "npm run check && node scripts/build-web.js",
+    "deploy:cloudflare": "npm run build && npx wrangler@4 --config wrangler.toml pages deploy dist --project-name token-miner --branch main",
     "relayer": "node scripts/relayer.js",
-    "mine:gasless": "node scripts/gaslessminer.js"
+    "mine:gasless": "node scripts/gaslessminer.js",
+    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check scripts/build-web.js && node --check functions/api/[[path]].js && node --check test/platform.test.js && npm test",
+    "dev": "npm run build && npx wrangler@4 --config wrangler.toml pages dev dist"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
@@ -25,6 +27,6 @@
     "hardhat": "2.26.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=20.0.0"
   }
 }
