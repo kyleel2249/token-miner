@@ -106,6 +106,7 @@ assert.match(androidBuildScript,/assembleDebug/);
 assert.match(androidBuildScript,/MAVEN_CENTRAL_MIRROR/);
 assert.match(androidBuildScript,/mavenCentral\(\)/);
 assert.match(androidBuildScript,/max-workers=2/);
+assert.match(androidBuildScript,/\(\\\.[A-Za-z\]/);
 assert.match(androidWorkflow,/npm run android:build/);
 assert.match(androidWorkflow,/actions\/upload-artifact@v4/);
 assert.match(androidWorkflow,/softprops\/action-gh-release@v2/);
