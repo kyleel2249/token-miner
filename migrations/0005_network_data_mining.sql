@@ -53,3 +53,5 @@ CREATE TABLE IF NOT EXISTS network_proofs (
  created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_network_proofs_wallet ON network_proofs(wallet,created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_network_proofs_active_nonce ON network_proofs(wallet,nonce) WHERE status IN ('signed','submitted');
