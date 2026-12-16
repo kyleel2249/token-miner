@@ -1,30 +1,32 @@
 (()=>{
  const $=id=>document.getElementById(id),amount=$("usdtPreviewAmount");
- if(!amount)return;
  const f={kaia:$("usdtKaiaEquivalent"),sigma:$("usdtSigmaEquivalent"),rk:$("usdtKaiaRate"),rs:$("usdtSigmaRate"),status:$("rewardPriceStatus"),stamp:$("rewardPriceTimestamp")};
  let prices=null;
  const fmt=n=>Number.isFinite(n)?new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(n):"Unavailable";
  function render(){
+  if(!amount)return;
   const v=Number(amount.value),ok=Number.isFinite(v)&&v>=0&&v<=1e12;
   f.kaia.textContent=ok&&prices?.kaia?.perUsdt?fmt(v*prices.kaia.perUsdt):"Unavailable";
   f.sigma.textContent=ok&&prices?.sigma?.perUsdt?fmt(v*prices.sigma.perUsdt):"Unavailable";
  }
- amount.addEventListener("input",render);
- const panel=document.querySelector(".usdt-reward-panel");
- if(panel&&!panel.querySelector("[data-sigma-reference-economics]")){
-  const note=document.createElement("div");note.className="notice-card";note.dataset.sigmaReferenceEconomics="true";
-  const heading=document.createElement("strong");heading.textContent="SIGMA mining reference economics";
-  const detail=document.createElement("p");detail.textContent="50 SIGMA = USD 1,000,000 reference accounting = 1 GiB (1,073,741,824 bytes) of independently verified network delivery. This is a fixed protocol accounting reference, not SIGMA's market price, a fiat peg, a funded reserve, a redeemable balance or a payout promise.";
+ function addReferenceNote(selector,marker,headingText,bodyText){
+  const panel=document.querySelector(selector);
+  if(!panel||panel.querySelector("["+marker+"]"))return;
+  const note=document.createElement("div");note.className="notice-card";note.setAttribute(marker,"true");
+  const heading=document.createElement("strong");heading.textContent=headingText;
+  const detail=document.createElement("p");detail.textContent=bodyText;
   note.append(heading,detail);
   const first=panel.querySelector(".panel-heading");if(first)first.insertAdjacentElement("afterend",note);else panel.prepend(note);
  }
- const miningNote=document.querySelector("#view-mining .notice-card");
- if(miningNote&&!miningNote.querySelector("[data-sigma-reference-economics]")){
-  const detail=document.createElement("p");detail.dataset.sigmaReferenceEconomics="true";
-  detail.textContent="Reference economics: 50 SIGMA per verified GiB, corresponding to USD 1,000,000 of non-redeemable protocol reference accounting per GiB. The reference amount is not market value or a user cash reward.";
-  miningNote.append(detail);
- }
+ addReferenceNote(".usdt-reward-panel","data-sigma-reference-economics","SIGMA / mUSD mining reference",
+  "Initial schedule: 50 SIGMA = 1.000000 MetaMask USD (mUSD) = 1 GiB (1,073,741,824 bytes) of independently verified network delivery. The initial reference is 0.020000 mUSD per SIGMA. Both reference allocation and SIGMA emission halve together.");
+ addReferenceNote("#view-mining .token-layout","data-sigma-reference-economics","Mining reward reference",
+  "50 SIGMA and 1.000000 mUSD per verified GiB at the initial emission rate. mUSD is settled separately on Linea; this Kaia mining contract records a reference calculation only and does not transfer mUSD. Actual payouts require a funded, activated Linea payout service.");
+ addReferenceNote("#view-musd article.panel","data-sigma-reference-economics","Mining-to-payout reference",
+  "Initial conversion: 1 verified GiB corresponds to 50 SIGMA and a 1.000000 mUSD reference allocation. The payout service remains separately gated by verified funded rewards, wallet registration, a valid fee quote and a funded Linea treasury.");
+ if(amount)amount.addEventListener("input",render);
  async function refresh(){
+  if(!f.status)return;
   f.status.textContent="Refreshing market rates…";
   try{
    const r=await fetch("/api/prices",{headers:{accept:"application/json"},cache:"no-store"}),d=await r.json();
@@ -38,5 +40,5 @@
    f.rk.textContent="Unavailable";f.rs.textContent="Unavailable";render();
   }
  }
- refresh();setInterval(refresh,60000);
+ if(f.status){refresh();setInterval(refresh,60000);}
 })();
