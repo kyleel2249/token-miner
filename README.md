@@ -22,7 +22,7 @@ KAIA pays deployment, mining and normal transaction gas. Browser mining currentl
 ```bash
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
-git checkout sigma-datax-platform
+git checkout kaia-collective-only
 npm install
 cp .env.example .env
 npm test
