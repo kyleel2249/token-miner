@@ -79,7 +79,7 @@ contract SigmaBandwidthSilo is Ownable, ReentrancyGuard {
     function cancelBandwidthRequest(bytes32 requestId, bytes32 reason) external nonReentrant {
         BandwidthRequest storage r = requests[requestId];
         require(r.requester != address(0) && r.status == 0, "request not pending");
-        require(msg.sender == r.requester || msg.sender == owner() || operators[msg.sender], "not request authority");
+        require(msg.sender == owner() || operators[msg.sender], "not silo operator");
         r.status = 2;
         totalPendingBytes -= r.bytesRequested;
         availableBytes[r.requester] += r.bytesRequested;
