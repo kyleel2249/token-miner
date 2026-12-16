@@ -2,7 +2,7 @@
 (function (root) {
   const ABI = [
     "function challenge() view returns (bytes32)", "function difficultyTarget() view returns (uint256)",
-    "function currentReward() view returns (uint256)", "function mine(uint256)",
+    "function currentReward() view returns (uint256)", "function name() view returns (string)", "function symbol() view returns (string)", "function mine(uint256)",
     "function mineFor(address,uint256)", "function mineWithSig(address,uint256,uint256,uint256,bytes)",
     "function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])",
     "function getChallengeNumber() view returns (bytes32)", "function getMiningTarget() view returns (uint256)",
