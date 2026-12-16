@@ -219,5 +219,31 @@ const { solve } = require("../scripts/miner");
   assert.equal((await live.done).stopped, true); ok("supervisor stops the miner cleanly on request");
   const missing = await supervise({ command: "/no/such/miner", args: [], log: () => {} }).done;
   assert(missing.error); ok("missing miner binary reported, not retried forever");
+  // ---- bundled RPC selection and pool defaults/failover ----
+  const { resolveRpc, ensureRpc } = require("../scripts/chains");
+  const rp = CHAINS.etc.rpcs, answer = id => ({ ok: true, json: async () => ({ result: "0x" + id.toString(16) }) });
+  const mock = map => async url => { const v = map[url]; if (!v) throw new Error("unreachable"); return v; };
+  assert.equal(await resolveRpc("etc", { fetchFn: mock({ [rp[1]]: answer(1), [rp[2]]: answer(61) }) }), rp[2]);
+  ok("RPC selection skips dead and wrong-chain endpoints and picks the first correct one");
+  await assert.rejects(resolveRpc("ethw", { fetchFn: mock({ [CHAINS.ethw.rpcs[0]]: answer(61) }) }), /chain ID 10001/);
+  await assert.rejects(resolveRpc("etc", { fetchFn: mock({}) }), /Set RPC_URL/); ok("clear error when no bundled RPC is usable");
+  const env1 = { CHAIN: "etc" };
+  await ensureRpc(env1, { fetchFn: mock({ [rp[0]]: answer(61) }), log: () => {} });
+  assert.equal(env1.RPC_URL, rp[0]);
+  const env2 = { CHAIN: "etc", RPC_URL: "http://mine" };
+  await ensureRpc(env2, { fetchFn: mock({}) }); assert.equal(env2.RPC_URL, "http://mine"); ok("your own RPC_URL always wins over the bundled list");
+  assert(!CHAINS.etc.testnet && !CHAINS.ethw.testnet && CHAINS.mordor.testnet); ok("ETC and ETHW are mainnets; the testnet is opt-in only");
+
+  const defaults = buildCommand({ path: "/m", wallet: waddr, coin: "etc", miner: "trex" });
+  assert.equal(defaults.variants.length, CHAINS.etc.pools.length);
+  assert(defaults.variants[0].args.includes("stratum+tcp://etc.2miners.com:1010"));
+  assert(buildCommand({ path: "/m", wallet: waddr, coin: "ethw", miner: "lolminer" }).variants[0].args.includes("ethw.2miners.com:2020"));
+  ok("bundled pools are used when POOL is empty");
+  const seen = [], { EventEmitter } = require("events");
+  const fakeSpawn = (cmd, a) => { seen.push(a); const c = new EventEmitter(); c.kill = () => {}; setImmediate(() => c.emit("exit", 1, null)); return c; };
+  await supervise({ command: "x", args: [], variants: defaults.variants.slice(0, 2), spawnFn: fakeSpawn, maxRestarts: 3, backoffMs: 1, log: () => {} }).done;
+  const poolOf = a => a.find(x => x.includes("2miners.com"));
+  assert.deepEqual(seen.map(poolOf), ["stratum+tcp://etc.2miners.com:1010", "stratum+tcp://us-etc.2miners.com:1010",
+    "stratum+tcp://etc.2miners.com:1010", "stratum+tcp://us-etc.2miners.com:1010"]); ok("miner fails over to the next pool after each crash");
   process.exit(0);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

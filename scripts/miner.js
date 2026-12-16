@@ -40,6 +40,7 @@ function solve({ challenge, address, target, threads, isStale, onHashes }) {
 
 async function main() {
   const { compile, env, signer, send } = require("./common");
+  await require("./chains").ensureRpc();
   const wallet = signer(), address = await wallet.getAddress();
   await require("./chains").verifyChain(wallet.provider);
   const token = new ethers.Contract(env("TOKEN_ADDRESS"), compile().MineToken.abi, wallet);

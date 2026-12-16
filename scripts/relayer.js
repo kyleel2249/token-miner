@@ -177,17 +177,18 @@ function startServer(relayer, { port = 8787, host = "127.0.0.1", corsOrigin = ""
 
 module.exports = { createRelayer, startServer, MAX_FEE_BPS };
 
-if (require.main === module) {
+if (require.main === module) (async () => {
   const { env, signer } = require("./common");
+  await require("./chains").ensureRpc();
   const wallet = signer(process.env.RELAYER_PRIVATE_KEY ? "RELAYER_PRIVATE_KEY" : "PRIVATE_KEY");
   const list = v => (process.env[v] || "").split(",").map(s => s.trim()).filter(Boolean);
   const tokens = list("RELAYER_TOKENS"), pools = list("RELAYER_POOLS");
   const relayer = createRelayer({ wallet, tokens, pools, minFeeBps: Number(process.env.RELAYER_MIN_FEE_BPS || 0),
     minBalance: ethers.parseEther(process.env.RELAYER_MIN_BALANCE || "0"),
     maxPerMinerPerHour: Number(process.env.RELAYER_MAX_PER_MINER_HOUR || 120) });
-  require("./chains").verifyChain(wallet.provider)
+  await require("./chains").verifyChain(wallet.provider)
     .then(() => startServer(relayer, { port: Number(process.env.RELAYER_PORT || 8787), host: process.env.RELAYER_HOST || "127.0.0.1",
       corsOrigin: process.env.RELAYER_CORS_ORIGIN || "" }))
     .then(async s => console.log(`Relayer ${await relayer.address()} sponsoring ${tokens.length} token(s) and ${pools.length} pool(s) on port ${s.address().port}`))
     .catch(e => { console.error(e.message); process.exit(1); });
-}
+})().catch(e => { console.error(e.message); process.exit(1); });

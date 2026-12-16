@@ -5,6 +5,7 @@ const erc20 = ["function approve(address,uint256) returns (bool)", "function dec
   const [cmd, amount, days] = process.argv.slice(2).filter(a => a !== "--gasless");
   if (!["stake", "withdraw", "claim", "fund", "status"].includes(cmd))
     return console.log("Usage: npm run stake -- status | stake <amt> | withdraw <amt> | claim | fund <amt> <days> [--gasless]");
+  await require("./chains").ensureRpc();
   const w = signer(), me = await w.getAddress();
   await require("./chains").verifyChain(w.provider);
   const pool = new ethers.Contract(env("POOL_ADDRESS"), compile().StakePool.abi, w);

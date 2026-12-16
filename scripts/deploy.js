@@ -1,6 +1,7 @@
 const { compile, signer, ethers } = require("./common");
-const { verifyChain } = require("./chains");
+const { verifyChain, ensureRpc } = require("./chains");
 (async () => {
+  await ensureRpc();
   const w = signer(), c = compile(), e = process.env;
   await verifyChain(w.provider);
   const deploy = async (art, args) => {

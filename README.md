@@ -105,25 +105,36 @@ Pools deployed before this version have no forwarder and cannot be used gaslessl
 Contract changes in this version: `MineToken` is now ERC20Permit; `StakePool` takes `(stakeToken, rewardToken, owner, forwarder)`.
 Use a trusted forwarder address only from this repo's `MinerForwarder`. A malicious forwarder could impersonate any staker.
 
-## Ethereum Classic (ETC) and EthereumPoW (ETHW)
-These are two different things, and this project supports both.
+## Ethereum Classic (ETC) and EthereumPoW (ETHW) mainnets
+`CHAIN=etc` (chain ID 61) and `CHAIN=ethw` (chain ID 10001) are the real mainnets. Mordor (`CHAIN=mordor`, ID 63) is an ETC testnet kept
+for rehearsal only; nothing uses it unless you name it. Two separate things are supported.
 
-**1. Deploy this project's mineable token on ETC or ETHW.** Both are EVM chains (ETC chain ID 61, ETHW chain ID 10001;
-Mordor testnet 63, ETHW testnet 10002), and the contracts compile for the `paris` EVM target, so they run unchanged.
-Set `RPC_URL` to an endpoint you trust for that chain and name the chain so a wrong URL is caught before anything is sent:
+**1. Deploy this project's mineable token on ETC or ETHW.** Both are EVM chains and the contracts target `paris`, so they run unchanged.
+You do not have to find an RPC URL: leave `RPC_URL` blank and set `CHAIN`. The tools try the bundled endpoints in order and use the first
+one that is reachable and reports the right chain ID (dead or wrong-chain endpoints are skipped). Your own `RPC_URL` always wins.
 
-    CHAIN=etc node --env-file=.env scripts/deploy.js      # or CHAIN=ethw, CHAIN=mordor, EXPECT_CHAIN_ID=<id>
+    CHAIN=etc  node --env-file=.env scripts/deploy.js
+    CHAIN=ethw node --env-file=.env scripts/deploy.js
 
-The token you deploy is a new asset on that chain. Gas is paid in ETC or ETHW, and the relayer and gasless features work the same way.
-Rehearse on Mordor first. No RPC endpoints are bundled: public ones change, so pick your own from the chain's official site.
+Bundled candidates (in `scripts/chains.js`): ETC `etc.blockscout.com/api/eth-rpc`, `rpc.ethereumclassic.net`, `rpc.etcplanets.com`,
+`ethereum-classic.drpc.org`; ETHW `mainnet.ethereumpow.org`. Public endpoints are rate limited and change without notice
+(`etc.rivet.link` was switched off in 2026 and is not bundled). For anything valuable use your own node or a paid provider and set `RPC_URL`.
+`CHAIN` also makes every script refuse to run if `RPC_URL` is on a different chain.
+The token you deploy is a new asset on that chain; gas is paid in ETC or ETHW, and gasless mining and staking work the same way.
 
-**2. Mine the native ETC or ETHW coin.** Those coins come from block mining with Etchash (ETC) and Ethash (ETHW), which needs a GPU and a
-multi-gigabyte DAG; a JavaScript CPU miner cannot do it, and this repo does not pretend otherwise. `scripts/coinminer.js` supervises a
-real GPU miner (lolMiner or T-Rex) mining to your wallet through a pool, and restarts it if it crashes:
+**2. Mine the native ETC or ETHW coin.** Those coins come from block mining (Etchash for ETC, Ethash for ETHW), which needs a GPU and a
+multi-gigabyte DAG, so a JavaScript CPU miner cannot do it. `scripts/coinminer.js` runs and watches a real GPU miner (lolMiner or T-Rex)
+mining to your wallet through a pool. Everything except your address and the miner file is preconfigured:
 
-    COIN=etc MINER=lolminer MINER_PATH=/path/to/lolMiner POOL=host:port WALLET=0xYourPublicAddress node scripts/coinminer.js
+    COIN=etc  MINER=lolminer MINER_PATH=/path/to/lolMiner WALLET=0xYourPublicAddress node scripts/coinminer.js
+    COIN=ethw MINER=trex     MINER_PATH=/path/to/t-rex    WALLET=0xYourPublicAddress node scripts/coinminer.js
 
-Download the miner only from its official release page and take `POOL` from your chosen pool's setup page. `WALLET` is your public
-address and the script refuses anything that looks like a private key. The pool pays that address once its payout threshold is reached.
-Check profitability first: ASICs exist for Etchash and ETHW's network hashrate is large, so a few GPUs may earn little or nothing
-after electricity costs. Mining software can also be flagged by antivirus and is against some hosts' terms.
+- Pools: ETC uses 2Miners (`etc.2miners.com:1010`, US and Asia variants) then WoolyPooly (`pool.woolypooly.com:35000`);
+  ETHW uses 2Miners (`ethw.2miners.com:2020`) then WoolyPooly (`pool.woolypooly.com:3096`). Set `POOL=host:port,host:port` to use others.
+- If the miner crashes it restarts with backoff and moves to the next pool; after a run of about five minutes it returns to the first pool.
+- `POOL_TLS=1` uses encrypted stratum. Ports differ per pool, so set `POOL` yourself with the pool's SSL address when you turn it on.
+- `WORKER` names the rig, `EXTRA_ARGS` passes extra flags (such as which GPUs to use) straight to the miner, never through a shell.
+- Download the miner only from its official release page. `WALLET` is your public address; anything shaped like a private key is refused.
+- The pool pays your address once its payout threshold is reached. Check profitability first: ASICs exist for Etchash and ETHW's network
+  hashrate is large, so a few GPUs may earn little after electricity. Mining software can trip antivirus and some hosts forbid it.
+- Pool addresses came from the pools' own setup pages; pools change ports and close, so confirm them before a long run.
