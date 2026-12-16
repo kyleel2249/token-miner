@@ -1,0 +1,17 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const migration=fs.readFileSync("migrations/0001_sigma_platform.sql","utf8");
+const api=fs.readFileSync("functions/api/[[path]].js","utf8");
+const page=fs.readFileSync("web/contributions.html","utf8");
+assert.match(migration,/verification_status TEXT NOT NULL DEFAULT 'pending'/);
+assert.match(migration,/eligible_bytes INTEGER NOT NULL DEFAULT 0/);
+assert.match(migration,/idempotency_key TEXT NOT NULL UNIQUE/);
+assert.match(migration,/pow_reward/);assert.match(migration,/contribution_reward/);
+assert.match(api,/verifyMessage\(row.message,signature\)/);
+assert.match(api,/used_at IS NULL AND expires_at>=\?/);
+assert.match(api,/eligibleBytes>row.reported_bytes/);
+assert.match(api,/rewardAtoms:"0"/);
+assert.match(api,/contributionRewards:"disabled"/);
+assert.match(api,/cashRedemption:"disabled"/);
+assert.match(page,/earns no SIGMA/);
+console.log("PASS SIGMA DataX-style contribution platform invariants");

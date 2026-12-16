@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIGMA Contributions</title><link rel="stylesheet" href="style.css"></head>
+<body><main><p><a href="/">← SIGMA Miner</a></p><h1>SIGMA Contribution Ledger</h1>
+<p>Submit a contribution record signed by your Kaia wallet. Every submission starts as pending. Self-reported traffic is not verified bandwidth and earns no SIGMA.</p>
+<section><h2>Submit contribution</h2><button id="connect">Connect wallet</button> <span id="wallet">Not connected</span>
+<label>Contribution source <input id="source" maxlength="80" value="user-submitted"></label>
+<label>Reported bytes <input id="bytes" type="number" min="0" step="1" value="0"></label>
+<button id="submit" disabled>Sign and submit record</button><p id="status" role="status" aria-live="polite"></p></section>
+<section><h2>Verification policy</h2><p>Only an authorized administrator can review a pending record. Review requires an independent evidence reference. Verified records remain separate from proof-of-work rewards; contribution reward issuance and cash redemption are disabled.</p></section></main>
+<script src="ethers.js"></script><script>
+(()=>{const $=id=>document.getElementById(id);let provider,signer,wallet;
+const say=value=>$("status").textContent=value;
+async function challenge(purpose){const r=await fetch("/api/contributions/challenge",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({wallet,purpose})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Challenge failed");return d;}
+$("connect").onclick=async()=>{try{if(!window.ethereum)throw new Error("Open this page with an EVM wallet such as MetaMask.");provider=new ethers.BrowserProvider(window.ethereum);await provider.send("eth_requestAccounts",[]);signer=await provider.getSigner();wallet=ethers.getAddress(await signer.getAddress());$("wallet").textContent=wallet;$("submit").disabled=false;say("Wallet connected.");}catch(e){say(e.message);}};
+$("submit").onclick=async()=>{try{$("submit").disabled=true;const bytes=Number($("bytes").value);if(!Number.isSafeInteger(bytes)||bytes<0)throw new Error("Enter a non-negative whole number of bytes.");const c=await challenge("contribution"),signature=await signer.signMessage(c.message);const r=await fetch("/api/contributions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({wallet,challengeId:c.challengeId,signature,reportedBytes:bytes,source:$("source").value,idempotencyKey:crypto.randomUUID()})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Submission failed");say("Record "+d.id+" submitted. Status: "+d.verificationStatus+". Eligible bytes: 0. SIGMA reward: 0.");}catch(e){say(e.message);}finally{$("submit").disabled=!wallet;}};
+})();
+</script></body></html>

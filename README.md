@@ -1,6 +1,6 @@
 # SIGMA (SIGMA) — Kaia Proof-of-Work Token Miner
 
-This repository deploys and mines one application-level proof-of-work ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine the native KAIA coin, validate Kaia blocks, or support mining other tokens.
+This repository deploys and mines one application-level proof-of-work ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
 
 ## Network configuration
 
@@ -9,90 +9,61 @@ This repository deploys and mines one application-level proof-of-work ERC-20 tok
 | Kaia Mainnet | 8217 | https://public-en.node.kaia.io | https://kaiascan.io |
 | Kairos Testnet | 1001 | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
 
-KAIA is required to pay deployment, mining and normal transaction gas. The browser miner performs CPU hashing; it does not currently use a GPU.
+KAIA pays deployment, mining and normal transaction gas. Browser mining currently uses CPU, not GPU.
 
 ## Requirements
 
 - Node.js 20.6 or newer
 - MetaMask or another EVM wallet configured for Kaia
-- A fresh deployer wallet funded with KAIA (test KAIA on Kairos; KAIA on mainnet)
 - Git and npm
 
-## Test and deploy to Kairos first
+## Test and deploy to Kairos
 
 ```bash
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
-git checkout kaia-sigma-only
+git checkout sigma-datax-platform
 npm install
 cp .env.example .env
-```
-
-Edit `.env` and set:
-```dotenv
-CHAIN=kairos
-RPC_URL=https://public-en-kairos.node.kaia.io
-PRIVATE_KEY=0xYOUR_TEST_WALLET_PRIVATE_KEY
-```
-
-Never commit `.env`, share the private key, or use a wallet that holds unrelated assets. Run:
-```bash
 npm test
-node --env-file=.env scripts/deploy.js
+npm run build
 ```
 
-The deployment script prints the SIGMA token, forwarder and staking pool addresses plus transaction hashes. Save those addresses securely.
+The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new SIGMA token deployment is required; an existing Collective token cannot be renamed.
 
-## Deploy SIGMA to Kaia Mainnet
-
-After validating the Kairos deployment and application:
-1. Fund a dedicated deployer wallet with enough KAIA for three contract deployments.
-2. Change `CHAIN=kaia` and `RPC_URL=https://public-en.node.kaia.io`.
-3. Set `CONFIRM_MAINNET=YES` explicitly.
-4. Run `node --env-file=.env scripts/deploy.js`.
-5. Verify each transaction and contract address on https://kaiascan.io.
-
-The script refuses a mismatched chain ID, and refuses mainnet deployment unless `CONFIRM_MAINNET=YES` is set. It always creates the token with the fixed name `SIGMA` and symbol `SIGMA`. If `TOKEN_ADDRESS` is supplied to deploy only the pool, it must resolve to a token whose on-chain name and symbol are exactly SIGMA/SIGMA.
-
-## Token economics defaults
+## Token economics
 
 - Maximum supply: 21,000,000 SIGMA
 - Initial mining reward: 50 SIGMA
-- Halving interval: 210,000 successful mining submissions
-- Target solve interval: 60 seconds (difficulty retargets every 16 solves)
+- Halving interval: 210,000 successful submissions
+- Target solve interval: 60 seconds; difficulty retargets every 16 solves
 - Initial difficulty: 22 bits
 
-These are constructor defaults, not a promise of market value or mining income. A solution is submitted on-chain and costs KAIA gas. CPU-only browser/Node mining may be uncompetitive; benchmark on Kairos before mainnet.
+These are constructor defaults, not a promise of market value or mining income. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet.
 
-## Mining
+## Mining and staking
 
-Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run:
-```bash
-node --env-file=.env scripts/miner.js
-```
-The miner uses CPU threads and the deployer key to submit SIGMA solutions. For gasless mining, run a relayer configured only with the SIGMA address in `RELAYER_TOKENS`; users sign EIP-712 messages and the relayer pays KAIA gas, taking only the fee they approve.
+Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
 
-## Staking
+The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 
-The generated pool stakes SIGMA and pays SIGMA rewards from a reward balance funded by the pool owner:
-```bash
-node --env-file=.env scripts/stake.js status
-node --env-file=.env scripts/stake.js fund 1000 30
-node --env-file=.env scripts/stake.js stake 100
-node --env-file=.env scripts/stake.js claim
-node --env-file=.env scripts/stake.js withdraw 100
-```
-Staking rewards are not automatic new issuance: the pool must be funded with already minted SIGMA.
+## DataX-style contribution platform
 
-## Cloudflare Pages
+The new contribution ledger adds Cloudflare Pages Functions, D1 migrations, wallet-signed submissions, one-use EIP-191 challenges, administrator review, audit records and separate accounting categories. Open `/contributions.html` from the dashboard.
 
-The dashboard is static. Wallet signatures and local CPU hashing run in the visitor's browser; no private key is sent to Cloudflare.
-```bash
-npm run build
-npx wrangler@4 pages deploy dist --project-name=token-miner
-```
-Set the Cloudflare Pages build output directory to `dist` and build command to `npm run build`. Review the hosting provider's acceptable-use terms before enabling browser mining.
+Every submitted record starts as pending with zero eligible bytes. A wallet signature proves control of that wallet; it does not prove bandwidth delivery. Administrator review requires an independent evidence reference. No ISP/network gateway is connected, and no contribution rewards, token issuance, fiat peg, cash balance or cash redemption are active. Marketplace tables are groundwork only; checkout and settlement are not active.
 
-## Security notes
+### Cloudflare setup
 
-Contracts have not had an independent audit. Use Kairos first, verify deployed source and bytecode, and obtain a professional audit before handling meaningful value. Keep deployer and relayer wallets separate, use a dedicated key with limited funds, and never place secrets in frontend code or repository files.
+1. Create a separate D1 database: `npx wrangler d1 create sigma-platform-db`.
+2. Replace the placeholder `database_id` in `wrangler.toml` with the ID returned by Cloudflare.
+3. Set the Pages variable `SIGMA_ADMIN_WALLETS` to comma-separated administrator wallet addresses.
+4. Apply schema: `npx wrangler d1 migrations apply sigma-platform-db --remote`.
+5. Build and deploy: `npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner`.
+6. Check `/api/health` and test on Kairos before production use.
+
+Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
+
+## Security
+
+Contracts have not had an independent audit. Keep deployer and relayer wallets separate, use dedicated keys with limited funds, and never put secrets in frontend code or repository files. A real bandwidth gateway, financial operations, contribution reward mechanism and any additional issuance path require separate engineering, legal and security review.
