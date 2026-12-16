@@ -358,7 +358,7 @@ assert.match(miningContract,/REFERENCE_MUSD_MICRO_PER_GIB = 1_000_000_000/);
 assert.match(miningContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
 assert.match(deployScript,/ethers\.parseEther\("1"\)/);
 assert.doesNotMatch(deployScript,/parseEther\("50"\)|50 SIGMA\/GiB|20_000n/);
-assert.match(fs.readFileSync(".env.example","utf8"),/REWARD_PER_GIB=1/);
+assert.match(fs.readFileSync(".env.example","utf8"),/MAX_SUPPLY=21000000/);
 assert.match(appShell,/data-view="staking"/);
 assert.match(appShell,/id="view-staking"/);
 assert.match(navigation,/Android five-page navigation/);
