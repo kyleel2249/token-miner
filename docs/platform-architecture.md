@@ -1,0 +1,29 @@
+# SIGMA contribution platform
+
+A DataX-inspired Cloudflare Pages + Functions + D1 foundation runs alongside the existing Kaia proof-of-work miner.
+
+## Components
+- Existing browser/Node proof-of-work miner and SIGMA MineToken remain unchanged.
+- Pages Functions provide wallet-signed contribution intake and administrator review.
+- D1 stores one-use challenges, contribution records, a source-separated ledger, audit records and marketplace schema.
+- Every contribution starts pending with zero eligible bytes. Submitted counters are claims, not proof of delivered or billable bandwidth.
+- Wallet authorization uses short-lived, one-use EIP-191 challenges. Challenge consumption is conditional to prevent replay.
+- Administrator review requires a wallet listed in SIGMA_ADMIN_WALLETS and an independent evidence reference.
+
+## Production boundaries
+- The API does not issue SIGMA, mint tokens, create a cash balance, promise a fiat peg or process cash redemption.
+- No ISP/network gateway is connected. A real gateway must independently attest delivery, consent, source, eligible bytes and attributable revenue before rewards can be considered.
+- The existing MineToken issuance path is proof-of-work only. Do not add another mint path without a separate contract design, audit, supply-cap reconciliation and explicit deployment approval.
+- The ledger schema separates PoW rewards, contribution rewards, staking and marketplace activity. It is a record model, not proof that external events occurred.
+- Marketplace tables are schema groundwork only; checkout and settlement are not active.
+- D1 binding is SIGMA_DB, database name sigma-platform-db. Create a separate database; never reuse DataX database IDs or credentials.
+
+## Setup
+1. Create a Cloudflare D1 database named sigma-platform-db.
+2. Set the generated database ID in wrangler.toml under SIGMA_DB.
+3. Configure SIGMA_ADMIN_WALLETS as a Pages variable containing comma-separated administrator wallet addresses.
+4. Apply migrations: npx wrangler d1 migrations apply sigma-platform-db --remote.
+5. Deploy Pages with Functions enabled and verify /api/health.
+6. Test contribution intake on Kairos first.
+
+No contract deployment, provider connection, payout or financial movement is performed by this integration.
