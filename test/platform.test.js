@@ -75,3 +75,11 @@ assert.match(musdWorker,/requiredGasReserve/);
 assert.match(musdWorker,/actual_gas_cost_microusd/);
 assert.match(musdWorker,/gas_used/);
 console.log("PASS net mUSD payouts deduct itemized network and gas reserves and audit actual gas");
+
+const payoutWrangler=fs.readFileSync("wrangler.musd-payout.toml","utf8");
+const pagesWrangler=fs.readFileSync("wrangler.toml","utf8");
+assert.match(payoutWrangler,/database_name = "sigma-db"/);
+assert.match(payoutWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"/);
+assert.match(pagesWrangler,/database_id = "03c3da62-9055-4cb4-9b88-e3627db833f6"/);
+assert.match(payoutAdapter,/conversionFeeMicrousd/);
+console.log("PASS SIGMA Pages and payout Worker D1 bindings target sigma-db");
