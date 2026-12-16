@@ -1,4 +1,5 @@
--- Net mUSD settlement: fees are deducted before the recipient transfer.
+-- Net mUSD settlement: conversion, network and gas fees are deducted before the recipient transfer.
+ALTER TABLE musd_payout_queue ADD COLUMN conversion_fee_microusd TEXT NOT NULL DEFAULT '0';
 ALTER TABLE musd_payout_queue ADD COLUMN fee_microusd TEXT NOT NULL DEFAULT '0';
 ALTER TABLE musd_payout_queue ADD COLUMN network_fee_microusd TEXT NOT NULL DEFAULT '0';
 ALTER TABLE musd_payout_queue ADD COLUMN gas_reserve_microusd TEXT NOT NULL DEFAULT '0';
