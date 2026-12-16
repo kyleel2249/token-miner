@@ -66,9 +66,10 @@ console.log("PASS MetaMask mUSD destination registration and payout safety invar
 const feeMigration=fs.readFileSync("migrations/0004_musd_net_fees.sql","utf8");
 assert.match(feeMigration,/net_amount_micromusd/);
 assert.match(feeMigration,/actual_gas_cost_wei/);
-assert.match(feeMigration,/fee_breakdown_json/);\nassert.match(feeMigration,/conversion_fee_microusd/);
+assert.match(feeMigration,/fee_breakdown_json/);
+assert.match(feeMigration,/conversion_fee_microusd/);
 assert.match(payoutAdapter,/gross!==fee\+net/);
-assert.match(payoutAdapter,/networkFee\+gasReserve/);
+assert.match(payoutAdapter,/conversionFee\+networkFee\+gasReserve/);
 assert.match(payoutAdapter,/netAmountMicrousd/);
 assert.match(musdWorker,/token.transfer\(row.wallet,net/);
 assert.match(musdWorker,/requiredGasReserve/);
