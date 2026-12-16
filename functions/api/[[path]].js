@@ -35,6 +35,14 @@ async function submitContribution(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.submitted",contributionId,JSON.stringify({source,reportedBytes,eligibleBytes:0,verificationStatus:"pending"}),now()).run();
  return json({id:contributionId,wallet,reportedBytes,eligibleBytes:0,verificationStatus:"pending",rewardAtoms:"0",message:"Recorded for review. No SIGMA reward is earned until independent verification."},201);
 }
+async function listPendingContributions(request,env){
+ const body=await bodyOf(request), wallet=walletAddress(body.wallet);
+ const admins=(env.SIGMA_ADMIN_WALLETS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+ if(!admins.includes(wallet.toLowerCase()))return fail("Wallet is not an authorized SIGMA platform administrator.",403);
+ await consumeChallenge(env,body.challengeId,wallet,"admin",body.signature);
+ const rows=await env.SIGMA_DB.prepare("SELECT id,wallet,source,reported_bytes,submitted_at FROM contributions WHERE verification_status='pending' ORDER BY submitted_at ASC LIMIT 100").all();
+ return json({items:rows.results||[]});
+}
 async function reviewContribution(request,env){
  const body=await bodyOf(request), wallet=walletAddress(body.wallet);
  const admins=(env.SIGMA_ADMIN_WALLETS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
@@ -61,7 +69,7 @@ export async function onRequest(context){
   if(request.method==="GET"&&path==="/api/health")return json({service:"sigma-platform-api",status:"ok",contributionRewards:"disabled",cashRedemption:"disabled"});
   if(request.method==="POST"&&path==="/api/contributions/challenge")return await issueChallenge(request,env);
   if(request.method==="POST"&&path==="/api/contributions")return await submitContribution(request,env);
-  if(request.method==="POST"&&path==="/api/admin/contributions/review")return await reviewContribution(request,env);
+  if(request.method==="POST"&&path==="/api/admin/contributions/pending")return await listPendingContributions(request,env);\n  if(request.method==="POST"&&path==="/api/admin/contributions/review")return await reviewContribution(request,env);
   return fail("Route not found.",404);
  }catch(error){return fail(error?.message||"Request failed.",400);}
 }
