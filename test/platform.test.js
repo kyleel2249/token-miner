@@ -290,3 +290,8 @@ assert.match(envExample,/RELAYER_POOLS=/);
 assert.match(envExample,/RELAYER_MAX_FORWARD_GAS=600000/);
 assert.match(envExample,/RELAYER_MAX_PER_MINUTE=60/);
 console.log("PASS environment template contains only supported network-mining and staking-relayer settings");
+
+assert.match(apiSource,/body\.decision!=="verify"&&body\.decision!=="reject"/);
+assert.match(apiSource,/Trusted contribution evidence hosts are not configured/);
+assert.match(apiSource,/Evidence host is not on the trusted contribution evidence allowlist/);
+console.log("PASS strict admin decision values and trusted evidence provenance");
