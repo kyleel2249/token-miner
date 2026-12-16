@@ -9,7 +9,7 @@ const apiUrl=path=>API_BASE+path;
  function addMarketDetails(){
   const panel=document.querySelector(".usdt-reward-panel");if(!panel||panel.querySelector("[data-sigma-market-details]"))return;
   const box=document.createElement("div");box.className="market-detail-grid";box.setAttribute("data-sigma-market-details","true");
-  for(const [key,label] of [["sigmaPrice","SIGMA market price"],["liquidity","Qualifying Kaia DEX liquidity"],["volume","24-hour DEX volume"],["pools","Qualifying pools"],["trades","24-hour trades"],["marketCap","SIGMA market cap"]]){
+  for(const [key,label] of [["sigmaPrice","SIGMA market price"],["liquidity","Qualifying Kaia DEX liquidity"],["volume","24-hour DEX volume"],["pools","Qualifying pools"],["trades","24-hour trades"],["marketCap","SIGMA market cap"],["fdv","Fully diluted value"],["change","24-hour price change"]]){
    const item=document.createElement("div");item.className="market-detail";
    const name=document.createElement("span");name.textContent=label;
    const value=document.createElement("strong");value.id="sigmaMarket_"+key;value.textContent="Unavailable";
@@ -39,7 +39,7 @@ const apiUrl=path=>API_BASE+path;
   set("volume",Number.isFinite(d.sigma?.volume24hUsd)?usd(d.sigma.volume24hUsd):"Unavailable");
   set("pools",Number.isFinite(d.sigma?.poolCount)?String(d.sigma.poolCount):"Unavailable");
   set("trades",Number.isFinite(d.sigma?.trades24h)?fmt(d.sigma.trades24h):"Unavailable");
-  set("marketCap",Number.isFinite(d.sigma?.marketCapUsd)?usd(d.sigma.marketCapUsd):"Not supplied by DEX feed");
+  set("marketCap",Number.isFinite(d.sigma?.marketCapUsd)?usd(d.sigma.marketCapUsd):"Not supplied by DEX feed");\n  set("fdv",Number.isFinite(d.sigma?.fdvUsd)?usd(d.sigma.fdvUsd):"Not supplied by DEX feed");\n  set("change",Number.isFinite(d.sigma?.priceChange24h)?d.sigma.priceChange24h.toFixed(2)+"%":"Unavailable");
  }
  addMarketDetails();
  addReferenceNote(".usdt-reward-panel","data-sigma-reference-economics","SIGMA / mUSD mining reference",
