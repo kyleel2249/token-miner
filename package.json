@@ -7,7 +7,7 @@
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
-    "build": "npm run check && node scripts/build-web.js",
+    "build": "npm run check && node scripts/build-web.js && npm run build:pages-functions",
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
     "relayer": "node scripts/relayer.js",
     "mine:gasless": "node scripts/gaslessminer.js",
@@ -15,7 +15,8 @@
     "dev": "npm run build && npx wrangler@4 pages dev dist",
     "android:build": "npm run build && node scripts/build-android.js",
     "android:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "build:pages-functions": "npx wrangler@4 pages functions build ./functions --outdir ./.wrangler/pages-functions"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
