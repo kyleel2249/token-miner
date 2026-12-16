@@ -232,7 +232,7 @@ assert.match(indexHtml,/assets\/favicon\.svg/);
 assert.match(indexHtml,/splash\.js/);
 const splashSource=fs.readFileSync("web/splash.js","utf8");
 assert.match(splashSource,/dismissSplash/);
-assert.match(serviceWorker,/sigma-shell-v7/);
+assert.match(serviceWorker,/sigma-shell-v8/);
 assert.match(serviceWorker,/assets\/favicon\.svg/);
 assert.match(relayerSource,/SIGMA staking gas sponsor/);
 assert.match(relayerSource,/forward-info/);
