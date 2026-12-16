@@ -33,20 +33,19 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 ## Token economics
 
-The enforced initial mining reference is **50 SIGMA = USD 1,000,000 reference accounting = 1 GiB** (1,073,741,824 bytes) of independently verified network delivery.
+The initial network-mining reference is **50 SIGMA = 1 MetaMask USD (mUSD) = 1 GiB** (1,073,741,824 independently verified bytes).
 
 - Maximum supply: 21,000,000 SIGMA
-- Initial mining rate: exactly 50 SIGMA per verified GiB (constructor rejects a different initial rate)
-- Reference accounting: USD 1,000,000 per verified GiB, represented on-chain in integer micro-USD
-- Derived initial reference ratio: USD 20,000 per SIGMA (not a market quote)
-- Halving interval: every 210,000 cumulative verified GiB
-- Reward: proportional to independently verified bytes delivered
-- Default minimum session: 60 seconds
-- Default quality threshold: 7,000 basis points (70%)
-- Default maximum accepted bytes per proof: 1 GiB
-- Proof expiry: 5 minutes from verifier issuance
+- Initial SIGMA emission: exactly 50 SIGMA per verified GiB
+- Initial mUSD reference allocation: 1.000000 mUSD per verified GiB (mUSD has 6 decimal places)
+- Initial derived ratio: 0.020000 mUSD per SIGMA
+- Halving interval: every 210,000 cumulative verified GiB; both the SIGMA emission and its linked mUSD reference allocation halve together
+- Reward calculations are proportional to independently verified bytes and subject to integer precision, supply cap and verifier policy
+- Default minimum session: 60 seconds; default quality threshold: 70%; default maximum proof: 1 GiB
 
-The USD amount is a protocol reference unit for contribution accounting only. It is **not** a SIGMA market valuation, fiat peg, collateral/reserve, cash balance, redemption right, guaranteed income or payout promise. Live SIGMA market equivalents remain separately sourced from the configured price provider. After a mining halving, SIGMA issuance per GiB decreases; the fixed USD reference does not become a promise to pay the difference. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet. See [mining economics specification](docs/mining-economics.md).
+MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records the mUSD reference amount only; it cannot transfer Linea mUSD from Kaia. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
+
+The mUSD reference is an accounting target, not a guarantee that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
 
 ## Mining and staking
 
