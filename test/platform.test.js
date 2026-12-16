@@ -216,7 +216,7 @@ assert.match(economicsDeploy,/MAX_SUPPLY is permanently fixed at 21,000,000/);
 assert.match(economicsDeploy,/setBandwidthSilo/);
 assert.match(economicsDeploy,/setVerifier/);
 assert.match(economicsDoc,/Stablecoin settlement is separate/);
-assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \\(mUSD\\) \\+ 1,000 USDT reference = 1 GiB/);
+assert.match(economicsUi,/1 SIGMA = 1,000 MetaMask USD \(mUSD\) \\+ 1,000 USDT reference = 1 GiB/);
 assert.match(economicsUi,/does not transfer mUSD/);
 assert.match(economicsDoc,/SIGMA and both stablecoin reference amounts halve together/);
 assert.match(economicsContract,/REFERENCE_USDT_MICRO_PER_GIB = 1_000_000_000/);
