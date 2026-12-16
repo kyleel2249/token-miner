@@ -56,13 +56,15 @@
  const views=[...document.querySelectorAll(".view")];
  const crumb=document.getElementById("pageCrumb");
  const labels={overview:"Home",mining:"Mine",wallet:"Wallet",convert:"Convert"};
+ let dock=null;
  function show(name,writeHash=true){
    const target=labels[name]?name:"overview";
    views.forEach(v=>v.classList.toggle("active",v.id==="view-"+target));
    nav.forEach(n=>{const active=n.dataset.view===target;n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
    if(crumb)crumb.textContent=labels[target];
    sidebar.classList.remove("open");
-   if(writeHash&&location.hash!=="#"+target)history.replaceState(null,"","#"+target);
+   if(writeHash&&location.hash!=="#"+target)history.pushState(null,"","#"+target);
+   if(dock)dock.querySelectorAll("[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===target));
  }
  nav.forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
  document.getElementById("menuToggle")?.addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -71,16 +73,17 @@
  document.getElementById("stopMiningButton")?.addEventListener("click",()=>document.getElementById("stop")?.click());
  document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
  window.addEventListener("hashchange",()=>show(location.hash.slice(1),false));
+ window.addEventListener("popstate",()=>show(location.hash.slice(1),false));
  const initial=location.hash.slice(1);
  show(labels[initial]?initial:"overview",false);
- const dock=document.createElement("nav");
+ dock=document.createElement("nav");
  dock.className="mobile-page-dock";
  dock.setAttribute("aria-label","Main pages");
  dock.innerHTML=sourceNav.innerHTML;
  dock.querySelectorAll("[data-view]").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
  document.body.appendChild(dock);
- const syncDock=()=>dock.querySelectorAll("[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===location.hash.slice(1)||(!location.hash&&n.dataset.view==="overview")));
- window.addEventListener("hashchange",syncDock);syncDock();
+ const syncDock=()=>dock.querySelectorAll("[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===(labels[location.hash.slice(1)]?location.hash.slice(1):"overview")));
+ window.addEventListener("hashchange",syncDock);window.addEventListener("popstate",syncDock);syncDock();
 })();
 
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
