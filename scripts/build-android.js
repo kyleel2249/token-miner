@@ -170,6 +170,7 @@ function installLauncherIcon(directory) {
   fs.writeFileSync(path.join(mipmap, "ic_launcher_round.xml"), adaptive);
   const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/></vector>`;
   fs.writeFileSync(path.join(legacyMipmap, "ic_launcher.xml"), legacy);
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher_round.xml"), legacy);
   const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
   let source = fs.readFileSync(manifest, "utf8");
   source = source.replace(/android:icon="[^"]+"/, 'android:icon="@mipmap/ic_launcher"');
