@@ -7,7 +7,7 @@
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
-    "build": "npm run check && node scripts/build-web.js && npm run build:pages-functions",
+    "build": "npm run check && node scripts/build-web.js",
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
     "relayer": "node scripts/relayer.js",
     "mine:gasless": "node scripts/gaslessminer.js",
