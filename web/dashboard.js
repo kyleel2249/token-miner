@@ -69,7 +69,7 @@
  document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(({staking:"mining",contracts:"mining"})[b.dataset.go]||b.dataset.go)));
  document.getElementById("startMiningButton")?.addEventListener("click",()=>document.getElementById("start")?.click());
  document.getElementById("stopMiningButton")?.addEventListener("click",()=>document.getElementById("stop")?.click());
- document.getElementById("refreshPool")?.addEventListener("click",()=>document.getElementById("refresh")?.click());
+ document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
  window.addEventListener("hashchange",()=>show(location.hash.slice(1),false));
  const initial=location.hash.slice(1);
  show(labels[initial]?initial:"overview",false);
