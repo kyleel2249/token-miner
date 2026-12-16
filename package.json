@@ -7,10 +7,11 @@
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
-    "build": "node scripts/build-web.js",
+    "build": "npm run check && node scripts/build-web.js",
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
     "relayer": "node scripts/relayer.js",
-    "mine:gasless": "node scripts/gaslessminer.js"
+    "mine:gasless": "node scripts/gaslessminer.js",
+    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check web/config.js && node --check scripts/build-web.js && node --check scripts/common.js && node --check scripts/miner.js && node --check scripts/relayer.js && node --check scripts/stake.js && node --check functions/api/[[path]].js && npm test"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
@@ -25,6 +26,6 @@
     "hardhat": "2.26.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=20.6.0"
   }
 }
