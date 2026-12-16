@@ -35,8 +35,10 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 The fixed-supply token distributes **1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB** (1,073,741,824 independently verified bytes). The SIGMA reward is transferred from a pre-minted reserve, not newly minted.
 
-- Maximum supply: 21,000,000 SIGMA
-- Initial SIGMA emission: exactly 1 SIGMA per verified GiB
+- Maximum supply: exactly 21,000,000 SIGMA, created once at deployment and held in contract reserves
+- 45% (9,450,000 SIGMA) is the mining reserve; 55% (11,550,000 SIGMA) is the owner-controlled ecosystem reserve
+- No public mint function exists; mining rewards transfer from the pre-minted mining reserve, so reward distribution never increases totalSupply
+- Initial SIGMA reward: exactly 1 SIGMA transferred per verified GiB
 - mUSD reference allocation: 1,000 mUSD per verified GiB (6-decimal micro-mUSD accounting)
 - USDT reference allocation: 1,000 USDT per verified GiB (6-decimal micro-USDT accounting)
 - Reference ratio: 1,000 mUSD and 1,000 USDT per SIGMA
@@ -216,4 +218,8 @@ The web SDK works with the provided web app configuration. The Android build inc
 The Capacitor build script generates the native Android project, copies the Java plugin and foreground service from `android-template/`, adds notification and foreground-service permissions, and configures Firebase Gradle dependencies for either Groovy or Kotlin DSL. The foreground service displays connection state and on-chain confirmed SIGMA mining rewards in an ongoing notification. It is started only after the user starts a network contribution session and stopped when the user stops it.
 
 Android keeps the notification and service alive while the app is backgrounded, subject to Android battery, notification and foreground-service policies. The service reports status; it does not perform CPU mining or replace the independently operated bandwidth-serving node and auditor services. Mined totals are calculated from the `NetworkContributionMined` event logs scanned since the configured token deployment block; set `sigmaTokenStartBlock` in `web/config.js` to the actual deployment block for complete lifetime totals. If left at `0`, the initial scan is limited to the latest 50,000 blocks.
-\n\n## Fixed-supply Kaia contract deployment\n\nThe fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md). The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
+
+
+## Fixed-supply Kaia contract deployment
+
+The fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md). The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
