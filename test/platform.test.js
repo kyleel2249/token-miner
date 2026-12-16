@@ -308,3 +308,8 @@ assert.match(androidTemplateReadme,/com\.sigma\.net/);
 assert.doesNotMatch(androidTemplateReadme,/io\.sigma\.miner/);
 assert.equal(androidGoogleServicesConfig.client[0].client_info.android_client_info.package_name,"com.sigma.net");
 console.log("PASS production CSP permits configured Firebase and Linea services; Android Firebase package matches Capacitor");
+
+assert.match(musdWorker,/UPDATE usdt_reward_ledger SET status='paid',updated_at=\? WHERE id=\? AND status='funded'/);
+assert.match(musdWorker,/musd\.payout\.paid/);
+assert.match(musdWorker,/Post-payment ledger reconciliation failed/);
+console.log("PASS confirmed mUSD payout reconciles the funded reward ledger and audit trail");
