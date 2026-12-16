@@ -46,6 +46,7 @@ const { solve } = require("../scripts/miner");
   await (await token.connect(user).approve(await pool.getAddress(), unit("20"))).wait();
   await (await pool.stake(unit("50"))).wait();
   await (await pool.connect(user).stake(unit("20"))).wait();
+  await (await token.approve(await pool.getAddress(), unit("10"))).wait();
   await (await pool.fund(unit("10"), 1000)).wait();
   await network.provider.send("evm_increaseTime", [500]);
   await network.provider.send("evm_mine");
