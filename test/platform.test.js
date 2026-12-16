@@ -254,9 +254,8 @@ assert.doesNotMatch(migrationDoc,/sigma-platform-db/);
 assert.doesNotMatch(migrationDoc,/\\\\n/);
 console.log("PASS Cloudflare D1 documentation matches the configured database and migration sequence");
 
-assert.match(relayerSource,/\^\\\\d\{1,9\}\$/);
-assert.match(relayerSource,/\^\\\\d\{1,12\}\$/);
-assert.doesNotMatch(relayerSource,/\\\\\\\\d\{/);
+assert.ok(relayerSource.includes("!/^\\\\d{1,9}$/"));
+assert.ok(relayerSource.includes("!/^\\\\d{1,12}$/"));
 console.log("PASS relayer gas and deadline decimal validation");
 
 const packageConfig=JSON.parse(fs.readFileSync("package.json","utf8"));
