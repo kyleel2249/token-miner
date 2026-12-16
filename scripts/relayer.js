@@ -103,14 +103,15 @@ function createRelayer({
     let estimate;
     try { estimate = await forwarder.execute.estimateGas(signedRequest); }
     catch (error) { throw bad(422, error.reason || error.shortMessage || "Forward request rejected"); }
-    if (estimate > maxForwardGas) throw bad(422, "Estimated gas exceeds the relayer limit");
+    const executionGasLimit = estimate + estimate / 5n;
+    if (executionGasLimit > maxForwardGas) throw bad(422, "Estimated gas plus safety margin exceeds the relayer limit");
 
     return (queue = queue.catch(() => {}).then(async () => {
       if (minBalance > 0n && await wallet.provider.getBalance(await wallet.getAddress()) < minBalance) {
         throw bad(503, "Relayer is out of gas funds");
       }
       try {
-        const receipt = await (await forwarder.execute(signedRequest, { gasLimit: estimate + estimate / 5n })).wait();
+        const receipt = await (await forwarder.execute(signedRequest, { gasLimit: executionGasLimit })).wait();
         if (!receipt || receipt.status !== 1) throw new Error("Forwarded transaction was reverted");
         return { txHash: receipt.hash, status: receipt.status, action: parsed.name };
       } catch (error) {
