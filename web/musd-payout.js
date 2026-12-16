@@ -107,7 +107,7 @@
       await ensureLinea();
       const t = await getToken();
       const amountText = $("musdAmount").value.trim();
-      if (!/^(?:\\d+)(?:\\.\\d{1,6})?$/.test(amountText) || Number(amountText) <= 0) {
+      if (!/^(?:\d+)(?:\.\d{1,6})?$/.test(amountText) || Number(amountText) <= 0) {
         throw new Error("Enter a positive mUSD amount with no more than 6 decimal places.");
       }
       const amount = ethers.parseUnits(amountText, 6);
