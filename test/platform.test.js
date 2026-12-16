@@ -175,7 +175,7 @@ assert.match(musdClient,/refreshRegistrationStatus/);
 assert.match(musdClient,/withdraw/);
 assert.match(api,/musdPayoutWalletStatus/);
 assert.match(api,/GET.*payouts\/musd\/wallet/);
-assert.match(appClient,/NetworkContributionMined/);
+assert.match(appClient,/NetworkContributionMined\(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros\)/);\nassert.match(appClient,/NetworkContributionMined\(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256\)/);
 assert.match(appClient,/SIGMA_FIREBASE_READY/);
 assert.match(appClient,/SigmaBackground/);
 assert.match(indexHtml,/id="amountMined"/);
