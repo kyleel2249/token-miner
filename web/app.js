@@ -144,6 +144,20 @@ async function ensureKaiaNetwork() {
     await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: net.chainId, chainName: net.name, nativeCurrency: net.nativeCurrency, rpcUrls: [net.rpcUrl], blockExplorerUrls: [net.explorerUrl] }] });
   }
 }
+async function useWallet(provider) {
+  const nextSigner = await provider.getSigner(), address = await nextSigner.getAddress();
+  const chainId = (await provider.getNetwork()).chainId, changed = address !== me;
+  signer = nextSigner; me = address;
+  $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + chainId;
+  if (changed) restoreTask();
+}
+let walletEventsBound = false;
+function bindWalletEvents() {
+  if (walletEventsBound || !window.ethereum?.on) return;
+  walletEventsBound = true;
+  window.ethereum.on("accountsChanged", () => location.reload());
+  window.ethereum.on("chainChanged", () => location.reload());
+}
 async function connect() {
   if (!window.ethereum) {
     log("Opening MetaMask. If it is not installed, install MetaMask and reopen SIGMA from its browser.");
@@ -153,11 +167,9 @@ async function connect() {
   const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
   await provider.send("eth_requestAccounts", []);
   await ensureKaiaNetwork();
-  signer = await provider.getSigner(); me = await signer.getAddress();
-  const id = await requireKaia();
-  $("account").textContent = `${me.slice(0, 6)}…${me.slice(-4)} on Kaia chain ${id}`;
-  window.ethereum.on?.("accountsChanged", () => location.reload());
-  window.ethereum.on?.("chainChanged", () => location.reload());
+  await useWallet(provider);
+  await requireKaia();
+  bindWalletEvents();
   await refresh();
   await syncMiningPresence("Connected · idle");
 }
@@ -252,6 +264,9 @@ async function startMining() {
   $("overviewMining").textContent = "Task pending";
   $("miningState").textContent = "Network task pending";
   miningActive = true;
+  currentTask = { taskId: task.taskId, wallet: me, expiresAt: task.expiresAt, token: await miningToken.getAddress() };
+  currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
+  try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
   watchTask();
   await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
   await syncMiningPresence("Network task pending");
@@ -271,12 +286,12 @@ function clearTask(text) {
   setProofUi(text, false, false);
 }
 function restoreTask() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("sigma.task") || "null"); } catch {}
+  if (saved?.wallet !== me && currentTask?.guest) return;
   clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   setProofUi("No open network task.", false, false);
-  try {
-    const saved = JSON.parse(localStorage.getItem("sigma.task") || "null");
-    if (saved?.wallet === me) { currentTask = saved; watchTask(); }
-  } catch {}
+  if (saved && saved.wallet === me) { currentTask = saved; watchTask(); }
 }
 function watchTask() {
   clearInterval(taskTimer);
@@ -290,10 +305,11 @@ async function checkTask() {
   if (task !== currentTask) return;
   currentProof = data.proof ? { proof: data.proof, verifier: data.verifier, signature: data.signature } : null;
   currentRenewalMessage = data.renewalMessage || null; currentRenewalIssuedAt = data.renewalIssuedAt || null;
+  if (data.proofStatus === "confirmed") { $("rateDetail").textContent = "Delivery verified and rewarded"; return clearTask("Proof confirmed on-chain."); }
+  $("rateDetail").textContent = currentProof ? "Delivery attested · submit the proof to receive SIGMA" : "Awaiting independently audited network delivery";
   if (currentProof) return setProofUi("Proof ready: " + data.proof.verifiedBytes.toLocaleString() + " verified bytes. Submit before " + new Date(data.proof.expiresAt * 1000).toLocaleTimeString() + ".", true, false);
   if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
-  if (data.proofStatus === "confirmed") return clearTask("Proof confirmed on-chain.");
-  $("rateDetail").textContent = "Delivery verified and rewarded";
+  if (data.proofStatus === "expired" && task.wallet !== me) return setProofUi("The proof expired. Start a new network contribution.", false, false);
   if (data.proofStatus === "expired") return setProofUi("The proof expired. Renewing issues a new task that needs fresh measurement and two new auditor signatures.", false, true);
   setProofUi("Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
 }
@@ -386,8 +402,8 @@ async function restoreAuthorizedWallet() {
   const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
   const network = await provider.getNetwork();
   if (![8217n, 1001n].includes(network.chainId)) { $("account").textContent = "Wallet connected · switch to Kaia"; return; }
-  signer = await provider.getSigner(); me = await signer.getAddress();
-  $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + network.chainId;
+  await useWallet(provider);
+  bindWalletEvents();
   await syncMiningPresence("Connected · idle"); await refresh().catch(() => {});
 }
 if (window.ethereum) {
