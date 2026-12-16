@@ -30,3 +30,14 @@ Migrations are applied in order from `0001` through `0006`. The Cloudflare Pages
 The silo stores verified byte-denominated credits, not physical bandwidth. Credits may be created only from on-chain-confirmed SIGMA mining proofs. Redemption reserves credits and queues equivalent network-data delivery for a configured provider. Failed or cancelled provider deliveries restore the reserved credits. Configure `SIGMA_BANDWIDTH_PROVIDER_SECRET` on the Pages Functions environment before accepting provider settlement callbacks; no provider capacity is implied until a real delivery partner is connected.
 
 The mUSD payout Worker is deployed separately from Pages and requires its own secrets and funded treasury. Applying D1 migrations does not activate contribution rewards, create a payable balance, or send a payout.
+
+## Bandwidth silo provider activation
+
+The Android Mine page exposes the silo balance, proof confirmation, crediting and redemption controls. To activate provider settlement after a real bandwidth-delivery partner has been contracted:
+
+1. Apply migration `0006_bandwidth_silo.sql` to the existing `sigma-db` D1 database using the migration command above.
+2. Set the Pages Functions secret with `npx wrangler@4 pages secret put SIGMA_BANDWIDTH_PROVIDER_SECRET --project-name token-miner`. Do not commit the secret.
+3. Configure the provider to call `POST /api/silo/provider/update` with `Authorization: Bearer <secret>` and JSON containing `redemptionId`, `status` (`fulfilling`, `fulfilled`, `failed` or `cancelled`), and a provider reference. A fulfilled delivery must include a durable HTTPS `evidenceRef`.
+4. Failed or cancelled deliveries restore the reserved bytes through an idempotent ledger entry. Fulfilled deliveries remain consumed and are recorded in redemption history.
+
+A provider secret alone does not create bandwidth capacity or a provider relationship. Do not enable real redemption until the provider has agreed to supply and measure the corresponding network-data delivery.
