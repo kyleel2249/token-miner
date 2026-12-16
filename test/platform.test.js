@@ -74,7 +74,7 @@ assert.match(musdWorker,/token.transfer\(row.wallet,net/);
 assert.match(musdWorker,/requiredGasReserve/);
 assert.match(musdWorker,/actual_gas_cost_microusd/);
 assert.match(musdWorker,/gas_used/);
-console.log("PASS net mUSD payouts deduct itemized network and gas reserves and audit actual gas");
+console.log("PASS net mUSD payouts deduct itemized conversion, network and gas reserves and audit actual gas");
 
 const payoutWrangler=fs.readFileSync("wrangler.musd-payout.toml","utf8");
 const pagesWrangler=fs.readFileSync("wrangler.toml","utf8");
