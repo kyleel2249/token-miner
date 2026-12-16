@@ -35,6 +35,7 @@
 <article class="metric-card"><div class="metric-label">SIGMA stake <span class="metric-symbol violet">◇</span></div><div class="metric-value" id="overviewStake">—</div><div class="metric-foot">Refreshes from the staking pool</div></article>
 <article class="metric-card"><div class="metric-label">Network <span class="metric-symbol gold">◉</span></div><div class="metric-value" id="overviewNetwork">Kaia</div><div class="metric-foot">Mainnet 8217 · Kairos 1001</div></article>
 </div>
+<article class="panel usdt-reward-panel"><div class="panel-heading"><div><h2>USDT-primary reward valuation</h2><p>USDT is the primary accounting unit. KAIA and SIGMA are live indicative equivalents.</p></div><span class="status pending" id="rewardPriceStatus">Loading prices…</span></div><div class="reward-balance"><span>Verified USDT reward balance</span><strong>Not active</strong><small>Bandwidth verification and funded rewards are not connected yet. No earnings are being credited.</small></div><label for="usdtPreviewAmount">USDT amount to convert (preview only)</label><input id="usdtPreviewAmount" type="number" min="0" max="1000000000000" step="0.000001" value="1"><div class="wallet-line"><span>KAIA equivalent</span><strong id="usdtKaiaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>SIGMA equivalent</span><strong id="usdtSigmaEquivalent">Unavailable</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtKaiaRate">Loading…</strong></div><div class="wallet-line"><span>Rate</span><strong id="usdtSigmaRate">Loading…</strong></div><p class="fine-print" id="rewardPriceTimestamp">Market prices are indicative, not payout quotes. SIGMA remains unavailable until its exact market asset ID is configured.</p></article>
 <div class="content-grid">
 <article class="panel"><div class="panel-heading"><div><h2>Mining control</h2><p>CPU proof-of-work solver and on-chain submission.</p></div><span class="status demo">CPU WORKERS</span></div>
 <div class="chart-summary"><strong id="hashrate">Ready</strong><span>Current miner state</span></div><div class="notice-card"><strong>Mining economics</strong><p>Maximum supply 21,000,000 SIGMA · Initial reward 50 SIGMA · Halving every 210,000 accepted submissions · target solve interval 60 seconds. Every on-chain submission may cost KAIA gas.</p></div>
@@ -72,7 +73,7 @@
 <footer class="footer"><span>© 2026 SIGMA Network</span><span>Kaia Proof-of-Work · SIGMA v1.1.0</span></footer>
 </main></div>
 <script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
-<script src="dashboard.js"></script>
+<script src="dashboard.js"></script><script src="reward-values.js"></script>
 
 <script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));</script>
 </body></html>
