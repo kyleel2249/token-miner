@@ -80,7 +80,10 @@ async function poolAction(action) {
   }
   log(`${action} confirmed`);
 }
-function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
+function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped";
+  $("rateDetail").textContent = "Stopped";
+  $("overviewMining").textContent = "Stopped";
+  $("miningState").textContent = "Stopped"; }
 async function startMining() {
   stopMining(); need(); await requireKaia();
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
@@ -107,6 +110,8 @@ async function startMining() {
   const task = await taskResponse.json();
   if (!taskResponse.ok) throw new Error(task.error || "Could not create a network contribution task.");
   $("rate").textContent = "Network task issued · awaiting verified delivery";
+  $("rateDetail").textContent = "Awaiting independently audited network delivery";
+  $("overviewMining").textContent = "Task pending";
   $("miningState").textContent = "Network task pending";
   log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
 }
@@ -129,6 +134,9 @@ on("deployPool", async () => {
   log(`SIGMA staking pool deployed: ${poolAddress}`);
 });
 for (const action of ["stake", "withdraw", "claim", "fund"]) on(action, () => poolAction(action));
-$("start").onclick = () => startMining().catch(e => { stopMining(); fail(e); });
+const startNetworkMining = () => startMining().catch(e => { stopMining(); fail(e); });
+$("start").onclick = startNetworkMining;
+$("startMiningButton").onclick = startNetworkMining;
 $("stop").onclick = stopMining;
+$("stopMiningButton").onclick = stopMining;
 setInterval(() => refresh().catch(() => {}), 15000);
