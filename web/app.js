@@ -6,7 +6,9 @@ const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replac
 let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 const log = m => ($("log").textContent = m);
-const fail = e => log("Error: " + (e.shortMessage || e.message));
+// The connect button lives on the Wallet page, so wallet messages must be visible there too.
+const walletNotice = m => { if ($("walletNotice")) $("walletNotice").textContent = m; };
+const fail = e => { const m = "Error: " + SIGMA_WALLET.errorMessage(e); log(m); walletNotice(m); };
 // The web app calls its own origin; the Android app is built with apiBaseUrl pointing at the deployed site.
 const API = String(window.APP_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
 async function api(path, body) {
@@ -115,7 +117,7 @@ for (const id of ["token", "pool"]) {
   try { $(id).value = localStorage.getItem(id) || ""; } catch {}
   $(id).onchange = () => { try { localStorage.setItem(id, $(id).value.trim()); } catch {} stopMining(); };
 }
-function need() { if (!signer) throw new Error("Connect your wallet first"); }
+function need() { if (!signer) throw new Error(me ? "Switch your wallet to Kaia: tap the connect button on the Wallet page." : "Connect your wallet first"); }
 function addr(id) { const v = $(id).value.trim(); if (!ethers.isAddress(v)) throw new Error(`Enter a valid ${id} address`); return v; }
 function contract(art, id) { need(); return new ethers.Contract(addr(id), art.abi, signer); }
 const pool = () => contract(CONTRACTS.StakePool, "pool");
@@ -128,50 +130,88 @@ async function send(c, method, ...args) {
   const gas = await c[method].estimateGas(...args);
   return (await c[method](...args, { gasLimit: gas + 60000n })).wait();
 }
-async function openMetaMaskDapp() {
-  const url = location.origin + location.pathname + location.search + location.hash;
-  const native = window.Capacitor?.Plugins?.SigmaBackground;
-  if (native?.openMetaMask) return native.openMetaMask({ url });
-  location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
-}
+const KAIA_CHAINS = [8217, 1001];
 async function ensureKaiaNetwork() {
-  if (!window.ethereum) throw new Error("Open this app inside MetaMask Mobile to connect your wallet.");
+  const injected = SIGMA_WALLET.provider();
+  // Stay on Kairos if the wallet is already there; only switch away from non-Kaia chains.
+  if (KAIA_CHAINS.includes(Number(await injected.request({ method: "eth_chainId" })))) return;
   const net = window.APP_CONFIG?.networks?.[8217];
   if (!net) throw new Error("Kaia Mainnet configuration is missing.");
-  try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: net.chainId }] }); }
-  catch (error) {
-    if (error.code !== 4902) throw error;
-    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: net.chainId, chainName: net.name, nativeCurrency: net.nativeCurrency, rpcUrls: [net.rpcUrl], blockExplorerUrls: [net.explorerUrl] }] });
-  }
+  await SIGMA_WALLET.switchChain({ chainId: net.chainId, chainName: net.name, nativeCurrency: net.nativeCurrency, rpcUrls: [net.rpcUrl], blockExplorerUrls: [net.explorerUrl] });
 }
-async function useWallet(provider) {
-  const nextSigner = await provider.getSigner(), address = await nextSigner.getAddress();
-  const chainId = (await provider.getNetwork()).chainId, changed = address !== me;
-  signer = nextSigner; me = address;
-  $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + chainId;
-  if (changed) restoreTask();
+const short = address => address.slice(0, 6) + "…" + address.slice(-4);
+let restoredFor = null;
+function renderWallet(account, chain) {
+  $("account").textContent = !account ? "Not connected" : short(account) + (chain ? " on Kaia chain " + chain : " · switch to Kaia");
+  $("connect").textContent = !account ? "Connect MetaMask" : chain ? "Wallet connected" : "Switch to Kaia";
+  window.dispatchEvent(new CustomEvent("sigma:wallet", { detail: { account: account || null, chainId: chain || null } }));
 }
-let walletEventsBound = false;
-function bindWalletEvents() {
-  if (walletEventsBound || !window.ethereum?.on) return;
-  walletEventsBound = true;
-  window.ethereum.on("accountsChanged", () => location.reload());
-  window.ethereum.on("chainChanged", () => location.reload());
+function forgetAccount() {
+  if (me && miningActive && !currentTask?.guest) stopMining();
+  signer = null; me = undefined; restoredFor = null;
+  minedCache = { block: 0, amount: 0n, key: "" };
+  if ($("overviewStake")) $("overviewStake").textContent = "—";
+  if ($("statBalance")) $("statBalance").textContent = "—";
+  $("stats").textContent = "Connect wallet and enter the SIGMA pool address.";
+  if ($("amountMined")) $("amountMined").textContent = "0 SIGMA";
 }
-async function connect() {
-  if (!window.ethereum) {
-    log("Opening MetaMask. If it is not installed, install MetaMask and reopen SIGMA from its browser.");
-    await openMetaMaskDapp();
+// Reads the wallet's current account and chain without prompting, and updates the page in place.
+async function readWallet() {
+  const injected = SIGMA_WALLET.provider();
+  if (!injected) return;
+  bindWalletEvents(injected);
+  const accounts = await injected.request({ method: "eth_accounts" });
+  if (!accounts?.length) {
+    if (me) { forgetAccount(); renderWallet(); walletNotice("Wallet disconnected."); }
     return;
   }
-  const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
-  await provider.send("eth_requestAccounts", []);
-  await ensureKaiaNetwork();
-  await useWallet(provider);
-  await requireKaia();
-  bindWalletEvents();
-  await refresh();
-  await syncMiningPresence("Connected · idle");
+  const address = ethers.getAddress(accounts[0]);
+  if (me && me !== address) forgetAccount();
+  const chain = Number(await injected.request({ method: "eth_chainId" }));
+  if (!KAIA_CHAINS.includes(chain)) {
+    signer = null; me = address;
+    renderWallet(address);
+    return;
+  }
+  const provider = new ethers.BrowserProvider(injected, "any", { cacheTimeout: -1 });
+  signer = await provider.getSigner(); me = address;
+  renderWallet(address, chain);
+  if (restoredFor !== address) { restoredFor = address; restoreTask(); }
+  // Status sync and pool reads must not block or fail the connection itself.
+  syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {});
+  refresh().catch(fail);
+  refreshTokenStats().catch(() => {});
+}
+let walletQueue = Promise.resolve();
+const syncWallet = () => (walletQueue = walletQueue.catch(() => {}).then(readWallet));
+let boundProvider = null;
+function bindWalletEvents(injected) {
+  if (boundProvider === injected || !injected.on) return;
+  boundProvider = injected;
+  // No page reload: a reload would abort the Linea payout flow as soon as it switches chains.
+  injected.on("accountsChanged", () => syncWallet().catch(fail));
+  injected.on("chainChanged", () => syncWallet().catch(fail));
+}
+let connecting = false;
+async function connect() {
+  if (connecting) return;
+  connecting = true;
+  try {
+    walletNotice("Looking for your wallet…");
+    const injected = await SIGMA_WALLET.waitForProvider();
+    if (!injected) {
+      const m = "Opening MetaMask. If it is not installed, install MetaMask and open SIGMA in its browser.";
+      log(m); walletNotice(m);
+      await SIGMA_WALLET.openInMetaMask();
+      return;
+    }
+    walletNotice("Approve the connection in your wallet…");
+    await injected.request({ method: "eth_requestAccounts" });
+    await ensureKaiaNetwork();
+    await syncWallet();
+    if (!signer) throw new Error("The wallet did not finish connecting. Unlock it and try again.");
+    walletNotice("Wallet connected.");
+  } finally { connecting = false; }
 }
 async function refresh() {
   if (!signer || !ethers.isAddress($("pool").value.trim())) return;
@@ -395,27 +435,7 @@ setInterval(() => {
 }, 30000);
 window.addEventListener("online", () => { if (me) syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {}); });
 window.addEventListener("offline", () => { if (me) syncMiningPresence("Offline · waiting for connection").catch(() => {}); });
-async function restoreAuthorizedWallet() {
-  if (!window.ethereum) return;
-  const accounts = await window.ethereum.request({ method: "eth_accounts" });
-  if (!accounts?.length) return;
-  const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
-  const network = await provider.getNetwork();
-  if (![8217n, 1001n].includes(network.chainId)) { $("account").textContent = "Wallet connected · switch to Kaia"; return; }
-  await useWallet(provider);
-  bindWalletEvents();
-  await syncMiningPresence("Connected · idle"); await refresh().catch(() => {});
-}
-if (window.ethereum) {
-  window.ethereum.request({ method: "eth_accounts" }).then(async accounts => {
-    if (!accounts?.length) return;
-    const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
-    if (![8217n, 1001n].includes((await provider.getNetwork()).chainId)) return;
-    await useWallet(provider);
-    bindWalletEvents();
-    await syncMiningPresence("Connected · idle");
-    await refresh().catch(() => {});
-  }).catch(() => {});
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") restoreAuthorizedWallet().catch(() => {}); });
-  window.addEventListener("pageshow", () => restoreAuthorizedWallet().catch(() => {}));
-}
+const restoreWallet = () => syncWallet().catch(() => {});
+SIGMA_WALLET.waitForProvider(3000).then(injected => { if (injected) restoreWallet(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") restoreWallet(); });
+window.addEventListener("pageshow", restoreWallet);

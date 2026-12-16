@@ -17,7 +17,7 @@ for (const page of fs.readdirSync(dist).filter(name => name.endsWith(".html"))) 
     if (file && !usable(file)) missing.push(file);
   }
 }
-for (const required of ["ethers.js", "contracts.js", "config.js", "adapter.js", "worker.js", "service-worker.js", "manifest.webmanifest", "offline.html", "assets/sigma-icon.svg", "assets/sigma-icon-192.png", "assets/sigma-icon-512.png"]) {
+for (const required of ["ethers.js", "contracts.js", "config.js", "wallet.js", "adapter.js", "worker.js", "service-worker.js", "manifest.webmanifest", "offline.html", "assets/sigma-icon.svg", "assets/sigma-icon-192.png", "assets/sigma-icon-512.png"]) {
   if (!usable(required)) missing.push(required);
 }
 if (missing.length) throw new Error("Pages output is missing required assets: " + [...new Set(missing)].join(", "));

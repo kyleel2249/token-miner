@@ -2,7 +2,7 @@ const PAYOUT_API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/
 const payoutApiUrl=path=>PAYOUT_API_BASE+path;
 (() => {
   const $ = id => document.getElementById(id);
-  const API = String(window.APP_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
+  const injected = () => SIGMA_WALLET.provider();
   const registerButton = $("registerMusdWallet");
   if (!registerButton) return;
   const status = $("musdWalletStatus"), addressNode = $("musdWalletAddress");
@@ -31,22 +31,15 @@ const payoutApiUrl=path=>PAYOUT_API_BASE+path;
     status.className = "status " + kind;
   };
   async function ensureLinea() {
-    if (!window.ethereum) throw new Error("MetaMask or a compatible EVM wallet is required.");
-    try {
-      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chain.chainId }] });
-    } catch (error) {
-      if (error.code !== 4902) throw error;
-      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [chain] });
-    }
-    const actual = Number(await window.ethereum.request({ method: "eth_chainId" }));
-    if (actual !== CHAIN_ID) throw new Error("Select Linea Mainnet (59144) to use MetaMask USD.");
+    if (!injected()) throw new Error("MetaMask or a compatible EVM wallet is required.");
+    await SIGMA_WALLET.switchChain(chain);
   }
   async function getWallet(request = false) {
-    if (!window.ethereum) throw new Error("Open SIGMA in MetaMask or install a compatible wallet.");
-    const accounts = await window.ethereum.request({ method: request ? "eth_requestAccounts" : "eth_accounts" });
+    if (!injected()) throw new Error("Open SIGMA in MetaMask or install a compatible wallet.");
+    const accounts = await injected().request({ method: request ? "eth_requestAccounts" : "eth_accounts" });
     if (!accounts?.length) throw new Error("Connect your MetaMask wallet first.");
     wallet = ethers.getAddress(accounts[0]);
-    provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
+    provider = new ethers.BrowserProvider(injected(), "any", { cacheTimeout: -1 });
     signer = await provider.getSigner();
     return wallet;
   }
@@ -91,11 +84,17 @@ const payoutApiUrl=path=>PAYOUT_API_BASE+path;
     setStatus("CONNECTING");
     message.textContent = "Connecting to MetaMask and switching to Linea Mainnet…";
     try {
+      if (!await SIGMA_WALLET.waitForProvider()) {
+        setStatus("NOT CONNECTED");
+        message.textContent = "Opening MetaMask. Register from the SIGMA page inside MetaMask's browser.";
+        await SIGMA_WALLET.openInMetaMask();
+        return;
+      }
       await getWallet(true);
       await ensureLinea();
       await getToken();
       try {
-        await window.ethereum.request({ method: "wallet_watchAsset", params: {
+        await injected().request({ method: "wallet_watchAsset", params: {
           type: "ERC20", options: { address: TOKEN, symbol: "MUSD", decimals: Number(MUSD.decimals || 6) }
         }});
       } catch {}
@@ -105,7 +104,7 @@ const payoutApiUrl=path=>PAYOUT_API_BASE+path;
       });
       const challenge = await challengeResponse.json();
       if (!challengeResponse.ok) throw new Error(challenge.error || "Could not create payout wallet challenge.");
-      const signature = await window.ethereum.request({
+      const signature = await injected().request({
         method: "personal_sign",
         params: ["0x" + Array.from(new TextEncoder().encode(challenge.message), b => b.toString(16).padStart(2, "0")).join(""), wallet]
       });
@@ -121,7 +120,7 @@ const payoutApiUrl=path=>PAYOUT_API_BASE+path;
       await refreshRegistrationStatus();
     } catch (error) {
       setStatus("NOT REGISTERED");
-      message.textContent = error.message || "Wallet registration failed.";
+      message.textContent = SIGMA_WALLET.errorMessage(error);
       throw error;
     } finally {
       registerButton.disabled = false;
@@ -155,42 +154,32 @@ const payoutApiUrl=path=>PAYOUT_API_BASE+path;
       $("musdAmount").value = "";
       await refreshBalance();
     } catch (error) {
-      txStatus.textContent = error.shortMessage || error.message || "mUSD withdrawal failed.";
+      txStatus.textContent = SIGMA_WALLET.errorMessage(error);
       throw error;
     } finally {
       withdrawButton.disabled = false;
     }
   }
-  openMetaMaskButton?.addEventListener("click", async () => {
-    const native_ = window.Capacitor?.isNativePlatform?.();
-    // Inside the Android app location is https://localhost, which MetaMask cannot open.
-    if (native_ && !API) { txStatus.textContent = "This app build has no public SIGMA address to open in MetaMask."; return; }
-    const site = native_ ? new URL(API) : location;
-    const url = (native_ ? API : location.origin) + location.pathname + location.search + location.hash;
-    const native = window.Capacitor?.Plugins?.SigmaBackground;
-    try {
-      if (native?.openMetaMask) await native.openMetaMask({ url });
-      else location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(site.host + location.pathname + location.search + location.hash);
-    } catch (error) { txStatus.textContent = error.message || "Could not open MetaMask."; }
-  });
+  openMetaMaskButton?.addEventListener("click", () => SIGMA_WALLET.openInMetaMask()
+    .catch(error => { txStatus.textContent = SIGMA_WALLET.errorMessage(error); }));
   registerButton.addEventListener("click", () => register().catch(() => {}));
-  refreshButton?.addEventListener("click", () => refreshBalance().catch(error => { txStatus.textContent = error.message; }));
+  refreshButton?.addEventListener("click", () => refreshBalance().catch(error => { txStatus.textContent = SIGMA_WALLET.errorMessage(error); }));
   withdrawButton?.addEventListener("click", () => withdraw().catch(() => {}));
-  if (window.ethereum?.on) {
-    window.ethereum.on("accountsChanged", accounts => {
-      wallet = accounts?.[0] ? ethers.getAddress(accounts[0]) : null;
-      balanceNode.textContent = wallet ? "Refresh to check balance" : "Wallet disconnected";
-      if (wallet) addressNode.textContent = wallet + " · Linea Mainnet";
-      else { addressNode.textContent = "No payout wallet registered."; setStatus("NOT CONNECTED"); }
-    });
-    window.ethereum.on("chainChanged", () => {
-      balanceNode.textContent = "Network changed · refresh balance";
-      token = signer = provider = null;
-    });
-  }
-  // Restore an already-authorised browser session without opening a wallet permission prompt.
-  if (window.ethereum) getWallet(false).then(async () => {
-    if (Number(await provider.getNetwork().then(n => n.chainId)) === CHAIN_ID) { await refreshBalance(); await refreshRegistrationStatus(); }
+  // app.js reports every account and chain change; restore an authorised session without a prompt.
+  // This can run while register() or withdraw() is switching chains, so it must not clear their signer.
+  async function restore({ detail }) {
+    if (!detail.account) {
+      wallet = token = signer = provider = null;
+      balanceNode.textContent = "Wallet disconnected";
+      addressNode.textContent = "No payout wallet registered.";
+      setStatus("NOT CONNECTED");
+      return;
+    }
+    await getWallet(false);
+    addressNode.textContent = wallet + " · Linea Mainnet";
+    await refreshRegistrationStatus();
+    if (Number((await provider.getNetwork()).chainId) === CHAIN_ID) await refreshBalance();
     else balanceNode.textContent = "Switch to Linea to view mUSD";
-  }).catch(() => {});
+  }
+  window.addEventListener("sigma:wallet", event => restore(event).catch(error => console.warn("Could not restore the mUSD view.", error)));
 })();

@@ -58,7 +58,8 @@ assert.ok(musdWorker.includes("manual_review"));
 assert.ok(musdWorker.includes("expected net mUSD Transfer event"));
 assert.ok(payoutAdapter.includes('reward.status!=="funded"'));
 assert.ok(payoutAdapter.includes("quoteRef"));
-assert.ok(musdClient.includes("wallet_switchEthereumChain"));
+assert.ok(musdClient.includes("SIGMA_WALLET.switchChain"));
+assert.ok(fs.readFileSync("web/wallet.js","utf8").includes("wallet_switchEthereumChain"));
 assert.ok(musdClient.includes("personal_sign"));
 assert.ok(musdClient.includes("/api/payouts/musd/wallet"));
 console.log("PASS MetaMask mUSD destination registration and payout safety invariants");
@@ -232,7 +233,7 @@ assert.match(indexHtml,/assets\/favicon\.svg/);
 assert.match(indexHtml,/splash\.js/);
 const splashSource=fs.readFileSync("web/splash.js","utf8");
 assert.match(splashSource,/dismissSplash/);
-assert.match(serviceWorker,/sigma-shell-v8/);
+assert.match(serviceWorker,/sigma-shell-v9/);
 assert.match(serviceWorker,/assets\/favicon\.svg/);
 assert.match(relayerSource,/SIGMA staking gas sponsor/);
 assert.match(relayerSource,/forward-info/);
@@ -341,7 +342,8 @@ console.log("PASS five-page Android navigation, mobile dock, browser history and
 
 const appConfigSource=fs.readFileSync("web/config.js","utf8");
 assert.match(appConfigSource,/apiBaseUrl: "https:\/\/token-miner\.pages\.dev"/);
-const walletAppSource=fs.readFileSync("web/app.js","utf8");
+// Wallet logic spans the dashboard client and the shared wallet module.
+const walletAppSource=fs.readFileSync("web/app.js","utf8")+fs.readFileSync("web/wallet.js","utf8");
 assert.match(walletAppSource,/referenceUsdtMicros/);
 assert.match(walletAppSource,/wallet_switchEthereumChain/);
 assert.match(walletAppSource,/ethers.parseEther\("1"\)/);
@@ -367,7 +369,7 @@ assert.match(navigation,/Android five-page navigation/);
 assert.match(navigationStyles,/font-weight:900/);
 assert.match(navigationStyles,/grid-template-columns:repeat\(5/);
 assert.match(navigationStyles,/display:none!important/);
-assert.match(walletAppSource,/openMetaMaskDapp/);
+assert.match(walletAppSource,/SIGMA_WALLET\.openInMetaMask/);
 assert.match(walletAppSource,/eth_requestAccounts/);
 assert.match(walletAppSource,/wallet_switchEthereumChain/);
 assert.match(fs.readFileSync("functions/_middleware.js","utf8"),/capacitor:\/\/localhost/);
@@ -383,7 +385,7 @@ for (const destination of ["overview", "mining", "wallet", "convert", "staking"]
 }
 assert.match(androidNavHtml, /class="mobile-page-dock"/);
 assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
-assert.match(androidServiceWorker, /sigma-shell-v8/);
+assert.match(androidServiceWorker, /sigma-shell-v9/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
 
 

@@ -80,6 +80,7 @@
 <div class="settings-grid"><article class="panel settings-panel"><h2>SIGMA token</h2><p>ERC-20 token with capped, verifier-attested network-data issuance and bandwidth-based halving.</p><p>The token address is configured in Network data mining.</p><button class="primary-button full-button" id="deployToken">Deploy SIGMA token</button></article><article class="panel settings-panel"><h2>Staking pool</h2><p>Pool accepts SIGMA stake and distributes prefunded SIGMA rewards.</p><p>The pool address is configured in Staking pool.</p><button class="primary-button full-button" id="deployPool">Deploy SIGMA staking pool</button></article></div>
 </section>
 <section class="view" id="view-wallet">
+<p class="fine-print" id="walletNotice" role="status" aria-live="polite"></p>
 <div class="page-heading"><div><div class="eyebrow">REWARDS · METAMASK USD</div><h1>mUSD <em>payouts.</em></h1><p>Register your MetaMask destination for future verified bandwidth rewards.</p></div></div>
 <div class="notice-card"><strong>Linea Mainnet settlement</strong><p>MetaMask USD (mUSD) is the payout token. SIGMA mining runs on Kaia, but mUSD payouts are settled separately on Linea Mainnet (chain ID 59144). Registration only verifies wallet ownership; it does not create a reward or send funds.</p></div>
 <article class="panel settings-panel"><div class="panel-heading"><div><h2>MetaMask payout destination</h2><p>Connect the wallet that should receive mUSD.</p></div><span class="status pending" id="musdWalletStatus">NOT REGISTERED</span></div>
@@ -102,7 +103,7 @@
   <button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span><span>Convert</span></button>
   <button class="nav-item" type="button" data-view="staking"><span class="nav-icon">◇</span><span>Staking</span></button>
 </nav>
-<script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
+<script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="wallet.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 
 <script src="splash.js"></script>

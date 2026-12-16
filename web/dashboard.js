@@ -151,12 +151,8 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
      const actions=document.createElement("div");actions.className="rpc-actions";
      const copy=document.createElement("button");copy.type="button";copy.className="secondary-button";copy.textContent="Copy RPC";copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(net.rpcUrl);copy.textContent="Copied";}catch{copy.textContent="Copy unavailable";}});
      const change=document.createElement("button");change.type="button";change.className="secondary-button";change.textContent="Add / switch wallet";change.addEventListener("click",async()=>{
-       if(!window.ethereum){window.alert("Connect an EVM wallet first.");return;}
-       try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:net.chainId}]});}
-       catch(err){if(err.code!==4902){window.alert(err.message||"Network switch rejected.");return;}
-         try{await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:net.chainId,chainName:net.name,nativeCurrency:net.nativeCurrency,rpcUrls:[net.rpcUrl],blockExplorerUrls:[net.explorerUrl]}]});}
-         catch(addErr){window.alert(addErr.message||"Could not add network.");}
-       }
+       try{await SIGMA_WALLET.switchChain({chainId:net.chainId,chainName:net.name,nativeCurrency:net.nativeCurrency,rpcUrls:[net.rpcUrl],blockExplorerUrls:[net.explorerUrl]});}
+       catch(err){window.alert(SIGMA_WALLET.errorMessage(err));}
      });
      actions.append(copy,change);row.append(info,actions);panel.appendChild(row);
    }
@@ -175,12 +171,12 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
  mining.appendChild(panel);
  const api=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
  const el=id=>document.getElementById(id),fmt=value=>{const n=BigInt(value||0);return n.toLocaleString()+" bytes";},gib=value=>(Number(value||0)/1073741824).toFixed(6)+" GiB";
- async function wallet(){const accounts=await window.ethereum?.request({method:"eth_accounts"});if(!accounts?.length)throw Error("Connect MetaMask before using the bandwidth silo.");return accounts[0];}
+ async function wallet(){const accounts=await SIGMA_WALLET.provider()?.request({method:"eth_accounts"});if(!accounts?.length)throw Error("Connect MetaMask before using the bandwidth silo.");return accounts[0];}
  async function signedPost(path,action,payload){
   const address=await wallet();
   const challengeResponse=await fetch(api+"/api/silo/challenge",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({wallet:address,action})});
   const challenge=await challengeResponse.json();if(!challengeResponse.ok)throw Error(challenge.error||"Could not authorize silo action.");
-  const signature=await window.ethereum.request({method:"personal_sign",params:[challenge.message,address]});
+  const signature=await SIGMA_WALLET.provider().request({method:"personal_sign",params:[challenge.message,address]});
   const response=await fetch(api+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...payload,wallet:address,challengeId:challenge.challengeId,signature})});
   const data=await response.json();if(!response.ok)throw Error(data.error||"Silo operation failed.");return data;
  }
@@ -209,5 +205,9 @@ if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.se
  }));
  el("siloRefresh").addEventListener("click",()=>run(el("siloRefresh"),async()=>{await refresh();return "Silo balance refreshed.";}));
  window.SIGMA_BANDWIDTH_SILO={refresh};
- if(window.ethereum)refresh().catch(error=>{el("siloMessage").textContent=error.message;});
+ window.addEventListener("sigma:wallet",event=>{
+  if(event.detail.account){refresh().catch(error=>{el("siloMessage").textContent=error.message;});return;}
+  for(const id of ["siloAvailable","siloReserved"])el(id).textContent="—";
+  el("siloStatus").textContent="WALLET REQUIRED";el("siloStatus").className="status pending";
+ });
 })();

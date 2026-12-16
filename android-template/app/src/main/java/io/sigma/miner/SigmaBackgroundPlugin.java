@@ -67,7 +67,8 @@ public class SigmaBackgroundPlugin extends Plugin {
             return;
         }
         Intent intent = new Intent(Intent.ACTION_VIEW,
-            Uri.parse("https://link.metamask.io/dapp/" + Uri.encode(url)));
+            // MetaMask expects the address without a scheme and without percent-encoding.
+            Uri.parse("https://link.metamask.io/dapp/" + url.substring("https://".length())));
         try {
             getContext().startActivity(intent);
             call.resolve();
