@@ -50,9 +50,11 @@ async function processQueue(env){
    if(!ledgerPaid.meta?.changes)throw new Error("Payout is confirmed but the funded reward ledger could not be marked paid; manual reconciliation required.");
    await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),treasury,"musd.payout.paid",row.id,JSON.stringify({wallet:row.wallet,txHash:tx.hash,netAmountMicromusd:net.toString(),actualGasCostMicrousd:actualGasMicrousd.toString()}),paidAt).run();
   }catch(error){
+   console.error("mUSD payout processing failed",row.id,error?.message||"Unknown error");
    const current=await env.SIGMA_DB.prepare("SELECT status FROM musd_payout_queue WHERE id=?").bind(row.id).first();
    if(current?.status==="sending")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET status='manual_review',failure_reason=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Unknown send failure").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
    else if(current?.status==="submitted")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET failure_reason=?,updated_at=? WHERE id=? AND status='submitted'").bind(String(error?.message||"Receipt pending or failed").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
+   else if(current?.status==="paid")await env.SIGMA_DB.prepare("UPDATE musd_payout_queue SET failure_reason=?,updated_at=? WHERE id=? AND status='paid'").bind(String(error?.message||"Post-payment ledger reconciliation failed").slice(0,500),Math.floor(Date.now()/1000),row.id).run();
   }
  }
 }
