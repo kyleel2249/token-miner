@@ -259,14 +259,14 @@ async function startMining() {
 }
 
 // ---- Task tracking and proof submission ----
-let currentTask = null, currentProof = null, taskTimer = null;
+let currentTask = null, currentProof = null, currentRenewalMessage = null, currentRenewalIssuedAt = null, taskTimer = null;
 function setProofUi(text, canSubmit, canRenew) {
   if ($("proofStatus")) $("proofStatus").textContent = text;
   if ($("submitProof")) $("submitProof").hidden = !canSubmit;
   if ($("renewProof")) $("renewProof").hidden = !canRenew;
 }
 function clearTask(text) {
-  clearInterval(taskTimer); currentTask = currentProof = null;
+  clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   try { localStorage.removeItem("sigma.task"); } catch {}
   setProofUi(text, false, false);
 }
@@ -289,11 +289,12 @@ async function checkTask() {
   const data = await api(`/api/network/tasks/status?wallet=${task.wallet}&taskId=${task.taskId}`);
   if (task !== currentTask) return;
   currentProof = data.proof ? { proof: data.proof, verifier: data.verifier, signature: data.signature } : null;
+  currentRenewalMessage = data.renewalMessage || null; currentRenewalIssuedAt = data.renewalIssuedAt || null;
   if (currentProof) return setProofUi("Proof ready: " + data.proof.verifiedBytes.toLocaleString() + " verified bytes. Submit before " + new Date(data.proof.expiresAt * 1000).toLocaleTimeString() + ".", true, false);
   if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
   if (data.proofStatus === "confirmed") return clearTask("Proof confirmed on-chain.");
   $("rateDetail").textContent = "Delivery verified and rewarded";
-  if (data.proofStatus === "expired") return setProofUi("The proof expired before submission. You can renew it for 24 hours.", false, true);
+  if (data.proofStatus === "expired") return setProofUi("The proof expired. Renewing issues a new task that needs fresh measurement and two new auditor signatures.", false, true);
   setProofUi("Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
 }
 async function submitProof() {
@@ -301,13 +302,8 @@ async function submitProof() {
   if (!currentProof) throw new Error("No proof is ready yet.");
   const token = new ethers.Contract(currentTask.token, CONTRACTS.MineToken.abi, signer);
   const { proof, verifier, signature } = currentProof;
-  if (RELAYER && $("gasless")?.checked) {
-    const out = await ADAPTER.relayProof({ relayerUrl: RELAYER, token: currentTask.token, proof, verifier, signature });
-    log("Proof confirmed gaslessly (" + out.txHash.slice(0, 10) + "…)");
-  } else {
-    await send(token, "submitNetworkProof", proof, verifier, signature);
-    log("Proof confirmed. SIGMA reward minted to your wallet.");
-  }
+  await send(token, "submitNetworkProof", proof, verifier, signature);
+  log("Proof confirmed. SIGMA reward transferred from the pre-minted reserve to your wallet.");
   clearTask("Proof confirmed on-chain.");
   $("overviewMining").textContent = "Reward confirmed"; $("miningState").textContent = "Reward confirmed";
   miningActive = false;
@@ -317,7 +313,15 @@ async function submitProof() {
 async function renewProof() {
   need();
   if (!currentTask) throw new Error("There is no task to renew.");
-  await api("/api/network/renew", { wallet: currentTask.wallet, taskId: currentTask.taskId });
+  if (!currentRenewalMessage || !currentRenewalIssuedAt) {
+    await checkTask();
+    if (!currentRenewalMessage || !currentRenewalIssuedAt) throw new Error("No expired proof is ready to renew.");
+  }
+  const signature = await signer.signMessage(currentRenewalMessage);
+  const renewed = await api("/api/network/renew", { wallet: currentTask.wallet, taskId: currentTask.taskId, issuedAt: currentRenewalIssuedAt, signature });
+  currentTask = { ...currentTask, taskId: renewed.taskId, expiresAt: renewed.expiresAt };
+  try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
+  currentRenewalMessage = null; currentRenewalIssuedAt = null;
   await checkTask();
 }
 
