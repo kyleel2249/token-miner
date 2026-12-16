@@ -271,7 +271,7 @@ function clearTask(text) {
   setProofUi(text, false, false);
 }
 function restoreTask() {
-  clearInterval(taskTimer); currentTask = currentProof = null;
+  clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   setProofUi("No open network task.", false, false);
   try {
     const saved = JSON.parse(localStorage.getItem("sigma.task") || "null");
