@@ -17,13 +17,13 @@ const { verifyChain, ensureRpc } = require("./chains");
   if (token) {
     if (!ethers.isAddress(token)) throw new Error("TOKEN_ADDRESS is invalid");
     const existing = new ethers.Contract(token, ["function name() view returns(string)", "function symbol() view returns(string)"], w);
-    if (await existing.name() !== "Collective" || await existing.symbol() !== "CLT")
-      throw new Error("TOKEN_ADDRESS must be the Collective (CLT) token. Other tokens are not supported.");
-    console.log("Using existing Collective token:", token);
+    if (await existing.name() !== "SIGMA" || await existing.symbol() !== "SIGMA")
+      throw new Error("TOKEN_ADDRESS must be the SIGMA (SIGMA) token. Other tokens are not supported.");
+    console.log("Using existing SIGMA token:", token);
   } else {
     const bits = Number(e.BITS || 22);
     if (!Number.isInteger(bits) || bits < 1 || bits > 200) throw new Error("BITS must be an integer from 1 to 200");
-    token = await deploy(c.MineToken, ["Collective", "CLT",
+    token = await deploy(c.MineToken, ["SIGMA", "SIGMA",
       ethers.parseEther(e.MAX_SUPPLY || "21000000"), ethers.parseEther(e.REWARD || "50"),
       BigInt(e.HALVING || 210000), BigInt(e.BLOCK_SECONDS || 60), bits]);
     console.log("TOKEN_ADDRESS=" + token);
