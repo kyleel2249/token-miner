@@ -298,7 +298,7 @@ console.log("PASS strict admin decision values and trusted evidence provenance")
 
 const headersConfig=fs.readFileSync("web/_headers","utf8");
 const androidTemplateReadme=fs.readFileSync("android-template/README.md","utf8");
-const firebaseConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
+const androidFirebaseConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
 assert.match(headersConfig,/script-src 'self' https:\/\/www\.gstatic\.com/);
 assert.match(headersConfig,/https:\/\/identitytoolkit\.googleapis\.com/);
 assert.match(headersConfig,/https:\/\/firestore\.googleapis\.com/);
@@ -306,5 +306,5 @@ assert.match(headersConfig,/https:\/\/rpc\.linea\.build/);
 assert.match(headersConfig,/wss:\/\/firestore\.googleapis\.com/);
 assert.match(androidTemplateReadme,/com\.sigma\.net/);
 assert.doesNotMatch(androidTemplateReadme,/io\.sigma\.miner/);
-assert.equal(firebaseConfig.client[0].client_info.android_client_info.package_name,"com.sigma.net");
+assert.equal(androidFirebaseConfig.client[0].client_info.android_client_info.package_name,"com.sigma.net");
 console.log("PASS production CSP permits configured Firebase and Linea services; Android Firebase package matches Capacitor");
