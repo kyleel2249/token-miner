@@ -51,15 +51,18 @@ function insertDependencies(source, kotlin) {
   let depth = 0, end = -1, inString = false, quote = "";
   for (let i = start + marker.length - 1; i < source.length; i++) {
     const ch = source[i];
-    if (inString) { if (ch === quote && source[i - 1] !== "\\\\") inString = false; continue; }
+    if (inString) {
+      if (ch === quote && source[i - 1] !== "\\") inString = false;
+      continue;
+    }
     if (ch === "'" || ch === '"') { inString = true; quote = ch; continue; }
     if (ch === "{") depth++;
     if (ch === "}" && --depth === 0) { end = i; break; }
   }
   if (end < 0) throw new Error("Android app dependencies block is unbalanced.");
   const deps = kotlin
-    ? '\\n    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))\\n    implementation("com.google.firebase:firebase-auth")\\n    implementation("com.google.firebase:firebase-firestore")\\n    implementation("com.google.firebase:firebase-messaging")\\n'
-    : "\\n    implementation platform('com.google.firebase:firebase-bom:35.3.0')\\n    implementation 'com.google.firebase:firebase-auth'\\n    implementation 'com.google.firebase:firebase-firestore'\\n    implementation 'com.google.firebase:firebase-messaging'\\n";
+    ? "    implementation(platform(\\"com.google.firebase:firebase-bom:35.3.0\\"))\\n    implementation(\\"com.google.firebase:firebase-auth\\")\\n    implementation(\\"com.google.firebase:firebase-firestore\\")\\n    implementation(\\"com.google.firebase:firebase-messaging\\")\\n"
+    : "    implementation platform('com.google.firebase:firebase-bom:35.3.0')\\n    implementation 'com.google.firebase:firebase-auth'\\n    implementation 'com.google.firebase:firebase-firestore'\\n    implementation 'com.google.firebase:firebase-messaging'\\n";
   return source.slice(0, end) + deps + source.slice(end);
 }
 
@@ -73,17 +76,17 @@ function patchFirebaseGradle(directory) {
     ? 'id("com.google.gms.google-services") version "4.6.0" apply false'
     : "id 'com.google.gms.google-services' version '4.6.0' apply false";
   if (!rootSource.includes("com.google.gms.google-services")) {
-    const block = rootSource.match(/plugins\\s*\\{[\\s\\S]*?\\}/);
-    if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\\}\\s*$/, "    " + plugin + "\\n}"));
-    else rootSource = "plugins {\\n    " + plugin + "\\n}\\n\\n" + rootSource;
+    const block = rootSource.match(/plugins\s*\{[\s\S]*?\}/);
+    if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\}\s*$/, "    " + plugin + "\n}"));
+    else rootSource = "plugins {\n    " + plugin + "\n}\n\n" + rootSource;
     fs.writeFileSync(rootGradle, rootSource);
   }
   const appKotlin = appGradle.endsWith(".kts");
   let appSource = fs.readFileSync(appGradle, "utf8");
   appSource = insertDependencies(appSource, appKotlin);
   const applyPlugin = appKotlin
-    ? '\\nif (file("google-services.json").exists()) {\\n    apply(plugin = "com.google.gms.google-services")\\n}\\n'
-    : "\\nif (file('google-services.json').exists()) {\\n    apply plugin: 'com.google.gms.google-services'\\n}\\n";
+    ? "\nif (file(\\"google-services.json\\").exists()) {\n    apply(plugin = \\"com.google.gms.google-services\\")\n}\n"
+    : "\nif (file('google-services.json').exists()) {\n    apply plugin: 'com.google.gms.google-services'\n}\n";
   if (!appSource.includes("com.google.gms.google-services")) appSource += applyPlugin;
   fs.writeFileSync(appGradle, appSource);
 }
@@ -100,10 +103,10 @@ function patchAndroidManifest(directory) {
   ];
   for (const permission of permissions) {
     const declaration = '<uses-permission android:name="' + permission + '" />';
-    if (!source.includes(permission)) source = source.replace("<application", declaration + "\\n    <application");
+    if (!source.includes(permission)) source = source.replace("<application", declaration + "\n    <application");
   }
   if (!source.includes("SigmaForegroundService")) {
-    source = source.replace("</application>", '        <service android:name="io.sigma.miner.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\\n    </application>');
+    source = source.replace("</application>", '        <service android:name="io.sigma.miner.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
   fs.writeFileSync(manifest, source);
 }
