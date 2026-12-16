@@ -26,3 +26,7 @@ The queue is separate from the USDT reward ledger. An upstream, independently ve
 Rows are locked before sending. If a worker crashes in the ambiguous interval after broadcast but before recording a transaction hash, the row moves to `manual_review`; it is never blindly retried. A submitted transaction is tracked by hash and marked paid only after receipt status 1. Manual reconciliation is required for ambiguous sends.
 
 No mUSD contract deployment, treasury funding, wallet signing, live transfer, or automatic payout activation is performed by this code change. The worker is a deployable component but remains inactive until secrets, D1 binding, verified contract address, funded treasury, cron trigger and verified reward queue producer are configured and reviewed.
+
+## Conversion integrity
+
+The USDT reward ledger remains the primary liability record. At settlement time, the approved conversion service must quote USDT to mUSD on Linea, include slippage and fees, and pass the resulting micro-mUSD amount plus a durable quote reference to `enqueueMusdPayout`. The worker transfers only mUSD already held by the treasury; it does not swap USDT or bridge assets. The treasury therefore needs sufficient mUSD and Linea ETH. A failed quote, missing reserve, stale quote, or missing destination must leave the reward unpaid rather than silently substituting a different token or network.
