@@ -1,5 +1,90 @@
 
-(()=>{const sidebar=document.getElementById('sidebar');document.getElementById('menuToggle')?.addEventListener('click',()=>sidebar.classList.toggle('open'));const nav=[...document.querySelectorAll('[data-view]')];const views=[...document.querySelectorAll('.view')];const crumb=document.getElementById('pageCrumb');function show(name){views.forEach(v=>v.classList.toggle('active',v.id==='view-'+name));nav.forEach(n=>n.classList.toggle('active',n.dataset.view===name));if(crumb)crumb.textContent=name[0].toUpperCase()+name.slice(1);sidebar.classList.remove('open')}nav.forEach(n=>n.addEventListener('click',()=>show(n.dataset.view)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.go)));document.getElementById('startMiningButton')?.addEventListener('click',()=>document.getElementById('start').click());document.getElementById('stopMiningButton')?.addEventListener('click',()=>document.getElementById('stop').click());document.getElementById('refreshPool')?.addEventListener('click',()=>location.reload());})();
+(()=> {
+ const sidebar=document.getElementById("sidebar");
+ const sourceNav=document.querySelector(".nav-list");
+ const overview=document.getElementById("view-overview");
+ const mining=document.getElementById("view-mining");
+ const staking=document.getElementById("view-staking");
+ const contracts=document.getElementById("view-contracts");
+ const payout=document.getElementById("view-musd");
+ if(!sidebar||!sourceNav||!overview||!mining||!payout)return;
+
+ // Consolidate the existing operational modules into four predictable destinations.
+ const wallet=document.createElement("section");
+ wallet.className="view";
+ wallet.id="view-wallet";
+ wallet.setAttribute("aria-label","Wallet");
+ while(payout.firstChild) wallet.appendChild(payout.firstChild);
+ payout.replaceWith(wallet);
+
+ const convert=document.createElement("section");
+ convert.className="view";
+ convert.id="view-convert";
+ convert.innerHTML='<div class="page-heading"><div><div class="eyebrow">CONVERSION · LIVE INDICATIVE PRICES</div><h1>Convert <em>assets.</em></h1><p>Preview USDT equivalents using indicative market prices. This is not a trade or guaranteed payout quote.</p></div></div>';
+ const valuation=overview.querySelector(".usdt-reward-panel");
+ if(valuation){valuation.querySelector("h2").textContent="Conversion calculator";convert.appendChild(valuation);}
+ const walletSummary=overview.querySelector(".content-grid article:nth-child(2)");
+ if(walletSummary) wallet.appendChild(walletSummary);
+ const extraLinks=document.createElement("div");
+ extraLinks.className="panel wallet-shortcuts";
+ extraLinks.innerHTML='<div class="panel-heading"><div><h2>Account tools</h2><p>Additional platform tools remain available without crowding the main navigation.</p></div></div><div class="heading-actions"><a class="secondary-button" href="contributions.html">Contribution records</a><a class="secondary-button" href="admin.html">Administrator review</a></div>';
+ wallet.appendChild(extraLinks);
+
+ // Staking and contract administration live under Mine as secondary sections.
+ for(const source of [staking,contracts]){
+   if(!source)continue;
+   const block=document.createElement("div");
+   block.className="mine-secondary-module";
+   const heading=document.createElement("div");
+   heading.className="module-divider";
+   heading.innerHTML='<span>'+ (source.id==="view-staking"?"STAKING":"CONTRACT MANAGEMENT") +'</span>';
+   block.appendChild(heading);
+   while(source.firstChild)block.appendChild(source.firstChild);
+   mining.appendChild(block);
+   source.remove();
+ }
+ document.querySelector(".main-area").insertBefore(wallet,document.querySelector(".footer"));
+ document.querySelector(".main-area").insertBefore(convert,document.querySelector(".footer"));
+
+ sourceNav.innerHTML=[
+  '<button class="nav-item active" type="button" data-view="overview"><span class="nav-icon">⌂</span> Home</button>',
+  '<button class="nav-item" type="button" data-view="mining"><span class="nav-icon">⌁</span> Mine</button>',
+  '<button class="nav-item" type="button" data-view="wallet"><span class="nav-icon">◉</span> Wallet</button>',
+  '<button class="nav-item" type="button" data-view="convert"><span class="nav-icon">⇄</span> Convert</button>'
+ ].join("");
+ const nav=[...sourceNav.querySelectorAll("[data-view]")];
+ const views=[...document.querySelectorAll(".view")];
+ const crumb=document.getElementById("pageCrumb");
+ const labels={overview:"Home",mining:"Mine",wallet:"Wallet",convert:"Convert"};
+ let dock=null;
+ function show(name,writeHash=true){
+   const target=labels[name]?name:"overview";
+   views.forEach(v=>v.classList.toggle("active",v.id==="view-"+target));
+   nav.forEach(n=>{const active=n.dataset.view===target;n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
+   if(crumb)crumb.textContent=labels[target];
+   sidebar.classList.remove("open");
+   if(writeHash&&location.hash!=="#"+target)history.pushState(null,"","#"+target);
+   if(dock)dock.querySelectorAll("[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===target));
+ }
+ nav.forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
+ document.getElementById("menuToggle")?.addEventListener("click",()=>sidebar.classList.toggle("open"));
+ document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(({staking:"mining",contracts:"mining"})[b.dataset.go]||b.dataset.go)));
+ document.getElementById("startMiningButton")?.addEventListener("click",()=>document.getElementById("start")?.click());
+ document.getElementById("stopMiningButton")?.addEventListener("click",()=>document.getElementById("stop")?.click());
+ document.getElementById("refreshPool")?.addEventListener("click",()=>location.reload());
+ window.addEventListener("hashchange",()=>show(location.hash.slice(1),false));
+ window.addEventListener("popstate",()=>show(location.hash.slice(1),false));
+ const initial=location.hash.slice(1);
+ show(labels[initial]?initial:"overview",false);
+ dock=document.createElement("nav");
+ dock.className="mobile-page-dock";
+ dock.setAttribute("aria-label","Main pages");
+ dock.innerHTML=sourceNav.innerHTML;
+ dock.querySelectorAll("[data-view]").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));
+ document.body.appendChild(dock);
+ const syncDock=()=>dock.querySelectorAll("[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===(labels[location.hash.slice(1)]?location.hash.slice(1):"overview")));
+ window.addEventListener("hashchange",syncDock);window.addEventListener("popstate",syncDock);syncDock();
+})();
 
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 

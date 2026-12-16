@@ -63,3 +63,30 @@ input,select,textarea{width:100%;box-sizing:border-box;padding:11px 12px;backgro
 .splash-progress span{display:block;width:38%;height:100%;border-radius:3px;background:linear-gradient(90deg,#f3bd69,#56d6d1);animation:sigma-splash-progress 1.25s ease-in-out infinite}
 @keyframes sigma-splash-progress{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}
 @media(prefers-reduced-motion:reduce){.app-splash{transition:none}.splash-progress span{animation:none;width:100%}}
+
+
+/* Four-page information architecture: Home, Mine, Wallet and Convert. */
+.nav-list{gap:7px}
+.nav-item{min-height:44px;font-size:13px}
+.nav-item.active{box-shadow:inset 3px 0 var(--cyan);background:linear-gradient(100deg,rgba(86,214,209,.16),rgba(75,168,255,.045))}
+.view{scroll-margin-top:18px}
+.view:not(.active){display:none}
+.mine-secondary-module{margin-top:28px;padding-top:8px}
+.module-divider{display:flex;align-items:center;gap:12px;margin:22px 0 15px;color:#83a0b9;font-size:9px;font-weight:700;letter-spacing:1.7px}
+.module-divider:after{content:"";height:1px;flex:1;background:var(--line)}
+.wallet-shortcuts{margin-top:16px}
+.wallet-shortcuts .heading-actions{display:flex;gap:10px;flex-wrap:wrap}
+.wallet-shortcuts a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.mobile-page-dock{display:none}
+@media(max-width:850px){
+ .mobile-page-dock{position:fixed;z-index:30;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:7px;background:rgba(7,22,41,.96);border:1px solid rgba(159,190,220,.18);border-radius:16px;box-shadow:0 12px 38px rgba(0,0,0,.38);backdrop-filter:blur(16px)}
+ .mobile-page-dock .nav-item{justify-content:center;flex-direction:column;gap:2px;min-height:52px;padding:5px 2px;font-size:10px;border-radius:10px;text-align:center}
+ .mobile-page-dock .nav-icon{font-size:19px;line-height:1.1}
+ .mobile-page-dock .nav-item.active{box-shadow:none;background:rgba(86,214,209,.12);color:#b9f5ee}
+ .main-area{padding-bottom:92px}
+}
+@media(max-width:480px){
+ .mobile-page-dock{left:7px;right:7px;bottom:max(7px,env(safe-area-inset-bottom));padding:5px}
+ .mobile-page-dock .nav-item{min-height:48px;font-size:9px}
+ .wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr 1fr}
+}

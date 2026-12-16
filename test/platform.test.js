@@ -313,3 +313,18 @@ assert.match(musdWorker,/UPDATE usdt_reward_ledger SET status='paid',updated_at=
 assert.match(musdWorker,/musd\.payout\.paid/);
 assert.match(musdWorker,/Post-payment ledger reconciliation failed/);
 console.log("PASS confirmed mUSD payout reconciles the funded reward ledger and audit trail");
+
+const navigation=fs.readFileSync("web/dashboard.js","utf8");
+const appShell=fs.readFileSync("web/index.html","utf8");
+const navigationStyles=fs.readFileSync("web/styles.css","utf8");
+for(const label of ["Home","Mine","Wallet","Convert"])assert.ok(appShell.includes("> "+label+"</button>")||navigation.includes("> "+label+"</button>"));
+assert.match(navigation,/view-wallet/);
+assert.match(navigation,/view-convert/);
+assert.match(navigation,/sourceNav\.innerHTML/);
+assert.match(navigation,/history\.pushState/);
+assert.match(navigation,/popstate/);
+assert.match(navigation,/mobile-page-dock/);
+assert.match(navigation,/id==="view-staking"/);
+assert.match(navigationStyles,/\.mobile-page-dock/);
+assert.match(navigationStyles,/safe-area-inset-bottom/);
+console.log("PASS four-page navigation, mobile dock, browser history and retained mining modules");
