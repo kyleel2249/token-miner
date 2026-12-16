@@ -6,10 +6,10 @@ This repository deploys and mines one application-level proof-of-work ERC-20 tok
 
 | Network | Chain ID | RPC | Explorer |
 |---|---:|---|---|
-| Kaia Mainnet | 8217 | https://public-en.node.kaia.io | https://kaiascan.io |
-| Kairos Testnet | 1001 | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
+| Kaia Mainnet | 8217 (`0x2019`) | https://public-en.node.kaia.io | https://kaiascan.io |
+| Kairos Testnet | 1001 (`0x3e9`) | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
 
-KAIA pays deployment, mining and normal transaction gas. Browser mining currently uses CPU, not GPU.
+KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. Browser mining currently uses CPU, not GPU.
 
 ## Requirements
 
