@@ -28,3 +28,7 @@ Never credit a reward from a client-reported byte counter or a wallet signature 
 - The price endpoint does not require a D1 write or a token contract deployment.
 
 No wallet transaction, contract deployment, reserve funding or payout is performed by this feature.
+
+
+## Revised target economics
+The target schedule is 1 SIGMA + 1,000 mUSD reference + 1,000 USDT reference per GiB of independently verified network data. The contract issues 1 SIGMA/GiB and emits matching 6-decimal reference amounts for both stablecoins. They are not automatic transfers. The mUSD payout worker processes only funded queue entries. A production USDT payout rail, verified token/custody route, funded reserve and audited reconciliation are not yet implemented. Do not display either stablecoin reference as available cash or mark it paid until each payout rail is funded and an on-chain transfer is confirmed.

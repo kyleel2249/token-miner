@@ -1,3 +1,5 @@
+const API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
+const apiUrl=path=>API_BASE+path;
 const $ = id => document.getElementById(id);
 const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replace(/\/$/, "");
 
@@ -27,7 +29,7 @@ async function confirmedMinedAmount() {
     } catch {}
   }
   const token = new ethers.Contract(tokenAddress, [
-    "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros)"
+    "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros,uint256 referenceUsdtMicros)"
   ], signer);
   const latest = await signer.provider.getBlockNumber();
   if (latest <= minedCache.block) return minedCache.amount;
@@ -71,7 +73,7 @@ async function startNativeBackgroundService() {
   const networkConfig = window.APP_CONFIG?.networks?.[Number(network.chainId)];
   if (!networkConfig) throw new Error("Unsupported Kaia network for background mining status.");
   const minedAtoms = await confirmedMinedAmount().catch(() => 0n);
-  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256)");
+  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256,uint256)");
   await native.start({
     status: "Connected · network task pending",
     amountMined: ethers.formatEther(minedAtoms),
@@ -103,10 +105,31 @@ async function send(c, method, ...args) {
   const gas = await c[method].estimateGas(...args);
   return (await c[method](...args, { gasLimit: gas + 60000n })).wait();
 }
+async function openMetaMaskDapp() {
+  const url = location.origin + location.pathname + location.search + location.hash;
+  const native = window.Capacitor?.Plugins?.SigmaBackground;
+  if (native?.openMetaMask) return native.openMetaMask({ url });
+  location.href = "https://link.metamask.io/dapp/" + encodeURIComponent(location.host + location.pathname + location.search + location.hash);
+}
+async function ensureKaiaNetwork() {
+  if (!window.ethereum) throw new Error("Open this app inside MetaMask Mobile to connect your wallet.");
+  const net = window.APP_CONFIG?.networks?.[8217];
+  if (!net) throw new Error("Kaia Mainnet configuration is missing.");
+  try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: net.chainId }] }); }
+  catch (error) {
+    if (error.code !== 4902) throw error;
+    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: net.chainId, chainName: net.name, nativeCurrency: net.nativeCurrency, rpcUrls: [net.rpcUrl], blockExplorerUrls: [net.explorerUrl] }] });
+  }
+}
 async function connect() {
-  if (!window.ethereum) throw new Error("No browser wallet found. Install MetaMask or another EVM wallet.");
+  if (!window.ethereum) {
+    log("Opening MetaMask. If it is not installed, install MetaMask and reopen SIGMA from its browser.");
+    await openMetaMaskDapp();
+    return;
+  }
   const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
   await provider.send("eth_requestAccounts", []);
+  await ensureKaiaNetwork();
   signer = await provider.getSigner(); me = await signer.getAddress();
   const id = await requireKaia();
   $("account").textContent = `${me.slice(0, 6)}…${me.slice(-4)} on Kaia chain ${id}`;
@@ -178,21 +201,21 @@ async function startMining() {
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
   if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
   await miningToken.totalVerifiedBytes();
-  const statusResponse = await fetch("/api/network/status", { cache: "no-store" });
+  const statusResponse = await fetch(apiUrl("/api/network/status"), { cache: "no-store" });
   const status = await statusResponse.json().catch(() => ({}));
   if (!statusResponse.ok) throw new Error(status.error || "Network mining service is unavailable.");
   if (!status.verifierConfigured || !status.auditorsConfigured) {
     $("rate").textContent = "Network mining is awaiting verifier and auditor configuration";
     throw new Error("CPU mining is disabled. Configure the SIGMA network verifier, token address and at least two independent auditor addresses before issuing network mining proofs.");
   }
-  const challengeResponse = await fetch("/api/network/challenge", {
+  const challengeResponse = await fetch(apiUrl("/api/network/challenge"), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ wallet: me })
   });
   const challenge = await challengeResponse.json();
   if (!challengeResponse.ok) throw new Error(challenge.error || "Could not create a network task challenge.");
   const signature = await signer.signMessage(challenge.message);
-  const taskResponse = await fetch("/api/network/tasks", {
+  const taskResponse = await fetch(apiUrl("/api/network/tasks"), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ wallet: me, challengeId: challenge.challengeId, signature })
   });
@@ -213,7 +236,7 @@ const on = (id, fn) => ($(id).onclick = async () => {
 });
 on("connect", connect);
 on("deployToken", async () => {
-  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60, 7000], "token");
+  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("1"), 210000n, 60, 7000], "token");
   log(`SIGMA (SIGMA) deployed: ${address}`);
 });
 on("deployPool", async () => {
@@ -237,6 +260,17 @@ setInterval(() => {
 }, 30000);
 window.addEventListener("online", () => { if (me) syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {}); });
 window.addEventListener("offline", () => { if (me) syncMiningPresence("Offline · waiting for connection").catch(() => {}); });
+async function restoreAuthorizedWallet() {
+  if (!window.ethereum) return;
+  const accounts = await window.ethereum.request({ method: "eth_accounts" });
+  if (!accounts?.length) return;
+  const provider = new ethers.BrowserProvider(window.ethereum, "any", { cacheTimeout: -1 });
+  const network = await provider.getNetwork();
+  if (![8217n, 1001n].includes(network.chainId)) { $("account").textContent = "Wallet connected · switch to Kaia"; return; }
+  signer = await provider.getSigner(); me = await signer.getAddress();
+  $("account").textContent = me.slice(0, 6) + "…" + me.slice(-4) + " on Kaia chain " + network.chainId;
+  await syncMiningPresence("Connected · idle"); await refresh().catch(() => {});
+}
 if (window.ethereum) {
   window.ethereum.request({ method: "eth_accounts" }).then(async accounts => {
     if (!accounts?.length) return;
@@ -248,4 +282,6 @@ if (window.ethereum) {
     await syncMiningPresence("Connected · idle");
     await refresh().catch(() => {});
   }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") restoreAuthorizedWallet().catch(() => {}); });
+  window.addEventListener("pageshow", () => restoreAuthorizedWallet().catch(() => {}));
 }

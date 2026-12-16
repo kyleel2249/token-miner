@@ -33,19 +33,20 @@ The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET
 
 ## Token economics
 
-The initial network-mining reference is **50 SIGMA = 1 MetaMask USD (mUSD) = 1 GiB** (1,073,741,824 independently verified bytes).
+The target network-mining schedule is **1 SIGMA + 1,000 MetaMask USD (mUSD) reference + 1,000 USDT reference per GiB** (1,073,741,824 independently verified bytes).
 
 - Maximum supply: 21,000,000 SIGMA
-- Initial SIGMA emission: exactly 50 SIGMA per verified GiB
-- Initial mUSD reference allocation: 1.000000 mUSD per verified GiB (mUSD has 6 decimal places)
-- Initial derived ratio: 0.020000 mUSD per SIGMA
-- Halving interval: every 210,000 cumulative verified GiB; both the SIGMA emission and its linked mUSD reference allocation halve together
+- Initial SIGMA emission: exactly 1 SIGMA per verified GiB
+- mUSD reference allocation: 1,000 mUSD per verified GiB (6-decimal micro-mUSD accounting)
+- USDT reference allocation: 1,000 USDT per verified GiB (6-decimal micro-USDT accounting)
+- Reference ratio: 1,000 mUSD and 1,000 USDT per SIGMA
+- Halving interval: every 210,000 cumulative verified GiB; SIGMA issuance and both reference amounts halve together
 - Reward calculations are proportional to independently verified bytes and subject to integer precision, supply cap and verifier policy
 - Default minimum session: 60 seconds; default quality threshold: 70%; default maximum proof: 1 GiB
 
-MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records the mUSD reference amount only; it cannot transfer Linea mUSD from Kaia. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
+MetaMask describes mUSD as its USD-pegged stablecoin. Its Linea Mainnet contract is `0xacA92E438df0B2401fF60dA7E4337B687a2435DA`, with 6 decimals. SIGMA mining runs on Kaia, while mUSD settlement runs separately on Linea. The on-chain SIGMA contract records mUSD and USDT reference amounts only; it cannot transfer Linea mUSD from Kaia or transfer USDT without a separately configured payout rail. Actual mUSD payouts require independently verified reward entries, an active Linea destination, a funded mUSD/ETH treasury, and the separately configured payout Worker. Payouts are not activated merely by changing this reference schedule.
 
-The mUSD reference is an accounting target, not a guarantee that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
+Both stablecoin references are accounting targets, not guarantees that every proof results in an immediate payout, not a reserve or redeemable balance, and not a promise that mUSD will always trade exactly at USD 1.00. Live market prices, payout fees and treasury availability remain separate. See [mining economics](docs/mining-economics.md) and [mUSD payout activation](docs/musd-payouts.md).
 
 ## Mining and staking
 
@@ -68,16 +69,16 @@ Every submitted record starts as pending with zero eligible bytes. A wallet sign
 5. Build and deploy with `npm run check && npm run build && npx wrangler@4 pages deploy dist --project-name=token-miner --branch=main`.
 6. Check `/api/health` and test on Kairos before production use.
 
-The repository does not contain a fabricated D1 database ID. The Functions API returns HTTP 503 until the real D1 binding is attached in Cloudflare.
+The repository contains the configured SIGMA D1 binding. The Android app calls the Cloudflare Pages API through APP_CONFIG.apiBaseUrl (default https://token-miner.pages.dev); verify the Pages project is deployed and the Android WebView CORS origin is allowed before release.
 
 Do not reuse DataX database IDs or credentials. The platform API does not issue tokens or move funds. See [platform architecture](docs/platform-architecture.md).
 
 
-## DataX-aligned application and Cloudflare architecture
+## Android application and Cloudflare backend architecture
 
 The SIGMA web application now uses the same presentation and deployment approach as the DataX application while retaining SIGMA's mining, staking, wallet and contract behavior.
 
-- **Dashboard/framework:** responsive, vanilla HTML/CSS/JavaScript dashboard using the DataX design system (dark workspace shell, sidebar navigation, metric cards, panels, responsive tables and mobile layout). No Vite, React or framework build step is introduced.
+- **Dashboard/framework:** Android-first vanilla HTML/CSS/JavaScript interface packaged with Capacitor. The supported application UI is a mobile-only five-destination layout: Home, Mine, Wallet, Convert and Staking, with fixed bottom navigation, large touch targets and responsive typography. Cloudflare Pages remains the API/backend host and build source; desktop layout is not a supported app target.
 - **Static application:** the `web/` directory contains the dashboard, supporting pages, PWA manifest, service worker, offline page and SVG app icon.
 - **Build pipeline:** `npm run build` runs `npm run check` first, then stages the web app into a clean `dist/` directory, compiles the existing Solidity artifacts, copies the ethers browser bundle and validates required local assets. Contract compilation and the existing mining scripts remain intact.
 - **Cloudflare Pages:** repository root is the project root; use framework preset `None`, build command `npm run build`, and output directory `dist`. The root-level `functions/` directory remains the Pages Functions source.

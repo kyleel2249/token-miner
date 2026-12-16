@@ -90,3 +90,54 @@ input,select,textarea{width:100%;box-sizing:border-box;padding:11px 12px;backgro
  .mobile-page-dock .nav-item{min-height:48px;font-size:9px}
  .wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr 1fr}
 }
+
+
+/* Android-only mobile interface: large type, touch controls, five fixed destinations. */
+:root{--android-nav-height:86px}
+html,body{width:100%;min-width:320px;min-height:100%;overflow-x:hidden;overscroll-behavior-y:contain}
+body{font-size:16px;font-weight:700;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-y}
+.app-shell{display:block;width:100%;min-height:100dvh}.sidebar{display:none!important}
+.main-area{width:100%;max-width:100%;min-width:0;margin:0;padding:0 14px calc(var(--android-nav-height) + env(safe-area-inset-bottom) + 18px);overflow-x:hidden}
+.topbar{position:sticky;top:0;z-index:20;min-height:56px;padding:10px 2px;background:rgba(7,22,41,.97);backdrop-filter:blur(14px)}
+.mobile-menu{display:none!important}.breadcrumb{font-size:15px;font-weight:900}.top-actions{margin-left:auto}
+.demo-banner{margin:10px 0;padding:13px;font-size:13px;line-height:1.55;font-weight:800}
+.page-heading{display:flex;align-items:flex-start;gap:12px;margin:20px 0}.page-heading h1{font-size:clamp(27px,7vw,36px);line-height:1.12;font-weight:900}.page-heading p{font-size:15px;line-height:1.55;font-weight:700}.eyebrow{font-size:11px;font-weight:900;letter-spacing:1.3px}
+.panel,.metric-card,.product-card{border-radius:16px}.panel{padding:17px;margin:13px 0}.panel h2,.panel-heading h2{font-size:19px;font-weight:900}.panel p,.notice-card p,.fine-print{font-size:14px;line-height:1.55;font-weight:700}
+.panel label,label{font-size:14px;font-weight:900}input,select,textarea{min-height:52px;padding:13px 14px;font-size:16px;font-weight:800;border-radius:12px}
+button,.primary-button,.secondary-button,.product-buy button{min-height:50px;padding:12px 16px;font-size:15px;font-weight:900;border-radius:12px;touch-action:manipulation}
+.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric-card{padding:14px;min-width:0}.metric-label{font-size:12px;font-weight:900}.metric-value{font-size:clamp(19px,5vw,26px);font-weight:900;overflow-wrap:anywhere}.metric-foot{font-size:12px;font-weight:800}
+.content-grid,.token-layout,.settings-grid,.product-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+.wallet-line{gap:10px;padding:12px 0;font-size:14px;font-weight:800}.wallet-line strong{font-size:14px;font-weight:900;overflow-wrap:anywhere}
+.view{width:100%;min-width:0;padding-bottom:10px;scroll-margin-top:70px}.view:not(.active){display:none!important}
+.footer{padding:14px 0 6px;font-size:11px;font-weight:800}
+.mobile-page-dock{position:fixed;z-index:100;left:8px;right:8px;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:7px 5px calc(8px + env(safe-area-inset-bottom));background:rgba(5,17,32,.99);border:1px solid rgba(159,190,220,.24);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.42);backdrop-filter:blur(18px)}
+.mobile-page-dock .nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:64px;padding:5px 1px;border:0;background:transparent;color:#9bb0c5;font-size:11px;font-weight:900;line-height:1.15;white-space:nowrap}
+.mobile-page-dock .nav-icon{font-size:22px;line-height:1.1}.mobile-page-dock .nav-item.active{color:#c2fff7;background:rgba(86,214,209,.14);border-radius:12px;box-shadow:inset 0 2px var(--cyan)}
+.wallet-shortcuts .heading-actions{display:grid;grid-template-columns:1fr}.status,.environment-pill{font-weight:900}
+@media(min-width:700px){.main-area{max-width:600px;margin:0 auto;padding-left:20px;padding-right:20px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.main-area{padding-left:10px;padding-right:10px}.mobile-page-dock{left:4px;right:4px}.mobile-page-dock .nav-item{font-size:10px}.mobile-page-dock .nav-icon{font-size:20px}.panel{padding:14px}}
+
+/* Final Android viewport rules: desktop/tablet dashboard layouts are intentionally unsupported. */
+@media(min-width:481px){.app-shell{max-width:600px;margin:0 auto}.main-area{width:100%;max-width:600px;margin:0 auto}.sidebar{display:none!important}}
+
+/* Android-only five-destination experience: large readable type and accessible touch controls. */
+html,body{min-width:320px;max-width:100%;overflow-x:hidden}
+body{font-size:17px;font-weight:650}
+.main-area{padding:clamp(16px,4vw,24px) 16px 112px}
+.view h1{font-size:clamp(30px,8vw,40px);font-weight:900;line-height:1.08}
+.view h2,.panel h2{font-size:clamp(20px,5vw,25px);font-weight:850}
+.view p,.panel p,.fine-print{font-size:15px;line-height:1.55}
+.view button,.panel button,.view a,.panel a{min-height:48px;font-size:16px;font-weight:800}
+.mobile-page-dock{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px max(6px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:#071629;border-top:1px solid #27405a;box-shadow:0 -8px 28px #0005}
+.mobile-page-dock .nav-item{display:flex;min-width:0;min-height:58px;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:12px;background:transparent;color:#c4d3e4;font-size:12px;font-weight:850;white-space:nowrap}
+.mobile-page-dock .nav-item.active{background:#183451;color:#ffc43d}
+.mobile-page-dock .nav-icon{font-size:20px;line-height:1.1}
+.nav-list{display:none!important}.sidebar{display:none!important}
+.app-shell{display:block!important;max-width:100%!important}
+.main-area{width:100%!important;max-width:720px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+.view .panel,.view .metric-card,.view article{width:100%;max-width:100%;box-sizing:border-box}
+.view input,.view select,.view textarea{min-height:48px;font-size:16px;font-weight:700;max-width:100%;box-sizing:border-box}
+.network-economics .wallet-line strong{font-size:19px;font-weight:900}
+.network-economics .fine-print{font-size:14px;font-weight:600}
+@media(min-width:720px){body{max-width:480px;margin:0 auto}.mobile-page-dock{max-width:480px;left:50%;right:auto;width:100%;transform:translateX(-50%)}}
