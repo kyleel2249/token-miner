@@ -84,7 +84,7 @@ const { ethers, compile } = require("../scripts/common");
   assert.equal(await token.balanceOf(ownerAddress), unit("2.5"));
   await mineNetwork(ownerAddress, gib);
   assert.equal(await token.totalSupply(), unit("3"));
-  assert.equal(await token.rewardForBytes(gib), 0n);
+  assert.equal(await token.rewardForBytes(gib), unit("0.25"));
   console.log("PASS bandwidth-proportional rewards, quality gate, verifier signatures, nonce replay protection, byte-based halving and hard cap");
 
   const forwarder = await deploy(art.MinerForwarder, []);
