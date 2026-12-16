@@ -101,7 +101,9 @@ const androidWorkflow=fs.readFileSync(".github/workflows/android-apk.yml","utf8"
 assert.match(androidWorkflow,/branches: \[main\]/);
 assert.match(androidWorkflow,/pull_request:/);
 assert.match(androidWorkflow,/deployment:/);
-assert.match(androidWorkflow,/assembleDebug/);
+const androidBuildScript=fs.readFileSync("scripts/build-android.js","utf8");
+assert.match(androidBuildScript,/assembleDebug/);
+assert.match(androidWorkflow,/npm run android:build/);
 assert.match(androidWorkflow,/actions\/upload-artifact@v4/);
 assert.match(androidWorkflow,/softprops\/action-gh-release@v2/);
 assert.match(androidWorkflow,/app-debug\.apk/);
