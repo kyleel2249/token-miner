@@ -90,7 +90,7 @@ assert.match(payoutAdapter,/feeQuoteExpiresAt/);
 assert.match(musdWorker,/fee_quote_expires_at/);
 
 const capacitorConfig=JSON.parse(fs.readFileSync("capacitor.config.json","utf8"));
-assert.equal(capacitorConfig.appId,"io.sigma.miner");
+assert.equal(capacitorConfig.appId,"com.sigma.net");
 assert.equal(capacitorConfig.appName,"SIGMA");
 assert.equal(capacitorConfig.webDir,"dist");
 assert.equal(pkg.dependencies["@capacitor/core"],"8.7.1");
