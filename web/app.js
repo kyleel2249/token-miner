@@ -27,7 +27,7 @@ async function confirmedMinedAmount() {
     } catch {}
   }
   const token = new ethers.Contract(tokenAddress, [
-    "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes)"
+    "event NetworkContributionMined(bytes32 indexed taskId,address indexed miner,address indexed verifier,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint256 reward,uint256 totalVerifiedBytes,uint256 referenceMusdMicros)"
   ], signer);
   const latest = await signer.provider.getBlockNumber();
   if (latest <= minedCache.block) return minedCache.amount;
@@ -71,7 +71,7 @@ async function startNativeBackgroundService() {
   const networkConfig = window.APP_CONFIG?.networks?.[Number(network.chainId)];
   if (!networkConfig) throw new Error("Unsupported Kaia network for background mining status.");
   const minedAtoms = await confirmedMinedAmount().catch(() => 0n);
-  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256)");
+  const eventTopic = ethers.id("NetworkContributionMined(bytes32,address,address,uint256,uint32,uint16,uint256,uint256,uint256)");
   await native.start({
     status: "Connected · network task pending",
     amountMined: ethers.formatEther(minedAtoms),
