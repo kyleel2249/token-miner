@@ -49,7 +49,7 @@ The mUSD reference is an accounting target, not a guarantee that every proof res
 
 ## Mining and staking
 
-Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
+CPU proof-of-work mining and its legacy token relay are retired. `scripts/miner.js` exits with an explanatory message by design. Network issuance requires a real bandwidth-serving node, two independent auditors and the verifier service described below. The optional EIP-712 relayer sponsors SIGMA staking-pool actions only; it does not mint tokens or relay mining proofs.
 
 The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 
