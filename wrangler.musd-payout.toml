@@ -1,0 +1,17 @@
+name = "sigma-musd-payout-worker"
+main = "workers/musd-payout-worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+LINEA_RPC_URL = "https://rpc.linea.build"
+# Set this to the verified official mUSD token address on Linea before deployment.
+MUSD_TOKEN_ADDRESS = "REPLACE_WITH_VERIFIED_LINEA_MUSD_CONTRACT"
+
+[[d1_databases]]
+binding = "SIGMA_DB"
+database_name = "sigma-platform-db"
+database_id = "REPLACE_WITH_SIGMA_D1_DATABASE_ID"
+
+[triggers]
+crons = ["*/1 * * * *"]
