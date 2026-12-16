@@ -264,3 +264,10 @@ assert.match(packageConfig.scripts["deploy:cloudflare"],/d1 migrations apply sig
 assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy --project-name=token-miner --branch=main/);
 assert.match(deployWorkflow,/pages deploy --project-name=token-miner --branch=main/);
 console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
+
+const apiSource=fs.readFileSync("functions/api/[[path]].js","utf8");
+assert.match(apiSource,/nonce:BigInt\(rpcResult\.result\)/);
+assert.match(apiSource,/proof:responseProof/);
+assert.match(apiSource,/nonce:proof\.nonce\.toString\(\)/);
+assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
+console.log("PASS full-width uint256 nonce signing without JavaScript number truncation");
