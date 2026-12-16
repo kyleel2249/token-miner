@@ -42,7 +42,7 @@ const { ethers, compile } = require("../scripts/common");
   assert.equal(await token.minimumQualityBps(), 7000n);
   assert.equal(await token.bandwidthSilo(), await silo.getAddress());
   assert.equal(await token.authorizedMiningApplications(ownerAddress), true);
-  assert.equal(token.interface.getFunction("mint"), null);
+  assert.equal(token.interface.fragments.some(f => f.type === "function" && f.name === "mint"), false);
   await assert.rejects(token.connect(user).releaseEcosystemReserve(userAddress, 1n), /OwnableUnauthorizedAccount/);
   await assert.rejects(deploy(art.MineToken, ["NOT SIGMA", "SIGMA", 2n, 60, 7000]), /invalid token identity/);
   console.log("PASS fixed 21M supply, 18 decimals, pre-minted reserves, owner roles and no mint ABI");
