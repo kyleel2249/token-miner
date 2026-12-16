@@ -1,100 +1,138 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
+
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 import "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
 
-/// ERC-20 whose only issuance is proof-of-work.
-/// Gasless mining: the work hash is bound to the miner's address, so anyone (a relayer) may pay gas to
-/// submit a solution; the reward always goes to the miner, never to the submitter. A miner who wants a
-/// relayer to be paid can sign an EIP-712 message that releases a capped share of the reward to it.
-/// ERC20Permit (EIP-2612) lets holders approve spenders, such as the staking pool, without paying gas.
-contract MineToken is ERC20, ERC20Permit {
-    uint256 public constant ADJUST_EVERY = 16;
-    uint256 public constant MAX_RELAYER_FEE_BPS = 5000; // a relayer can never be granted more than 50%
-    bytes32 private constant MINE_TYPEHASH =
-        keccak256("Mine(address miner,uint256 nonce,bytes32 challenge,uint256 feeBps,uint256 deadline)");
+/// SIGMA issuance is based exclusively on independently attested network service.
+/// No CPU hash puzzle, nonce search, GPU work or local processor benchmark can mint tokens.
+contract MineToken is ERC20, ERC20Permit, Ownable {
+    uint256 public constant BYTES_PER_GIB = 1_073_741_824;
+    uint256 public constant MAX_PROOF_WINDOW = 15 minutes;
+    uint256 public constant MAX_QUALITY_BPS = 10_000;
+
+    bytes32 private constant NETWORK_PROOF_TYPEHASH = keccak256(
+        "NetworkProof(bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce)"
+    );
+
     uint256 public immutable maxSupply;
+    /// @notice Initial SIGMA reward rate per verified GiB, before bandwidth-based halvings.
     uint256 public immutable initialReward;
-    uint256 public immutable halvingInterval; // solves per era
-    uint256 public immutable targetSeconds;   // desired time between solves
-    uint256 public immutable maxTarget;       // easiest allowed difficulty
+    /// @notice Number of verified GiB per reward halving era.
+    uint256 public immutable halvingInterval;
+    uint32 public immutable minimumSessionSeconds;
+    uint16 public immutable minimumQualityBps;
+    uint256 public maxBytesPerProof;
 
-    bytes32 public challenge;
-    uint256 public difficultyTarget;
-    uint256 public solves;
-    uint256 public lastAdjust;
+    uint256 public totalVerifiedBytes;
+    uint256 public proofCount;
+    mapping(address => bool) public verifiers;
+    mapping(address => uint256) public nonces;
+    mapping(bytes32 => bool) public usedTaskIds;
 
-    event Mined(address indexed miner, uint256 nonce, uint256 reward);
-    event Relayed(address indexed miner, address indexed relayer, uint256 fee);
+    event NetworkVerifierUpdated(address indexed verifier, bool enabled);
+    event NetworkPolicyUpdated(uint256 maxBytesPerProof, uint32 minimumSessionSeconds, uint16 minimumQualityBps);
+    event NetworkContributionMined(
+        bytes32 indexed taskId, address indexed miner, address indexed verifier,
+        uint256 verifiedBytes, uint32 durationSeconds, uint16 qualityBps, uint256 reward, uint256 totalVerifiedBytes
+    );
 
-    constructor(string memory n, string memory s, uint256 cap, uint256 reward_,
-        uint256 halving, uint256 seconds_, uint8 bits) ERC20(n, s) ERC20Permit(n)
-    {
-        require(cap > 0 && reward_ > 0 && halving > 0 && seconds_ > 0, "bad config");
+    constructor(
+        string memory n,
+        string memory s,
+        uint256 cap,
+        uint256 rewardPerGiB,
+        uint256 halvingGiB,
+        uint32 minSessionSeconds,
+        uint16 minQualityBps
+    ) ERC20(n, s) ERC20Permit(n) Ownable(msg.sender) {
+        require(cap > 0 && rewardPerGiB > 0 && halvingGiB > 0, "bad economics");
+        require(minSessionSeconds > 0 && minQualityBps <= MAX_QUALITY_BPS, "bad network policy");
         maxSupply = cap;
-        initialReward = reward_;
-        halvingInterval = halving;
-        targetSeconds = seconds_;
-        maxTarget = type(uint256).max >> bits;
-        difficultyTarget = type(uint256).max >> bits;
-        lastAdjust = block.timestamp;
-        challenge = keccak256(abi.encodePacked(block.chainid, address(this), blockhash(block.number - 1)));
+        initialReward = rewardPerGiB;
+        halvingInterval = halvingGiB;
+        minimumSessionSeconds = minSessionSeconds;
+        minimumQualityBps = minQualityBps;
+        maxBytesPerProof = BYTES_PER_GIB;
     }
 
+    /// @notice Current SIGMA reward rate per GiB of independently verified traffic.
     function currentReward() public view returns (uint256) {
-        uint256 r = initialReward >> (solves / halvingInterval);
+        uint256 era = totalVerifiedBytes / (halvingInterval * BYTES_PER_GIB);
+        if (era >= 256) return 0;
+        return initialReward >> era;
+    }
+
+    function rewardForBytes(uint256 verifiedBytes) public view returns (uint256) {
         uint256 left = maxSupply - totalSupply();
-        return r < left ? r : left;
+        uint256 reward = currentReward() * verifiedBytes / BYTES_PER_GIB;
+        return reward < left ? reward : left;
     }
 
-    function mine(uint256 nonce) external {
-        _mine(msg.sender, nonce, address(0), 0);
+    function setVerifier(address verifier, bool enabled) external onlyOwner {
+        require(verifier != address(0), "zero verifier");
+        verifiers[verifier] = enabled;
+        emit NetworkVerifierUpdated(verifier, enabled);
     }
 
-    /// Gasless: anyone may submit work found by `miner`; the full reward goes to `miner`.
-    function mineFor(address miner, uint256 nonce) external {
-        _mine(miner, nonce, address(0), 0);
+    function setNetworkPolicy(uint256 maxBytes, uint32 minSessionSeconds, uint16 minQualityBps) external onlyOwner {
+        require(maxBytes > 0 && maxBytes <= 1_099_511_627_776, "invalid byte cap");
+        require(minSessionSeconds > 0 && minQualityBps <= MAX_QUALITY_BPS, "invalid policy");
+        maxBytesPerProof = maxBytes;
+        // Immutable constructor thresholds remain the floor; policy updates can only tighten them.
+        require(minSessionSeconds >= minimumSessionSeconds && minQualityBps >= minimumQualityBps, "policy cannot be weakened");
+        emit NetworkPolicyUpdated(maxBytes, minSessionSeconds, minQualityBps);
     }
 
-    /// Gasless with a relayer fee: `miner` signed (EIP-712, ERC-1271 wallets supported) that the caller
-    /// may keep `feeBps` of the reward. The signature covers the current challenge, so it is single-use.
-    function mineWithSig(address miner, uint256 nonce, uint256 feeBps, uint256 deadline, bytes calldata signature) external {
-        require(feeBps <= MAX_RELAYER_FEE_BPS, "fee too high");
-        require(block.timestamp <= deadline, "signature expired");
-        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(MINE_TYPEHASH, miner, nonce, challenge, feeBps, deadline)));
-        require(SignatureChecker.isValidSignatureNow(miner, digest, signature), "bad signature");
-        _mine(miner, nonce, msg.sender, feeBps);
+    function submitNetworkProof(
+        bytes32 taskId,
+        address miner,
+        uint256 verifiedBytes,
+        uint32 durationSeconds,
+        uint16 qualityBps,
+        uint64 issuedAt,
+        uint64 expiresAt,
+        uint256 nonce,
+        address verifier,
+        bytes calldata signature
+    ) external {
+        require(miner != address(0) && taskId != bytes32(0), "invalid identity");
+        require(verifiers[verifier], "untrusted verifier");
+        require(!usedTaskIds[taskId], "task already used");
+        require(nonce == nonces[miner], "invalid nonce");
+        require(verifiedBytes > 0 && verifiedBytes <= maxBytesPerProof, "invalid byte count");
+        require(durationSeconds >= minimumSessionSeconds, "session too short");
+        require(qualityBps >= minimumQualityBps && qualityBps <= MAX_QUALITY_BPS, "quality below threshold");
+        require(issuedAt <= block.timestamp && expiresAt > block.timestamp, "proof not active");
+        require(expiresAt > issuedAt && expiresAt - issuedAt <= MAX_PROOF_WINDOW, "invalid proof window");
+
+        bytes32 structHash = keccak256(abi.encode(
+            NETWORK_PROOF_TYPEHASH, taskId, miner, verifiedBytes, durationSeconds,
+            qualityBps, issuedAt, expiresAt, nonce
+        ));
+        bytes32 digest = _hashTypedDataV4(structHash);
+        require(SignatureChecker.isValidSignatureNow(verifier, digest, signature), "invalid verifier signature");
+
+        uint256 reward = rewardForBytes(verifiedBytes);
+        require(reward > 0, "reward exhausted or below precision");
+
+        usedTaskIds[taskId] = true;
+        nonces[miner] = nonce + 1;
+        totalVerifiedBytes += verifiedBytes;
+        proofCount += 1;
+        _mint(miner, reward);
+
+        emit NetworkContributionMined(
+            taskId, miner, verifier, verifiedBytes, durationSeconds, qualityBps, reward, totalVerifiedBytes
+        );
     }
 
-    function _mine(address miner, uint256 nonce, address relayer, uint256 feeBps) private {
-        require(miner != address(0), "zero miner");
-        uint256 reward = currentReward();
-        require(reward > 0, "mining finished");
-        // the miner is hashed, so a copied nonce only ever pays the miner who found it
-        bytes32 h = keccak256(abi.encodePacked(challenge, miner, nonce));
-        require(uint256(h) <= difficultyTarget, "invalid or stale work");
-
-        challenge = keccak256(abi.encodePacked(h, blockhash(block.number - 1)));
-        if (++solves % ADJUST_EVERY == 0) _retarget();
-        uint256 fee = reward * feeBps / 10000;
-        _mint(miner, reward - fee);
-        if (fee > 0) {
-            _mint(relayer, fee);
-            emit Relayed(miner, relayer, fee);
-        }
-        emit Mined(miner, nonce, reward);
-    }
-
-    function _retarget() private {
-        uint256 expected = ADJUST_EVERY * targetSeconds;
-        uint256 actual = block.timestamp - lastAdjust;
-        if (actual < expected / 4) actual = expected / 4;
-        if (actual > expected * 4) actual = expected * 4;
-        if (actual == 0) actual = 1;
-        uint256 unit = difficultyTarget / expected;
-        uint256 next = unit > maxTarget / actual ? maxTarget : unit * actual;
-        difficultyTarget = next == 0 ? 1 : next;
-        lastAdjust = block.timestamp;
+    /// @dev Retained only to give older clients a clear failure instead of silently using CPU mining.
+    function mine(uint256) external pure { revert("CPU mining disabled; network proof required"); }
+    function mineFor(address, uint256) external pure { revert("CPU mining disabled; network proof required"); }
+    function mineWithSig(address, uint256, uint256, uint256, bytes calldata) external pure {
+        revert("CPU mining disabled; network proof required");
     }
 }
