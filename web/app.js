@@ -228,9 +228,9 @@ async function startMining() {
   if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
   await miningToken.totalVerifiedBytes();
   const statusResponse = await fetch(apiUrl("/api/network/status"), { cache: "no-store" });
-  const status = await statusResponse.json().catch(() => ({}));
-  if (!statusResponse.ok) throw new Error(status.error || "Network mining service is unavailable.");
-  if (!status.verifierConfigured || !status.auditorsConfigured) {
+  const verifierStatus = await statusResponse.json().catch(() => ({}));
+  if (!statusResponse.ok) throw new Error(verifierStatus.error || "Network mining service is unavailable.");
+  if (!verifierStatus.verifierConfigured || !verifierStatus.auditorsConfigured) {
     $("rate").textContent = "Network mining is awaiting verifier and auditor configuration";
     throw new Error("CPU mining is disabled. Configure the SIGMA network verifier, token address and at least two independent auditor addresses before issuing network mining proofs.");
   }
