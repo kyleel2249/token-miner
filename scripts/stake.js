@@ -1,5 +1,5 @@
 const { compile, env, signer, send, ethers } = require("./common");
-const erc20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)"];
+const erc20 = ["function approve(address,uint256) returns (bool)", "function decimals() view returns (uint8)", "function name() view returns (string)", "function symbol() view returns (string)"];
 (async () => {
   const gasless = process.argv.includes("--gasless");
   const [cmd, amount, days] = process.argv.slice(2).filter(a => a !== "--gasless");
