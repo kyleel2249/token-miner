@@ -5,6 +5,7 @@ let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 const log = m => ($("log").textContent = m);
 const fail = e => log("Error: " + (e.shortMessage || e.message));
+if ($("connectionStatus")) $("connectionStatus").textContent = navigator.onLine ? "Online" : "Offline";
 
 let backgroundServiceActive = false;
 let miningActive = false;
