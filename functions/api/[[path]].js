@@ -119,9 +119,15 @@ async function tokenRead(config,signatureText,argument){
 // Only one unexpired proof per wallet nonce can exist. Settle older rows first.
 async function releaseStaleProofs(env,config,wallet){
  const nonce=await tokenRead(config,"networkNonces(address)",wallet);
- await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE wallet=? AND status IN ('signed','submitted') AND CAST(nonce AS INTEGER)<?").bind(wallet,Number(nonce)).run();
- await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
- const active=await env.SIGMA_DB.prepare("SELECT task_id,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).first();
+ const rows=await env.SIGMA_DB.prepare("SELECT task_id,nonce,status,expires_at FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted')").bind(wallet).all();
+ for(const row of rows.results||[]){
+  if(BigInt(row.nonce)<nonce){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(row.task_id).run();
+  }else if(row.status==="signed"&&Number(row.expires_at)<=now()){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(row.task_id).run();
+  }
+ }
+ const active=await env.SIGMA_DB.prepare("SELECT task_id FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted') LIMIT 1").bind(wallet).first();
  if(active)throw new HttpError("This wallet already has an unsubmitted proof (task "+active.task_id+"). Submit it or wait for it to expire.",409);
 }
 async function attestNetworkTask(request,env) {
