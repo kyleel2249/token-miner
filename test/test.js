@@ -47,10 +47,11 @@ const { ethers, compile } = require("../scripts/common");
   await mineNetwork(ownerAddress, gib);
   assert.equal(await token.balanceOf(ownerAddress), unit("50"));
   assert.equal(await token.totalVerifiedBytes(), gib);
-  await assert.rejects(token.connect(user).submitNetworkProof(
-    ethers.keccak256(ethers.toUtf8Bytes("replay")), ownerAddress, gib, 60, 9000,
-    BigInt((await provider.getBlock("latest")).timestamp), BigInt((await provider.getBlock("latest")).timestamp + 300),
-    0n, ownerAddress, "0x"), /invalid verifier signature|invalid nonce/);
+  const replayBlock = await provider.getBlock("latest");
+  const replayProof = { taskId: ethers.keccak256(ethers.toUtf8Bytes("replay")), miner: ownerAddress,
+    verifiedBytes: gib, durationSeconds: 60, qualityBps: 9000,
+    issuedAt: BigInt(replayBlock.timestamp), expiresAt: BigInt(replayBlock.timestamp + 300), nonce: 0n };
+  await assert.rejects(token.connect(user).submitNetworkProof(replayProof, ownerAddress, "0x"), /invalid network nonce/);
   await mineNetwork(ownerAddress, gib);
   assert.equal(await token.currentReward(), unit("25"));
   await mineNetwork(ownerAddress, gib);
