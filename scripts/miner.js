@@ -45,7 +45,7 @@ async function runMiner({ apiUrl, signer, submit, taskId, log = console.log, fet
   }
 }
 
-async function main({ gasless }) {
+async function main() {
   const { env, compile, send } = require("./common");
   const { ensureRpc, verifyChain } = require("./chains");
   await ensureRpc();
@@ -53,17 +53,12 @@ async function main({ gasless }) {
   const provider = new ethers.JsonRpcProvider(env("RPC_URL"));
   await verifyChain(provider);
   const signer = new ethers.Wallet(key, provider), tokenAddress = env("TOKEN_ADDRESS");
-  const submit = async ({ proof, verifier, signature }) => {
-    if (gasless) {
-      const adapter = require("../web/adapter");
-      return (await adapter.relayProof({ relayerUrl: env("RELAYER_URL"), token: tokenAddress, proof, verifier, signature })).txHash;
-    }
-    const token = new ethers.Contract(tokenAddress, compile().MineToken.abi, signer);
-    return (await (await send(token, "submitNetworkProof", proof, verifier, signature)).wait()).hash;
-  };
+  const token = new ethers.Contract(tokenAddress, compile().MineToken.abi, signer);
+  const submit = async ({ proof, verifier, signature }) =>
+    (await (await send(token, "submitNetworkProof", proof, verifier, signature)).wait()).hash;
   const at = process.argv.indexOf("--task");
   await runMiner({ apiUrl: env("SIGMA_API_URL"), signer, submit, taskId: at > 0 ? process.argv[at + 1] : undefined });
 }
 
-if (require.main === module) main({ gasless: false }).catch(e => { console.error(e.shortMessage || e.message); process.exit(1); });
+if (require.main === module) main().catch(e => { console.error(e.shortMessage || e.message); process.exit(1); });
 module.exports = { miningMode: "network-data", cpuMiningEnabled: false, runMiner, main, api };
