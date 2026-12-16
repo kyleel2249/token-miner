@@ -1,4 +1,4 @@
-# SIGMA (SIGMA) — Kaia Proof-of-Work Token Miner
+# SIGMA (SIGMA) — Kaia Network-Data Mining Token
 
 This repository deploys one application-level network-data-mined ERC-20 token: **SIGMA (SIGMA)**. It is restricted to Kaia Mainnet and Kairos Testnet. It does not mine native KAIA or other tokens.
 
@@ -13,7 +13,7 @@ KAIA pays deployment, mining and normal transaction gas. The dashboard includes 
 
 ## Requirements
 
-- Node.js 20.6 or newer
+- Node.js 22 or newer
 - MetaMask or another EVM wallet configured for Kaia
 - Git and npm
 
@@ -22,22 +22,25 @@ KAIA pays deployment, mining and normal transaction gas. The dashboard includes 
 ```bash
 git clone https://github.com/kyleel2249/token-miner.git
 cd token-miner
-git checkout kaia-collective-only
+git checkout main
 npm install
 cp .env.example .env
 npm test
 npm run build
 ```
 
-The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new SIGMA token deployment is required; an existing Collective token cannot be renamed.
+The deployment script refuses mismatched chain IDs and requires `CONFIRM_MAINNET=YES` for mainnet. A new network-proof SIGMA token deployment is required. An already-deployed PoW token is immutable and cannot be converted in place.
 
 ## Token economics
 
 - Maximum supply: 21,000,000 SIGMA
-- Initial mining reward: 50 SIGMA
-- Halving interval: 210,000 successful submissions
-- Target solve interval: 60 seconds; difficulty retargets every 16 solves
-- Initial difficulty: 22 bits
+- Initial mining rate: 50 SIGMA per verified GiB
+- Halving interval: every 210,000 cumulative verified GiB
+- Reward: proportional to independently verified bytes delivered
+- Default minimum session: 60 seconds
+- Default quality threshold: 7,000 basis points (70%)
+- Default maximum accepted bytes per proof: 1 GiB
+- Proof expiry: 5 minutes from verifier issuance
 
 These are constructor defaults, not a promise of market value or mining income. On-chain submissions cost KAIA gas. Benchmark on Kairos before mainnet.
 
