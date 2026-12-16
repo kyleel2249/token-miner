@@ -18,7 +18,7 @@ const { verifyChain, ensureRpc } = require("./chains");
     if (!ethers.isAddress(token)) throw new Error("TOKEN_ADDRESS is invalid");
     const existing = new ethers.Contract(token, [
       "function name() view returns(string)", "function symbol() view returns(string)",
-      "function totalVerifiedBytes() view returns(uint256)", "function submitNetworkProof(bytes32,address,uint256,uint32,uint16,uint64,uint64,uint256,address,bytes)"
+      "function totalVerifiedBytes() view returns(uint256)", "function submitNetworkProof((bytes32 taskId,address miner,uint256 verifiedBytes,uint32 durationSeconds,uint16 qualityBps,uint64 issuedAt,uint64 expiresAt,uint256 nonce),address,bytes)"
     ], w);
     if (await existing.name() !== "SIGMA" || await existing.symbol() !== "SIGMA")
       throw new Error("TOKEN_ADDRESS must be the SIGMA (SIGMA) token. Other tokens are not supported.");
