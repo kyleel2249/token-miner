@@ -1,6 +1,6 @@
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30, stale-while-revalidate=30","x-content-type-options":"nosniff"}});
 const number=(v)=>{const n=typeof v==="string"&&v.trim()!==""?Number(v):v;return typeof n==="number"&&Number.isFinite(n)&&n>0?n:null;};
-const address=(v)=>typeof v==="string"&&/^0x[a-fA-F0-9]{40}$/.test(v)&&!/^0x0{40}$/i.test(v);
+const address=(v)=>typeof v==="string"&&/^0x[a-fA-F0-9]{40}$/.test(v)&&!/^0x0{40}$/i.test(v);\nconst finite=(v)=>{const n=typeof v==="string"&&v.trim()!==""?Number(v):v;return typeof n==="number"&&Number.isFinite(n)?n:null;};
 const median=(values)=>{const sorted=[...values].sort((a,b)=>a-b),m=Math.floor(sorted.length/2);return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2;};
 async function coingeckoPrices(env){
  const ids=["tether","kaia",...(env.SIGMA_COINGECKO_ID?[String(env.SIGMA_COINGECKO_ID).trim().toLowerCase()]:[])];
@@ -25,7 +25,7 @@ async function sigmaDexMarket(tokenAddress,env){
   const price=base===tokenAddress.toLowerCase()?number(a.base_token_price_usd):quote===tokenAddress.toLowerCase()?number(a.quote_token_price_usd):null;
   const liquidity=number(a.reserve_in_usd),volume=number(a.volume_usd?.h24)||0;
   const trades=Number(a.transactions?.h24?.buys||0)+Number(a.transactions?.h24?.sells||0);
-  if(price&&liquidity>=minimumLiquidity&&volume>=minimumVolume&&trades>=minimumTrades)qualified.push({price,liquidity,volume,trades,marketCapUsd:number(a.market_cap_usd),fdvUsd:number(a.fdv_usd),priceChange24h:number(a.price_change_percentage?.h24),address:a.address||null,name:a.name||null});
+  if(price&&liquidity>=minimumLiquidity&&volume>=minimumVolume&&trades>=minimumTrades)qualified.push({price,liquidity,volume,trades,marketCapUsd:number(a.market_cap_usd),fdvUsd:number(a.fdv_usd),priceChange24h:finite(a.price_change_percentage?.h24),address:a.address||null,name:a.name||null});
  }
  if(!qualified.length)return {usd:null,perUsdt:null,configured:true,source:"GeckoTerminal · Kaia DEX",poolCount:0,liquidityUsd:0,volume24hUsd:0,trades24h:0,marketCapUsd:null,fdvUsd:null,priceChange24h:null,confidence:"unavailable",reason:"No Kaia SIGMA pool currently meets the minimum liquidity, 24-hour volume and trade-count requirements."};
  const prices=qualified.map(p=>p.price),price=median(prices),deviationBps=Math.max(...prices.map(p=>Math.abs(p-price)/price*10000));
@@ -38,7 +38,7 @@ export async function onRequestGet({request,env}){
  if(sigmaId&&!/^[a-z0-9-]{1,80}$/.test(sigmaId))return json({error:"SIGMA_COINGECKO_ID is invalid."},503);
  if(sigmaAddress&&!address(sigmaAddress))return json({error:"SIGMA_TOKEN_ADDRESS must be a valid deployed EVM token address."},503);
  try{
-  const [data,market]=await Promise.all([coingeckoPrices(env),sigmaAddress?sigmaDexMarket(sigmaAddress,env):Promise.resolve(null)]);
+  const [data,market]=await Promise.all([coingeckoPrices(env),sigmaAddress?sigmaDexMarket(sigmaAddress,env).catch(error=>({usd:null,perUsdt:null,configured:true,source:"GeckoTerminal · Kaia DEX",poolCount:0,liquidityUsd:0,volume24hUsd:0,trades24h:0,marketCapUsd:null,fdvUsd:null,priceChange24h:null,confidence:"unavailable",reason:error?.name==="TimeoutError"?"Kaia DEX price provider timed out.":"Kaia DEX price provider is temporarily unavailable."})):Promise.resolve(null)]);
   const usdtUsd=number(data?.tether?.usd),kaiaUsd=number(data?.kaia?.usd);
   if(!usdtUsd)return json({error:"USDT/USD reference price is unavailable."},503);
   let sigma;
