@@ -8,6 +8,8 @@ const fail = e => log("Error: " + (e.shortMessage || e.message));
 
 let backgroundServiceActive = false;
 let miningActive = false;
+let lastFirebaseSyncAt = 0;
+let lastFirebaseFingerprint = "";
 let minedCache = { block: 0, amount: 0n, key: "" };
 async function confirmedMinedAmount() {
   if (!signer || !me || !ethers.isAddress(($("token")?.value || "").trim())) return minedCache.amount;
@@ -44,7 +46,12 @@ async function syncMiningPresence(status) {
   try {
     if (window.SIGMA_FIREBASE_READY) {
       const firebase = await window.SIGMA_FIREBASE_READY;
-      await firebase.saveMiningStatus(payload);
+      const fingerprint = JSON.stringify(payload);
+      if (fingerprint !== lastFirebaseFingerprint || Date.now() - lastFirebaseSyncAt >= 300000) {
+        await firebase.saveMiningStatus(payload);
+        lastFirebaseFingerprint = fingerprint;
+        lastFirebaseSyncAt = Date.now();
+      }
     }
   } catch (error) { console.warn("Firebase mining status sync failed.", error); }
   try {
