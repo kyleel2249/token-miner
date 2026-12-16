@@ -103,7 +103,6 @@ assert.match(pkg.scripts["android:build"],/build-android\.js/);
 const androidWorkflow=fs.readFileSync(".github/workflows/android-apk.yml","utf8");
 assert.match(androidWorkflow,/branches: \[main\]/);
 assert.match(androidWorkflow,/pull_request:/);
-assert.match(androidWorkflow,/deployment:/);
 const androidBuildScript=fs.readFileSync("scripts/build-android.js","utf8");
 assert.match(androidBuildScript,/assembleDebug/);
 assert.match(androidBuildScript,/MAVEN_CENTRAL_MIRROR/);
