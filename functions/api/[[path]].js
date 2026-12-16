@@ -176,6 +176,7 @@ async function attestNetworkTask(request,env) {
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE wallet=? AND status='signed' AND expires_at<=?").bind(wallet,now()).run();
  const rpcUrl=env.SIGMA_RPC_URL||(chainId===8217?"https://public-en.node.kaia.io":"https://public-en-kairos.node.kaia.io");
+ await releaseStaleProofs(env,{chainId,tokenAddress,rpcUrl},wallet);
  const callData=ethersId("networkNonces(address)").slice(0,10)+wallet.toLowerCase().slice(2).padStart(64,"0");
  const rpcResponse=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:tokenAddress,data:callData},"latest"]})});
  const rpcResult=await rpcResponse.json().catch(()=>({}));
