@@ -36,11 +36,11 @@ async function connect() {
 async function refresh() {
   if (!signer || !ethers.isAddress($("pool").value.trim())) return;
   const p = pool(), tokenAddress = await p.stakeToken();
-  if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Pool is not configured exclusively for Collective.");
+  if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Pool is not configured exclusively for SIGMA.");
   const t = new ethers.Contract(tokenAddress, CONTRACTS.MineToken.abi, signer);
-  if (await t.name() !== "Collective" || await t.symbol() !== "CLT") throw new Error("Pool token is not Collective (CLT).");
+  if (await t.name() !== "SIGMA" || await t.symbol() !== "SIGMA") throw new Error("Pool token is not SIGMA (SIGMA).");
   const [mine, earned, total] = await Promise.all([p.staked(me), p.earned(me), p.totalStaked()]);
-  $("stats").textContent = `Your stake ${ethers.formatEther(mine)} CLT · Earned ${ethers.formatEther(earned)} CLT · Total staked ${ethers.formatEther(total)} CLT`;
+  $("stats").textContent = `Your stake ${ethers.formatEther(mine)} SIGMA · Earned ${ethers.formatEther(earned)} SIGMA · Total staked ${ethers.formatEther(total)} SIGMA`;
 }
 async function deploy(art, args, id) {
   need(); await requireKaia(); log("Confirm deployment in your wallet…");
@@ -51,9 +51,9 @@ async function deploy(art, args, id) {
 }
 async function poolAction(action) {
   const p = pool(), tokenAddress = await p.stakeToken();
-  if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Only Collective staking pools are supported.");
+  if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Only SIGMA staking pools are supported.");
   const t = new ethers.Contract(tokenAddress, CONTRACTS.MineToken.abi, signer);
-  if (await t.name() !== "Collective" || await t.symbol() !== "CLT") throw new Error("This is not the Collective pool.");
+  if (await t.name() !== "SIGMA" || await t.symbol() !== "SIGMA") throw new Error("This is not the SIGMA pool.");
   if (RELAYER && $("gasless").checked) {
     if (action === "claim" && (await p.earned(me)) === 0n) return log("Nothing to claim yet.");
     const units = action === "claim" ? 0n : ethers.parseEther($("amount").value.trim() || "0");
@@ -113,15 +113,15 @@ function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textCon
 async function startMining() {
   stopMining(); need(); await requireKaia(); const id = run, address = addr("token"), threads = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
   const t = await ADAPTER.detect(ethers, address, signer);
-  if (!t || await t.contract.name() !== "Collective" || await t.contract.symbol() !== "CLT") throw new Error("Only the deployed Collective (CLT) token can be mined.");
+  if (!t || await t.contract.name() !== "SIGMA" || await t.contract.symbol() !== "SIGMA") throw new Error("Only the deployed SIGMA (SIGMA) token can be mined.");
   let claimed = 0;
   while (id === run) {
-    if ((await t.reward()) === 0n) { $("rate").textContent = "Collective supply fully mined."; return; }
+    if ((await t.reward()) === 0n) { $("rate").textContent = "SIGMA supply fully mined."; return; }
     const [challenge, target] = await Promise.all([t.challenge(), t.target()]);
     let hashes = 0, started = Date.now();
-    $("rate").textContent = `Collective mining · ${claimed} rewards`;
+    $("rate").textContent = `SIGMA mining · ${claimed} rewards`;
     const nonce = await solve({ challenge, target: target.toString(), address: me }, threads, t.challenge, h => {
-      hashes += h; $("rate").textContent = `Collective · ${Math.round(hashes / ((Date.now() - started) / 1000 || 1))} H/s · ${claimed} rewards`;
+      hashes += h; $("rate").textContent = `SIGMA · ${Math.round(hashes / ((Date.now() - started) / 1000 || 1))} H/s · ${claimed} rewards`;
     });
     if (id !== run) return;
     if (nonce === null) continue;
@@ -130,7 +130,7 @@ async function startMining() {
     const [method, args] = t.submit(nonce, challenge, me);
     await (queue = queue.catch(() => {}).then(() => id !== run ? null : free ? claimGasless(t, nonce, challenge) : send(t.contract, method, ...args)));
     if (id !== run) return;
-    claimed++; log(`Collective mining reward confirmed (${claimed})`);
+    claimed++; log(`SIGMA mining reward confirmed (${claimed})`);
   }
 }
 const on = (id, fn) => ($(id).onclick = async () => {
@@ -139,16 +139,16 @@ const on = (id, fn) => ($(id).onclick = async () => {
 });
 on("connect", connect);
 on("deployToken", async () => {
-  const address = await deploy(CONTRACTS.MineToken, ["Collective", "CLT", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60n, 22], "token");
-  log(`Collective (CLT) deployed: ${address}`);
+  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60n, 22], "token");
+  log(`SIGMA (SIGMA) deployed: ${address}`);
 });
 on("deployPool", async () => {
   const token = addr("token");
-  const clt = new ethers.Contract(token, CONTRACTS.MineToken.abi, signer);
-  if (await clt.name() !== "Collective" || await clt.symbol() !== "CLT") throw new Error("Only Collective (CLT) can be used for staking.");
+  const sigma = new ethers.Contract(token, CONTRACTS.MineToken.abi, signer);
+  if (await sigma.name() !== "SIGMA" || await sigma.symbol() !== "SIGMA") throw new Error("Only SIGMA (SIGMA) can be used for staking.");
   const forwarder = await deploy(CONTRACTS.MinerForwarder, [], null);
   const poolAddress = await deploy(CONTRACTS.StakePool, [token, token, me, forwarder], "pool");
-  log(`Collective staking pool deployed: ${poolAddress}`);
+  log(`SIGMA staking pool deployed: ${poolAddress}`);
 });
 for (const action of ["stake", "withdraw", "claim", "fund"]) on(action, () => poolAction(action));
 $("start").onclick = () => startMining().catch(e => { stopMining(); fail(e); });

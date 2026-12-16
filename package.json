@@ -1,9 +1,9 @@
 {
-  "name": "collective-kaia-miner",
+  "name": "sigma-kaia-miner",
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "test": "node test/test.js",
+    "test": "node test/test.js && node test/platform.test.js",
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
@@ -17,11 +17,6 @@
     "ethers": "^6.17.0",
     "solc": "0.8.26"
   },
-  "overrides": {
-    "ws": "8.23.1",
-    "tmp": "0.2.7"
-  },
-  "devDependencies": {
-    "hardhat": "2.26.3"
-  }
+  "overrides": { "ws": "8.23.1", "tmp": "0.2.7" },
+  "devDependencies": { "hardhat": "2.26.3" }
 }

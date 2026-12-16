@@ -1,24 +1,21 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Collective Miner</title><link rel="stylesheet" href="style.css"></head><body><main>
-<h1>Collective Miner</h1>
-<p>Proof-of-work mining for Collective (CLT) on Kaia.</p>
+<title>SIGMA Miner</title><link rel="stylesheet" href="style.css"></head><body><main>
+<h1>SIGMA Miner</h1>
+<p>Proof-of-work mining for SIGMA (SIGMA) on Kaia. <a href="/contributions.html">Contribution ledger</a> · <a href="/admin.html">Admin review</a></p>
 <button id="connect">Connect wallet</button> <span id="account">Not connected</span>
-<section><h2>Collective contracts</h2>
-<label>Collective (CLT) token address <input id="token" placeholder="0x…"></label>
-<label>Collective staking pool address <input id="pool" placeholder="0x…"></label>
-<button id="deployToken">Deploy Collective (CLT)</button>
-<button id="deployPool">Deploy Collective staking pool</button></section>
-<section><h2>Mine Collective</h2>
+<section><h2>SIGMA contracts</h2>
+<label>SIGMA (SIGMA) token address <input id="token" placeholder="0x…"></label>
+<label>SIGMA staking pool address <input id="pool" placeholder="0x…"></label>
+<button id="deployToken">Deploy SIGMA (SIGMA)</button>
+<button id="deployPool">Deploy SIGMA staking pool</button></section>
+<section><h2>Mine SIGMA</h2>
 <p>This browser uses your device CPU only after you press Start. Each accepted solution is an on-chain transaction and requires KAIA gas unless gasless mode is configured.</p>
-<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign a mining solution and let the Collective relayer submit it</label>
+<div id="gaslessBox" hidden><label><input id="gasless" type="checkbox"> Gasless: sign a mining solution and let the SIGMA relayer submit it</label>
 <label>Relayer fee, % of reward (max 25) <input id="feePct" type="number" value="10" min="0" max="25" step="0.5"></label></div>
-<button id="start">Start Collective mining</button><button id="stop">Stop</button>
-<p id="rate" role="status">Stopped</p></section>
-<section><h2>Collective staking</h2>
-<p id="stats">Connect wallet and enter the Collective pool address.</p>
-<label>Amount of CLT <input id="amount" inputmode="decimal"></label>
-<button id="stake">Stake CLT</button><button id="withdraw">Withdraw CLT</button><button id="claim">Claim CLT rewards</button>
-<label>Days (pool owner funding only) <input id="days" type="number" value="30" min="1"></label>
-<button id="fund">Fund CLT rewards</button></section>
+<button id="start">Start SIGMA mining</button><button id="stop">Stop</button><p id="rate" role="status">Stopped</p></section>
+<section><h2>SIGMA staking</h2><p id="stats">Connect wallet and enter the SIGMA pool address.</p>
+<label>Amount of SIGMA <input id="amount" inputmode="decimal"></label>
+<button id="stake">Stake SIGMA</button><button id="withdraw">Withdraw SIGMA</button><button id="claim">Claim SIGMA rewards</button>
+<label>Days (pool owner funding only) <input id="days" type="number" value="30" min="1"></label><button id="fund">Fund SIGMA rewards</button></section>
 <p id="log" role="status" aria-live="polite"></p></main>
 <script src="ethers.js"></script><script src="config.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script></body></html>
