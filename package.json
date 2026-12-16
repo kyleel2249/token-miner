@@ -11,20 +11,26 @@
     "deploy:cloudflare": "npm run build && npx wrangler@4 pages deploy",
     "relayer": "node scripts/relayer.js",
     "mine:gasless": "node scripts/gaslessminer.js",
-    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check web/config.js && node --check web/dashboard.js && node --check web/reward-values.js && node --check web/musd-payout.js && node --check workers/musd-payout-worker.js && node --check functions/lib/musd-payout.js && node --check functions/api/prices.js && node --check web/service-worker.js && node --check scripts/build-web.js && node --check scripts/common.js && node --check scripts/miner.js && node --check scripts/relayer.js && node --check scripts/stake.js && node --check 'functions/api/[[path]].js' && node --check functions/api/health.js && node --check functions/api/contributions.js && node --check functions/api/contributions/challenge.js && node --check functions/api/admin/contributions/pending.js && node --check functions/api/admin/contributions/review.js && npm test",
-    "dev": "npm run build && npx wrangler@4 pages dev dist"
+    "check": "node --check web/app.js && node --check web/adapter.js && node --check web/worker.js && node --check web/config.js && node --check web/dashboard.js && node --check web/reward-values.js && node --check web/musd-payout.js && node --check workers/musd-payout-worker.js && node --check functions/lib/musd-payout.js && node --check functions/api/prices.js && node --check web/service-worker.js && node --check scripts/build-web.js && node --check scripts/build-android.js && node --check scripts/common.js && node --check scripts/miner.js && node --check scripts/relayer.js && node --check scripts/stake.js && node --check 'functions/api/[[path]].js' && node --check functions/api/health.js && node --check functions/api/contributions.js && node --check functions/api/contributions/challenge.js && node --check functions/api/admin/contributions/pending.js && node --check functions/api/admin/contributions/review.js && npm test",
+    "dev": "npm run build && npx wrangler@4 pages dev dist",
+    "android:build": "npm run build && node scripts/build-android.js",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.0.2",
     "ethers": "^6.17.0",
-    "solc": "0.8.26"
+    "solc": "0.8.26",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/android": "8.7.1"
   },
   "overrides": {
     "ws": "8.23.1",
     "tmp": "0.2.7"
   },
   "devDependencies": {
-    "hardhat": "2.26.3"
+    "hardhat": "2.26.3",
+    "@capacitor/cli": "8.7.1"
   },
   "engines": {
     "node": ">=22.0.0"

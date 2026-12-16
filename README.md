@@ -108,3 +108,35 @@ Configure `SIGMA_COINGECKO_ID` only after verifying the exact CoinGecko asset ID
 ## MetaMask USD bandwidth payouts
 
 The mUSD payout foundation uses Linea Mainnet (chain ID 59144), a signed MetaMask destination registration flow, a quote-bound payout queue, and a separate scheduled Cloudflare Worker. Read [mUSD payout setup and activation](docs/musd-payouts.md). Actual payouts remain inactive until the D1 migration, Worker secrets, funded mUSD/ETH treasury, and verified bandwidth reward producer are configured.
+
+
+## Android application and automatic APK builds
+
+SIGMA's existing web dashboard is packaged as an Android application with Capacitor 8. The Android app loads the same built `dist/` application; the Cloudflare Pages web deployment and the Android package remain separate outputs.
+
+### Local Android build
+
+Requirements: Node.js 22+, Java 21, Android SDK Platform 36 and Android Build Tools 36.0.0.
+
+```bash
+npm install
+npm run android:build
+```
+
+The first Android build creates the native `android/` project automatically. Later builds sync the current web bundle and rebuild the APK without replacing the native project. Open the generated project in Android Studio with `npm run android:open`.
+
+The build also configures Google's public Maven Central mirror ahead of Maven Central. This helps avoid shared-runner HTTP 429 rate limits while retaining Maven Central as a fallback. Gradle workers are capped at two to reduce concurrent dependency requests.\n\nThe installable debug APK is written to:
+
+```
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### GitHub Actions automation
+
+`.github/workflows/android-apk.yml` builds the APK on every push to `main`, every pull request, manual workflow dispatch, and GitHub deployment event. Version tags matching `v*` also attach the generated APK to the GitHub Release. Every successful run uploads a 30-day artifact named `sigma-android-apk-<run number>`.
+
+The APK is debug-signed for direct device testing. A production Play Store release should use a dedicated Android release keystore stored as GitHub Actions secrets; never commit signing keys or passwords. The Android wrapper does not change the Cloudflare deployment or activate inactive bandwidth rewards/payout functions.
+
+### Android wallet note
+
+The Android package embeds the current web application. The dashboard's injected-wallet connection currently expects a browser wallet provider (`window.ethereum`). A standalone WebView does not guarantee that MetaMask injects this provider, so wallet connection and signing need a separately tested MetaMask SDK or WalletConnect integration before treating the APK as a fully native wallet experience.

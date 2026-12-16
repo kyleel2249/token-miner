@@ -1,0 +1,10 @@
+{
+  "appId": "io.sigma.miner",
+  "appName": "SIGMA",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#071629",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
