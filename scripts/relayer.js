@@ -76,6 +76,7 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
     await assertCollective(c);
     const [challenge, target, reward, domain, network] = await Promise.all([
       c.challenge(), c.difficultyTarget(), c.currentReward(), c.eip712Domain(), wallet.provider.getNetwork()]);
+    if (Number(network.chainId) !== 8217 && Number(network.chainId) !== 1001) throw bad(403, "Collective relayer only supports Kaia and Kairos.");
     return { token: await c.getAddress(), relayer: await wallet.getAddress(), chainId: Number(network.chainId),
       name: domain[1], version: domain[2], challenge, target: target.toString(), reward: reward.toString(),
       minFeeBps, maxFeeBps: MAX_FEE_BPS };
@@ -125,6 +126,8 @@ function createRelayer({ wallet, tokens = [], pools = [], minFeeBps = 0, maxForw
   async function forward(body) {
     const q = body?.request;
     if (!q || typeof q !== "object") throw bad(400, "Missing request");
+    const network = await wallet.provider.getNetwork();
+    if (network.chainId !== 8217n && network.chainId !== 1001n) throw bad(403, "Collective relayer only supports Kaia and Kairos.");
     const f = await forwarderFor(q.to);
     if (!ethers.isAddress(q.from || "")) throw bad(400, "Invalid from address");
     if (String(q.value) !== "0") throw bad(400, "Value transfers are not sponsored");
