@@ -10,7 +10,7 @@ The quote producer supplies a current ETH/USD price (8-decimal integer), plus co
 
 Linea transaction gas is paid by the payout treasury in native ETH, not mUSD. The worker estimates gas, obtains the current maximum fee per gas, converts the maximum estimated ETH cost to micro-USD using the quote's ETH/USD value, and checks that the quote reserved at least that much. The transfer sends only the net mUSD. After confirmation, the worker records actual gas used, effective gas price, actual ETH cost, and its USD-equivalent cost. The user-facing ledger should show gross reward, each fee, net paid, and actual gas cost. The reserved gas fee is conservative; any unused reserve remains in treasury until a separately audited refund/reconciliation process is implemented. It must not be described as an actual charge.
 
-Fee arithmetic uses integer units and rounds gas reserves upward. If fees consume the entire payout, the row is rejected and no zero-value transfer is sent. A stale or insufficient gas quote is held for re-quoting. Ambiguous sends are not retried automatically.
+Fee arithmetic uses integer units and rounds gas reserves upward. If fees consume the entire payout, the row is rejected and no zero-value transfer is sent. Fee quotes expire within five minutes; the Worker rejects expired quotes and insufficient gas reserves, holding the payout for re-quoting. Ambiguous sends are not retried automatically.
 
 ## D1 binding
 
