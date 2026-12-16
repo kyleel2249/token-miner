@@ -8,3 +8,5 @@ artifacts
 android/.gradle/
 android/local.properties
 android/**/build/
+
+.wrangler/
