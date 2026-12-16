@@ -22,10 +22,12 @@ function patchMavenRepositories(directory) {
     const before = source;
     if (entry.name.endsWith(".gradle.kts")) {
       source = source.replace(/^(\s*)mavenCentral\(\)/gm, (_match, indent) =>
-        `${indent}maven { url = uri("${MAVEN_CENTRAL_MIRROR}") }\n${indent}mavenCentral()`);
+        `${indent}maven { url = uri("${MAVEN_CENTRAL_MIRROR}") }
+${indent}mavenCentral()`);
     } else {
       source = source.replace(/^(\s*)mavenCentral\(\)/gm, (_match, indent) =>
-        `${indent}maven { url '${MAVEN_CENTRAL_MIRROR}' }\n${indent}mavenCentral()`);
+        `${indent}maven { url '${MAVEN_CENTRAL_MIRROR}' }
+${indent}mavenCentral()`);
     }
     if (source !== before) fs.writeFileSync(file, source);
   }
@@ -70,8 +72,16 @@ function insertDependencies(source, kotlin) {
   }
   if (end < 0) throw new Error("Android app dependencies block is unbalanced.");
   const deps = kotlin
-    ? '    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))\n    implementation("com.google.firebase:firebase-auth")\n    implementation("com.google.firebase:firebase-firestore")\n    implementation("com.google.firebase:firebase-messaging")\n'
-    : "    implementation platform('com.google.firebase:firebase-bom:35.3.0')\n    implementation 'com.google.firebase:firebase-auth'\n    implementation 'com.google.firebase:firebase-firestore'\n    implementation 'com.google.firebase:firebase-messaging'\n";
+    ? '    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-messaging")
+'
+    : "    implementation platform('com.google.firebase:firebase-bom:35.3.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
+    implementation 'com.google.firebase:firebase-messaging'
+";
   return source.slice(0, end) + deps + source.slice(end);
 }
 
@@ -92,7 +102,8 @@ function patchAndroidPackage(directory) {
       const androidBlock = source.match(/android\s*\{/);
       if (!androidBlock) throw new Error("Could not locate Android Gradle configuration block.");
       const index = androidBlock.index + androidBlock[0].length;
-      source = source.slice(0, index) + "\n    namespace " + quote + source.slice(index);
+      source = source.slice(0, index) + "
+    namespace " + quote + source.slice(index);
     }
   }
   fs.writeFileSync(appGradle, source);
@@ -114,11 +125,17 @@ function patchFirebaseGradle(directory) {
         : "classpath 'com.google.gms:google-services:4.6.0'";
       const dependencyBlock = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
       if (!dependencyBlock.test(rootSource)) throw new Error("Could not locate root buildscript dependencies for Google Services.");
-      rootSource = rootSource.replace(dependencyBlock, "$1\n        " + classpath);
+      rootSource = rootSource.replace(dependencyBlock, "$1
+        " + classpath);
     } else {
       const block = rootSource.match(/plugins\s*\{[\s\S]*?\}/);
-      if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\}\s*$/, "    " + plugin + "\n}"));
-      else rootSource = "plugins {\n    " + plugin + "\n}\n\n" + rootSource;
+      if (block) rootSource = rootSource.replace(block[0], block[0].replace(/\}\s*$/, "    " + plugin + "
+}"));
+      else rootSource = "plugins {
+    " + plugin + "
+}
+
+" + rootSource;
     }
     fs.writeFileSync(rootGradle, rootSource);
   }
@@ -126,8 +143,16 @@ function patchFirebaseGradle(directory) {
   let appSource = fs.readFileSync(appGradle, "utf8");
   appSource = insertDependencies(appSource, appKotlin);
   const applyPlugin = appKotlin
-    ? '\nif (file("google-services.json").exists()) {\n    apply(plugin = "com.google.gms.google-services")\n}\n'
-    : "\nif (file('google-services.json').exists()) {\n    apply plugin: 'com.google.gms.google-services'\n}\n";
+    ? '
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+'
+    : "
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+";
   if (!appSource.includes("com.google.gms.google-services")) appSource += applyPlugin;
   fs.writeFileSync(appGradle, appSource);
 }
@@ -144,10 +169,12 @@ function patchAndroidManifest(directory) {
   ];
   for (const permission of permissions) {
     const declaration = '<uses-permission android:name="' + permission + '" />';
-    if (!source.includes(permission)) source = source.replace("<application", declaration + "\n    <application");
+    if (!source.includes(permission)) source = source.replace("<application", declaration + "
+    <application");
   }
   if (!source.includes("SigmaForegroundService")) {
-    source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
+    source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
+    </application>');
   }
   fs.writeFileSync(manifest, source);
 }
@@ -155,9 +182,11 @@ function patchAndroidManifest(directory) {
 
 function installLauncherIcon(directory) {
   const res = path.join(directory, "app", "src", "main", "res");
-  const mipmap = path.join(res, "mipmap-anydpi-v26");\n  const legacyMipmap = path.join(res, "mipmap-anydpi");
+  const mipmap = path.join(res, "mipmap-anydpi-v26");
+  const legacyMipmap = path.join(res, "mipmap-anydpi");
   const vector = path.join(res, "drawable");
-  fs.mkdirSync(mipmap, { recursive: true });\n  fs.mkdirSync(legacyMipmap, { recursive: true });
+  fs.mkdirSync(mipmap, { recursive: true });
+  fs.mkdirSync(legacyMipmap, { recursive: true });
   fs.mkdirSync(vector, { recursive: true });
   // A native vector mark keeps launcher icons crisp at every density and avoids
   // relying on a generated Capacitor placeholder icon.
@@ -167,7 +196,9 @@ function installLauncherIcon(directory) {
   fs.writeFileSync(path.join(vector, "sigma_launcher_foreground.xml"), foreground);
   fs.writeFileSync(path.join(vector, "sigma_launcher_background.xml"), background);
   fs.writeFileSync(path.join(mipmap, "ic_launcher.xml"), adaptive);
-  fs.writeFileSync(path.join(mipmap, "ic_launcher_round.xml"), adaptive);\n  const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/></vector>`;\n  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher.xml"), legacy);
+  fs.writeFileSync(path.join(mipmap, "ic_launcher_round.xml"), adaptive);
+  const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512"><path android:fillColor="#071629" android:pathData="M0,0h512v512h-512z"/><path android:fillColor="#071629" android:strokeColor="#FFC43D" android:strokeWidth="19" android:pathData="M256,66a190,190 0,1 0,0 380a190,190 0,1 0,0 -380"/><path android:fillColor="#FFC43D" android:strokeColor="#A65B08" android:strokeWidth="7" android:pathData="M155,157h202v43h-139l77,56 -77,56h139v43h-202v-25l91,-74 -91,-74z"/></vector>`;
+  fs.writeFileSync(path.join(legacyMipmap, "ic_launcher.xml"), legacy);
   const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
   let source = fs.readFileSync(manifest, "utf8");
   source = source.replace(/android:icon="[^"]+"/, 'android:icon="@mipmap/ic_launcher"');
@@ -175,7 +206,8 @@ function installLauncherIcon(directory) {
   else source = source.replace(/android:icon="@mipmap\/ic_launcher"/, 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"');
   fs.writeFileSync(manifest, source);
 }
-\nfunction run(command, args, options = {}) {
+
+function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
     stdio: "inherit",
@@ -200,7 +232,8 @@ run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]
 copyAndroidTemplates();
 patchAndroidPackage(androidDir);
 patchFirebaseGradle(androidDir);
-patchAndroidManifest(androidDir);\ninstallLauncherIcon(androidDir);
+patchAndroidManifest(androidDir);
+installLauncherIcon(androidDir);
 patchMavenRepositories(androidDir);
 if (!fs.existsSync(gradle)) {
   throw new Error("Capacitor sync completed without creating the Android Gradle wrapper.");
