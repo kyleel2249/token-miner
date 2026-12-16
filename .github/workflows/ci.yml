@@ -4,7 +4,7 @@ on:
     branches: [main]
   pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,37 +15,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Regenerate the npm lockfile from package.json
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Install exactly from the lockfile
+      - name: Install dependencies from the committed lockfile
         run: npm ci --no-audit --no-fund
-      - name: Save resolved lockfile for PR branch synchronization
-        run: cp package-lock.json "$RUNNER_TEMP/resolved-package-lock.json"
-      - name: Upload resolved lockfile for repository sync
-        uses: actions/upload-artifact@v4
-        with:
-          name: resolved-package-lock
-          path: package-lock.json
-          retention-days: 1
       - run: npm run check
       - run: npm run build
       - name: Compile Cloudflare Pages Functions
         run: npm run build:pages-functions
-      - name: Commit regenerated lockfile to the pull request branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-        run: |
-          set -euo pipefail
-          git fetch origin "$GITHUB_HEAD_REF"
-          git checkout -B "$GITHUB_HEAD_REF" "origin/$GITHUB_HEAD_REF"
-          cp "$RUNNER_TEMP/resolved-package-lock.json" package-lock.json
-          if git diff --quiet -- package-lock.json; then
-            echo "package-lock.json is already synchronized"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "Sync npm lockfile with package manifest"
-          git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF"
