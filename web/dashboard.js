@@ -162,3 +162,50 @@ if(accountNode)new MutationObserver(()=>{const p=document.getElementById("profil
  async function check(){try{const res=await fetch(main.rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_chainId",params:[]})});if(!res.ok)throw Error("HTTP "+res.status);const data=await res.json();if(data.result!==main.chainId)throw Error("Wrong chain");badge.textContent="MAINNET RPC ONLINE";badge.className="status verified";}catch{badge.textContent="RPC CHECK FAILED";badge.className="status pending";}}
  check();
 })();
+
+
+// Reversible bandwidth silo controls. Credits are issued only after receipt verification.
+(() => {
+ const mining=document.getElementById("view-mining");
+ if(!mining||document.getElementById("bandwidthSiloPanel"))return;
+ const panel=document.createElement("section");panel.id="bandwidthSiloPanel";panel.className="panel bandwidth-silo-panel";
+ panel.innerHTML='<div class="panel-heading"><div><h2>Network bandwidth silo</h2><p>Store confirmed mining data as byte-denominated credits and redeem it for provider-delivered network data.</p></div><span class="status pending" id="siloStatus">WALLET REQUIRED</span></div><div class="silo-balance-grid"><div class="silo-balance"><span>Available data credits</span><strong id="siloAvailable">—</strong><small id="siloAvailableGiB">Connect wallet to load</small></div><div class="silo-balance"><span>Reserved for delivery</span><strong id="siloReserved">—</strong><small id="siloReservedGiB">Provider fulfillment pending</small></div></div><div class="silo-actions"><label for="siloTaskId">Verified network task ID</label><input id="siloTaskId" placeholder="0x… task ID" autocomplete="off"><label for="siloTxHash">Successful SIGMA mining transaction</label><input id="siloTxHash" placeholder="0x… transaction hash" autocomplete="off"><button class="primary-button full-button" id="siloConfirmCredit" type="button">Verify transaction and store data in silo</button><p class="fine-print">The transaction must contain the matching SIGMA NetworkContributionMined event and have at least two block confirmations. A proof cannot be credited twice.</p><div class="module-divider"></div><label for="siloRedeemBytes">Data to convert back to network delivery (bytes)</label><input id="siloRedeemBytes" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter bytes to redeem"><button class="secondary-button full-button" id="siloRedeem" type="button">Redeem data credits</button><button class="secondary-button full-button" id="siloRefresh" type="button">Refresh silo balance</button><p class="fine-print" id="siloMessage" role="status" aria-live="polite">Redeemed credits enter a provider fulfillment queue. Internet capacity is delivered by a participating provider; it is not recreated by the database.</p></div><div class="silo-history"><strong>Recent network-data redemptions</strong><div id="siloHistory">No redemption records loaded.</div></div>';
+ mining.appendChild(panel);
+ const api=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
+ const el=id=>document.getElementById(id),fmt=value=>{const n=BigInt(value||0);return n.toLocaleString()+" bytes";},gib=value=>(Number(value||0)/1073741824).toFixed(6)+" GiB";
+ async function wallet(){const accounts=await window.ethereum?.request({method:"eth_accounts"});if(!accounts?.length)throw Error("Connect MetaMask before using the bandwidth silo.");return accounts[0];}
+ async function signedPost(path,action,payload){
+  const address=await wallet();
+  const challengeResponse=await fetch(api+"/api/silo/challenge",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({wallet:address,action})});
+  const challenge=await challengeResponse.json();if(!challengeResponse.ok)throw Error(challenge.error||"Could not authorize silo action.");
+  const signature=await window.ethereum.request({method:"personal_sign",params:[challenge.message,address]});
+  const response=await fetch(api+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...payload,wallet:address,challengeId:challenge.challengeId,signature})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||"Silo operation failed.");return data;
+ }
+ async function refresh(){
+  const address=await wallet(),response=await fetch(api+"/api/silo/balance?wallet="+encodeURIComponent(address),{cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw Error(data.error||"Could not load silo balance.");
+  el("siloAvailable").textContent=fmt(data.availableBytes);el("siloAvailableGiB").textContent=gib(data.availableBytes);
+  el("siloReserved").textContent=fmt(data.reservedBytes);el("siloReservedGiB").textContent=gib(data.reservedBytes);
+  el("siloStatus").textContent="CONNECTED";el("siloStatus").className="status verified";
+  el("siloHistory").replaceChildren();
+  if(!data.redemptions.length){el("siloHistory").textContent="No redemption records yet.";return;}
+  for(const item of data.redemptions){const row=document.createElement("div");row.className="silo-history-row";const detail=document.createElement("span");detail.textContent=fmt(item.bytes_requested)+" · "+item.delivery_status;const status=document.createElement("strong");status.textContent=item.delivery_status.toUpperCase();row.append(detail,status);el("siloHistory").append(row);}
+ }
+ const run=async(button,fn)=>{button.disabled=true;try{el("siloMessage").textContent=await fn();await refresh();}catch(error){el("siloMessage").textContent=error.message||"Silo operation failed.";el("siloStatus").textContent="ACTION FAILED";el("siloStatus").className="status pending";}finally{button.disabled=false;}};
+ el("siloConfirmCredit").addEventListener("click",()=>run(el("siloConfirmCredit"),async()=>{
+  const taskId=el("siloTaskId").value.trim(),txHash=el("siloTxHash").value.trim();
+  const verified=await fetch(api+"/api/silo/confirm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({taskId,txHash})});
+  const proof=await verified.json();if(!verified.ok)throw Error(proof.error||"On-chain proof verification failed.");
+  const credited=await signedPost("/api/silo/credit","credit",{taskId});
+  return "Stored "+fmt(credited.bytes)+" ("+gib(credited.bytes)+") as verified silo credits.";
+ }));
+ el("siloRedeem").addEventListener("click",()=>run(el("siloRedeem"),async()=>{
+  const bytes=el("siloRedeemBytes").value.trim();if(!/^\d+$/.test(bytes)||BigInt(bytes)<=0n)throw Error("Enter a positive whole number of bytes.");
+  const data=await signedPost("/api/silo/redeem","redeem",{bytes,idempotencyKey:"silo:"+crypto.randomUUID()});
+  return "Redemption "+data.redemptionId+" queued for provider delivery ("+fmt(data.bytes)+").";
+ }));
+ el("siloRefresh").addEventListener("click",()=>run(el("siloRefresh"),async()=>{await refresh();return "Silo balance refreshed.";}));
+ window.SIGMA_BANDWIDTH_SILO={refresh};
+ if(window.ethereum)refresh().catch(error=>{el("siloMessage").textContent=error.message;});
+})();
