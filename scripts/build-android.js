@@ -152,7 +152,7 @@ function patchAndroidManifest(directory) {
     const declaration = '<uses-permission android:name="' + permission + '" />';
     if (!source.includes(permission)) source = source.replace("<application", declaration + "\n    <application");
   }
-  source = source.replace(/io\\.sigma\\.miner\\.SigmaForegroundService/g, "com.sigma.net.SigmaForegroundService");
+  source = source.replaceAll("io.sigma.miner.SigmaForegroundService", "com.sigma.net.SigmaForegroundService");
   if (!source.includes("SigmaForegroundService")) {
     source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
