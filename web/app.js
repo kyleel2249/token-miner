@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replace(/\/$/, "");
-if (RELAYER) $("gaslessBox").hidden = false;
+
 let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
 const log = m => ($("log").textContent = m);
@@ -79,22 +79,6 @@ async function poolAction(action) {
   }
   log(`${action} confirmed`);
 }
-async function relayerApi(path, body) {
-  const r = await fetch(RELAYER + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Relayer returned ${r.status}`); return j;
-}
-async function claimGasless(t, nonce, challenge) {
-  const fee = Number($("feePct").value);
-  if (!(fee >= 0 && fee <= 25)) throw new Error("Relayer fee must be between 0 and 25 percent");
-  const info = await relayerApi(`/info?token=${t.address}`);
-  const feeBps = Math.max(Math.round(fee * 100), info.minFeeBps);
-  if (feeBps > 2500) throw new Error("Relayer fee exceeds the 25% client limit");
-  const d = await t.contract.eip712Domain(), chainId = (await signer.provider.getNetwork()).chainId;
-  const deadline = Math.floor(Date.now() / 1000) + 600;
-  const signature = await signer.signTypedData(ADAPTER.gaslessDomain(d[1], chainId, t.address), ADAPTER.GASLESS_TYPES,
-    { miner: me, nonce, challenge, feeBps, deadline });
-  return relayerApi("/relay", { token: t.address, miner: me, nonce: nonce.toString(), feeBps, deadline, signature });
-}
 function stopMining() { run++; [...cancels].forEach(c => c()); $("rate").textContent = "Stopped"; }
 async function startMining() {
   stopMining(); need(); await requireKaia();
@@ -128,7 +112,7 @@ const on = (id, fn) => ($(id).onclick = async () => {
 });
 on("connect", connect);
 on("deployToken", async () => {
-  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60n, 22], "token");
+  const address = await deploy(CONTRACTS.MineToken, ["SIGMA", "SIGMA", ethers.parseEther("21000000"), ethers.parseEther("50"), 210000n, 60, 7000], "token");
   log(`SIGMA (SIGMA) deployed: ${address}`);
 });
 on("deployPool", async () => {
