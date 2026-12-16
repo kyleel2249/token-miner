@@ -20,7 +20,8 @@
     "build:pages-functions": "npx wrangler@4 pages functions build ./functions --outdir ./.wrangler/pages-functions",
     "deploy:kairos": "node scripts/deploy-testnet.js",
     "deploy:mainnet": "node scripts/deploy-mainnet.js",
-    "verify:deployment": "node scripts/verify-deployment.js"
+    "verify:deployment": "node scripts/verify-deployment.js",
+    "ops:mainnet": "node scripts/activate-mainnet.js"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",
