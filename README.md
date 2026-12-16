@@ -171,3 +171,12 @@ The API is an attestation control plane, not a bandwidth data plane. A productio
 
 ### Deployment compatibility
 The new contract is not retroactive: an already-deployed immutable PoW token cannot be converted through a source update. Deploy the new contract on Kairos, configure the verifier, validate network proofs and staking, then plan a separately reviewed Kaia migration. Do not point existing live pools or payout systems at a new token until balances and integrations are migrated deliberately.
+
+
+### Cloudflare Pages deployment settings
+
+The Pages project `token-miner` must use root directory `/`, build command `npm run build`, and output directory `dist`. The manual `Deploy to Cloudflare Pages` workflow applies these settings through the Cloudflare Pages API before uploading the build. It requires GitHub Actions repository secrets:
+- `CLOUDFLARE_API_TOKEN` with Cloudflare Pages Write permission.
+- `CLOUDFLARE_ACCOUNT_ID`.
+
+Node.js 22 is pinned in `.nvmrc` and `.node-version`. GitHub CI separately runs the contract/API tests, static build and Wrangler Pages Functions bundle check. The Pages preview status itself still depends on the Cloudflare project settings and credentials above.
