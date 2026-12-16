@@ -42,7 +42,9 @@ async function syncMiningPresence(status) {
   let mined = "0";
   try { mined = ethers.formatEther(await confirmedMinedAmount()); } catch {}
   const state = status || (miningActive ? "Network task active" : "Connected · idle");
-  const payload = { wallet: me, connectionStatus: navigator.onLine ? "connected" : "offline", miningStatus: state, amountMined: mined };
+  if ($("amountMined")) $("amountMined").textContent = mined + " SIGMA";
+  if ($("connectionStatus")) $("connectionStatus").textContent = navigator.onLine ? "Online" : "Offline";
+  const payload = { wallet: me, connectionStatus: navigator.onLine ? "online" : "offline", miningStatus: state, amountMined: mined };
   try {
     if (window.SIGMA_FIREBASE_READY) {
       const firebase = await window.SIGMA_FIREBASE_READY;
