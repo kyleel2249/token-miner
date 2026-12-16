@@ -166,7 +166,7 @@ function stopMining() {
   $("overviewMining").textContent = "Stopped";
   $("miningState").textContent = "Stopped";
   const native = window.Capacitor?.Plugins?.SigmaBackground;
-  if (native && backgroundServiceActive) native.stop().catch(() => {});
+  if (native) native.stop().catch(() => {});
   backgroundServiceActive = false;
   if (me) syncMiningPresence("Stopped").catch(() => {});
 }
