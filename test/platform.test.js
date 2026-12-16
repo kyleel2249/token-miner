@@ -111,7 +111,7 @@ assert.match(androidBuildScript,/mavenCentral\(\)/);
 assert.match(androidBuildScript,/max-workers=2/);
 assert.ok(androidBuildScript.includes(String.raw`*(\.[A-Za-z]`));
 assert.ok(androidBuildScript.includes(String.raw`source.match(/android\s*\{`));
-assert.match(androidBuildScript,/const quote = kotlin/);
+assert.match(androidBuildScript,/const quote = kotlin/);\nassert.match(androidBuildScript,/namespace/);\nassert.doesNotMatch(androidBuildScript,/const replacement = "\\$1" \\+ quote/);
 assert.match(androidBuildScript,/applicationId/);
 assert.match(androidBuildScript,/defaultConfig/);
 assert.match(androidWorkflow,/npm ci --no-audit --no-fund/);
