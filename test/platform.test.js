@@ -103,7 +103,6 @@ assert.match(pkg.scripts["android:build"],/build-android\.js/);
 const androidWorkflow=fs.readFileSync(".github/workflows/android-apk.yml","utf8");
 assert.match(androidWorkflow,/branches: \[main\]/);
 assert.match(androidWorkflow,/pull_request:/);
-assert.match(androidWorkflow,/deployment:/);
 const androidBuildScript=fs.readFileSync("scripts/build-android.js","utf8");
 assert.match(androidBuildScript,/assembleDebug/);
 assert.match(androidBuildScript,/MAVEN_CENTRAL_MIRROR/);
@@ -216,3 +215,101 @@ assert.match(economicsUi,/does not transfer mUSD/);
 assert.match(economicsDoc,/both the SIGMA reward per GiB and its linked mUSD reference allocation are halved/);
 assert.match(economicsDeploy,/REFERENCE_MUSD_MICRO_PER_GIB/);
 console.log("PASS enforced 50 SIGMA = 1 mUSD reference = 1 GiB economics");
+
+
+const serviceWorker=fs.readFileSync("web/service-worker.js","utf8");
+const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
+assert.match(indexHtml,/id="appSplash"/);
+assert.match(indexHtml,/assets\/favicon\.svg/);
+assert.match(indexHtml,/dismissSplash/);
+assert.match(serviceWorker,/sigma-shell-v3/);
+assert.match(serviceWorker,/assets\/favicon\.svg/);
+assert.match(relayerSource,/SIGMA staking gas sponsor/);
+assert.match(relayerSource,/forward-info/);
+assert.doesNotMatch(relayerSource,/mineWithSig|difficultyTarget|challenge\(\)/);
+assert.doesNotMatch(relayerSource,/url\.pathname === "\/relay"/);
+console.log("PASS SIGMA splash lifecycle, cache invalidation and pool-only gas sponsorship");
+
+const ciWorkflow=fs.readFileSync(".github/workflows/ci.yml","utf8");
+const deployWorkflow=fs.readFileSync(".github/workflows/deploy-cloudflare.yml","utf8");
+assert.ok(ciWorkflow.includes("actions/checkout@v5"));
+assert.ok(ciWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("actions/checkout@v5"));
+assert.ok(deployWorkflow.includes("actions/setup-node@v5"));
+assert.ok(deployWorkflow.includes("d1 migrations apply sigma-db --remote"));
+assert.ok(androidWorkflow.includes("contents: read"));
+assert.ok(androidWorkflow.includes("release-apk:"));
+assert.ok(androidWorkflow.includes("contents: write"));
+assert.doesNotMatch(androidWorkflow,/^  deployment:/m);
+console.log("PASS current Actions runtimes, least-privilege Android release job and Cloudflare migration workflow");
+
+const architectureDoc=fs.readFileSync("docs/platform-architecture.md","utf8");
+const migrationDoc=fs.readFileSync("migrations/README.md","utf8");
+assert.match(architectureDoc,/sigma-db/);
+assert.match(architectureDoc,/03c3da62-9055-4cb4-9b88-e3627db833f6/);
+assert.match(migrationDoc,/migrations list sigma-db --remote/);
+assert.match(migrationDoc,/0005/);
+assert.doesNotMatch(architectureDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/sigma-platform-db/);
+assert.doesNotMatch(migrationDoc,/\\\\n/);
+console.log("PASS Cloudflare D1 documentation matches the configured database and migration sequence");
+
+assert.ok(relayerSource.includes("!/^" + String.fromCharCode(92) + "d{1,9}$/"));
+assert.ok(relayerSource.includes("!/^" + String.fromCharCode(92) + "d{1,12}$/"));
+console.log("PASS relayer gas and deadline decimal validation");
+
+const packageConfig=JSON.parse(fs.readFileSync("package.json","utf8"));
+assert.match(packageConfig.scripts["deploy:cloudflare"],/d1 migrations apply sigma-db --remote/);
+assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy --project-name=token-miner --branch=main/);
+assert.match(deployWorkflow,/pages deploy --project-name=token-miner --branch=main/);
+console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
+
+const apiSource=fs.readFileSync("functions/api/[[path]].js","utf8");
+assert.match(apiSource,/nonce:BigInt\(rpcResult\.result\)/);
+assert.match(apiSource,/proof:responseProof/);
+assert.match(apiSource,/nonce:proof\.nonce\.toString\(\)/);
+assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
+console.log("PASS full-width uint256 nonce signing without JavaScript number truncation");
+
+assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
+assert.match(apiSource,/auditor\.toLowerCase\(\)===wallet\.toLowerCase\(\)/);
+assert.match(apiSource,/Trusted network evidence hosts are not configured/);
+console.log("PASS allowlisted evidence provenance and miner/auditor separation");
+
+assert.ok(deployWorkflow.includes("npm run check"));
+assert.ok(deployWorkflow.includes("npm run build:pages-functions"));
+console.log("PASS Cloudflare deployment preflight includes app and Pages Functions checks");
+
+assert.match(relayerSource,/executionGasLimit = estimate \+ estimate \/ 5n/);
+assert.match(relayerSource,/executionGasLimit > maxForwardGas/);
+console.log("PASS relayer gas cap includes its execution safety margin");
+
+const envExample=fs.readFileSync(".env.example","utf8");
+assert.doesNotMatch(envExample,/^(THREADS|RELAYER_TOKENS|RELAYER_MIN_FEE_BPS|MINER_PRIVATE_KEY|MINER_FEE_BPS|MINER_MAX_FEE_BPS)=/m);
+assert.match(envExample,/RELAYER_POOLS=/);
+assert.match(envExample,/RELAYER_MAX_FORWARD_GAS=600000/);
+assert.match(envExample,/RELAYER_MAX_PER_MINUTE=60/);
+console.log("PASS environment template contains only supported network-mining and staking-relayer settings");
+
+assert.match(apiSource,/body\.decision!=="verify"&&body\.decision!=="reject"/);
+assert.match(apiSource,/Trusted contribution evidence hosts are not configured/);
+assert.match(apiSource,/Evidence host is not on the trusted contribution evidence allowlist/);
+console.log("PASS strict admin decision values and trusted evidence provenance");
+
+const headersConfig=fs.readFileSync("web/_headers","utf8");
+const androidTemplateReadme=fs.readFileSync("android-template/README.md","utf8");
+const androidGoogleServicesConfig=JSON.parse(fs.readFileSync("android-template/app/google-services.json","utf8"));
+assert.match(headersConfig,/script-src 'self' https:\/\/www\.gstatic\.com/);
+assert.match(headersConfig,/https:\/\/identitytoolkit\.googleapis\.com/);
+assert.match(headersConfig,/https:\/\/firestore\.googleapis\.com/);
+assert.match(headersConfig,/https:\/\/rpc\.linea\.build/);
+assert.match(headersConfig,/wss:\/\/firestore\.googleapis\.com/);
+assert.match(androidTemplateReadme,/com\.sigma\.net/);
+assert.doesNotMatch(androidTemplateReadme,/io\.sigma\.miner/);
+assert.equal(androidGoogleServicesConfig.client[0].client_info.android_client_info.package_name,"com.sigma.net");
+console.log("PASS production CSP permits configured Firebase and Linea services; Android Firebase package matches Capacitor");
+
+assert.match(musdWorker,/UPDATE usdt_reward_ledger SET status='paid',updated_at=\? WHERE id=\? AND status='funded'/);
+assert.match(musdWorker,/musd\.payout\.paid/);
+assert.match(musdWorker,/Post-payment ledger reconciliation failed/);
+console.log("PASS confirmed mUSD payout reconciles the funded reward ledger and audit trail");

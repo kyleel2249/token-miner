@@ -9,6 +9,14 @@
 <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg"><link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
+<div id="appSplash" class="app-splash" role="status" aria-live="polite" aria-label="Loading SIGMA">
+  <div class="splash-content">
+    <img src="./assets/favicon.svg" alt="" width="88" height="88">
+    <strong class="splash-brand">SIGMA</strong>
+    <span class="splash-subtitle">KAIA MINING NETWORK</span>
+    <span class="splash-progress" aria-hidden="true"><span></span></span>
+  </div>
+</div>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar">
 <a class="brand" href="#overview"><span class="brand-mark"><span></span><span></span><span></span></span><span>sig<span class="brand-x">ma</span><small>KAIA MINING NETWORK</small></span></a>
@@ -47,7 +55,7 @@
 <article class="panel"><div class="panel-heading"><div><h2>Account & network</h2><p>Connected wallet and configured chain.</p></div></div><div class="wallet-line"><span>Wallet</span><strong id="walletAddress">Not connected</strong></div><div class="wallet-line"><span>Network</span><strong id="networkName">—</strong></div><div class="wallet-line"><span>Token contract</span><strong id="tokenSummary">Not configured</strong></div><div class="wallet-line"><span>Pool contract</span><strong id="poolSummary">Not configured</strong></div></article>
 </div>
 <article class="panel table-panel"><div class="panel-heading"><div><h2>Platform modules</h2><p>Separate operational areas with independent controls.</p></div></div><div class="product-grid">
-<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>network contribution proofs, challenge polling, nonce solving and verified on-chain submissions.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
+<div class="product-card"><div class="product-art">⌁</div><h3>Network data</h3><p>network task status, independently audited delivery and verifier-signed on-chain proofs.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="mining">Open miner</button></div></div>
 <div class="product-card"><div class="product-art">◇</div><h3>Staking</h3><p>Stake, withdraw and claim from a prefunded SIGMA reward pool.</p><div class="product-buy"><strong>SIGMA</strong><button data-go="staking">Open staking</button></div></div>
 <div class="product-card"><div class="product-art">▦</div><h3>Contribution ledger</h3><p>Submit supporting records for review. Submissions start pending with zero eligible bytes.</p><div class="product-buy"><strong>Review gated</strong><a href="contributions.html">Open ledger</a></div></div>
 </div></article>
@@ -90,4 +98,20 @@
 <script src="ethers.js"></script><script src="config.js"></script><script src="firebase.js"></script><script src="contracts.js"></script><script src="adapter.js"></script><script src="app.js"></script>
 <script src="dashboard.js"></script><script src="reward-values.js"></script><script src="musd-payout.js"></script>
 
+<script>
+(() => {
+  const splash = document.getElementById("appSplash");
+  if (!splash) return;
+  let dismissed = false;
+  const dismissSplash = () => {
+    if (dismissed) return;
+    dismissed = true;
+    splash.classList.add("is-hidden");
+    window.setTimeout(() => splash.remove(), 450);
+  };
+  window.addEventListener("load", dismissSplash, { once: true });
+  window.setTimeout(dismissSplash, 6000);
+  if (document.readyState === "complete") dismissSplash();
+})();
+</script>
 </body></html>

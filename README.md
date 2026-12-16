@@ -49,7 +49,7 @@ The mUSD reference is an accounting target, not a guarantee that every proof res
 
 ## Mining and staking
 
-Set `CHAIN`, `RPC_URL`, `PRIVATE_KEY` and `TOKEN_ADDRESS` in `.env`, then run `node --env-file=.env scripts/miner.js`. Gasless mining uses EIP-712 signatures and a relayer configured only for the SIGMA contract.
+CPU proof-of-work mining and its legacy token relay are retired. `scripts/miner.js` exits with an explanatory message by design. Network issuance requires a real bandwidth-serving node, two independent auditors and the verifier service described below. The optional EIP-712 relayer sponsors SIGMA staking-pool actions only; it does not mint tokens or relay mining proofs.
 
 The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 
@@ -163,7 +163,8 @@ SIGMA's new issuance path is based on verified network contribution, not process
 ### Network verifier API
 Apply `migrations/0005_network_data_mining.sql` after migrations 0001–0004. Configure Pages secrets:
 - `SIGMA_NETWORK_VERIFIER_PRIVATE_KEY`: dedicated EIP-712 proof signer key; add its address as an authorised verifier on the deployed token.
-- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated addresses for at least two independent network auditors.
+- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated addresses for at least two independent network auditors; the miner wallet cannot act as its own auditor.
+- `SIGMA_NETWORK_EVIDENCE_HOSTS`: comma-separated exact HTTPS hostnames allowed for auditor evidence (no wildcards or untrusted arbitrary URLs). The attestation endpoint refuses to sign proofs until this allowlist is configured.
 - `SIGMA_TOKEN_ADDRESS`: the new network-mining token contract.
 - `SIGMA_CHAIN_ID`: `8217` for Kaia Mainnet or `1001` for Kairos.
 - Optional policy vars: `SIGMA_MAX_PROOF_BYTES`, `SIGMA_MIN_SESSION_SECONDS`, `SIGMA_MIN_QUALITY_BPS`.

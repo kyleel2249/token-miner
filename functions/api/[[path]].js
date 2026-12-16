@@ -92,7 +92,10 @@ async function attestNetworkTask(request,env) {
  if(!Number.isInteger(durationSeconds)||durationSeconds<Number(env.SIGMA_MIN_SESSION_SECONDS||60)||durationSeconds>86400)return fail("Network session duration is below the policy threshold.");
  if(!Number.isInteger(qualityBps)||qualityBps<Number(env.SIGMA_MIN_QUALITY_BPS||7000)||qualityBps>10000)return fail("Network quality is below the policy threshold.");
  if(!Number.isSafeInteger(observedAt)||Math.abs(now()-observedAt)>300)return fail("Network measurement is stale.");
- try{const u=new URL(evidenceRef);if(u.protocol!=="https:")throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
+ let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
+ const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!evidenceHosts.size)return fail("Trusted network evidence hosts are not configured.",503);
+ if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))return fail("Evidence host is not on the trusted network evidence allowlist.",403);
  const allow=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
  const receipts=Array.isArray(body.auditorReceipts)?body.auditorReceipts:[];
  if(receipts.length<2||receipts.length>4)return fail("Two to four independent auditor signatures are required.");
@@ -100,7 +103,7 @@ async function attestNetworkTask(request,env) {
  const message=networkReceiptMessage(receipt),seen=new Set();
  for(const item of receipts){
   let auditor;try{auditor=getAddress(String(item.auditor||""));}catch{return fail("Invalid auditor address.");}
-  if(!allow.has(auditor.toLowerCase())||seen.has(auditor.toLowerCase()))return fail("Auditor is not authorised or is duplicated.",403);
+  if(!allow.has(auditor.toLowerCase())||seen.has(auditor.toLowerCase())||auditor.toLowerCase()===wallet.toLowerCase())return fail("Auditor is not authorised, is duplicated, or is the miner.",403);
   let recovered;try{recovered=getAddress(verifyMessage(message,String(item.signature||"")));}catch{return fail("Auditor receipt signature is invalid.");}
   if(recovered!==auditor)return fail("Auditor signature does not match the receipt.",403);
   seen.add(auditor.toLowerCase());
@@ -117,13 +120,14 @@ async function attestNetworkTask(request,env) {
  const rpcResult=await rpcResponse.json().catch(()=>({}));
  if(!rpcResponse.ok||typeof rpcResult.result!=="string"||!/^0x[0-9a-f]+$/i.test(rpcResult.result))return fail("Could not read the current on-chain network proof nonce.",503);
  const issuedAt=now(),expiresAt=issuedAt+300;
- const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:Number(BigInt(rpcResult.result))};
+ const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:BigInt(rpcResult.result)};
  const domain={name:"SIGMA",version:"1",chainId,verifyingContract:tokenAddress};
  const types={NetworkProof:[
   {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
   {name:"durationSeconds",type:"uint32"},{name:"qualityBps",type:"uint16"},{name:"issuedAt",type:"uint64"},
   {name:"expiresAt",type:"uint64"},{name:"nonce",type:"uint256"}]};
  const signature=await verifier.signTypedData(domain,types,proof);
+ const responseProof={...proof,nonce:proof.nonce.toString()};
  const lock=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='verified' WHERE task_id=? AND status='pending' AND expires_at>=?").bind(taskId,now()).run();
  if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
  await env.SIGMA_DB.prepare("INSERT INTO network_proofs (task_id,wallet,verified_bytes,duration_seconds,quality_bps,issued_at,expires_at,nonce,verifier,signature,evidence_ref,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'signed',?)")
@@ -131,7 +135,7 @@ async function attestNetworkTask(request,env) {
  for(const item of receipts){const auditor=getAddress(item.auditor);await env.SIGMA_DB.prepare("INSERT INTO network_attestations (task_id,auditor,receipt_message,signature,created_at) VALUES (?,?,?,?,?)").bind(taskId,auditor,message,item.signature,issuedAt).run();}
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),verifierAddress,"network.proof.signed",taskId,JSON.stringify({wallet,verifiedBytes,durationSeconds,qualityBps,auditors:[...seen],evidenceRef}),issuedAt).run();
- return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce,proof,verifier:verifierAddress,
+ return json({taskId,wallet,verifiedBytes,durationSeconds,qualityBps,issuedAt,expiresAt,nonce:proof.nonce.toString(),proof:responseProof,verifier:verifierAddress,
   chainId,tokenAddress,signature,method:"submitNetworkProof",message:"Two auditor signatures verified. Submit this short-lived proof to the SIGMA contract."},201);
 }
 
@@ -162,9 +166,15 @@ async function reviewContribution(request,env){
  if(!admins.includes(wallet.toLowerCase()))return fail("Wallet is not an authorized SIGMA platform administrator.",403);
  await consumeChallenge(env,body.challengeId,wallet,"admin",body.signature);
  const contributionId=String(body.contributionId||""), evidenceRef=typeof body.evidenceRef==="string"?body.evidenceRef.trim().slice(0,500):"";
- const note=typeof body.note==="string"?body.note.trim().slice(0,1000):"", decision=body.decision==="reject"?"rejected":"verified";
+ const note=typeof body.note==="string"?body.note.trim().slice(0,1000):"";
+ if(body.decision!=="verify"&&body.decision!=="reject")return fail("Decision must be verify or reject.");
+ const decision=body.decision==="reject"?"rejected":"verified";
  const eligibleBytes=Number(body.eligibleBytes);
  if(!contributionId||!evidenceRef)return fail("Contribution ID and independent evidence reference are required.");
+ let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{return fail("A durable HTTPS evidence reference is required.");}
+ const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!evidenceHosts.size)return fail("Trusted contribution evidence hosts are not configured.",503);
+ if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))return fail("Evidence host is not on the trusted contribution evidence allowlist.",403);
  if(decision==="verified"&&(!Number.isSafeInteger(eligibleBytes)||eligibleBytes<0))return fail("eligibleBytes must be a non-negative safe integer.");
  const row=await env.SIGMA_DB.prepare("SELECT * FROM contributions WHERE id=?").bind(contributionId).first();
  if(!row)return fail("Contribution not found.",404);
