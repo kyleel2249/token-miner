@@ -258,3 +258,9 @@ assert.match(relayerSource,/\^\\\\d\{1,9\}\$/);
 assert.match(relayerSource,/\^\\\\d\{1,12\}\$/);
 assert.doesNotMatch(relayerSource,/\\\\\\\\d\{/);
 console.log("PASS relayer gas and deadline decimal validation");
+
+const packageConfig=JSON.parse(fs.readFileSync("package.json","utf8"));
+assert.match(packageConfig.scripts["deploy:cloudflare"],/d1 migrations apply sigma-db --remote/);
+assert.match(packageConfig.scripts["deploy:cloudflare"],/pages deploy --project-name=token-miner --branch=main/);
+assert.match(deployWorkflow,/pages deploy --project-name=token-miner --branch=main/);
+console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
