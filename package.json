@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "test": "node test/test.js && node test/platform.test.js",
+    "test": "node --check 'functions/api/[[path]].js' && node test/test.js && node test/platform.test.js",
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "stake": "node scripts/stake.js",
