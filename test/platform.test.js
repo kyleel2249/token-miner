@@ -133,7 +133,7 @@ assert.match(api,/auditorReceipts/);
 assert.match(api,/SIGMA_NETWORK_VERIFIER_PRIVATE_KEY/);
 assert.match(api,/verifyMessage\(message/);
 assert.match(networkToken,/submitNetworkProof/);
-assert.match(networkToken,/rate \* chunk \/ BYTES_PER_GIB/); // proportional per era; behaviour is covered in test.js
+assert.match(networkToken,/currentReward\(\) \* verifiedBytes \/ BYTES_PER_GIB/); // proportional reward from the current halving era; behaviour is covered in test.js
 assert.match(networkToken,/CPU mining disabled/);
 assert.doesNotMatch(api,/\\\\n  if\(request\.method/);
 console.log("PASS network-data mining, dual-auditor attestations and Cloudflare route syntax invariants");
