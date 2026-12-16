@@ -49,7 +49,7 @@ async function registerMusdPayoutWallet(request,env){
 function networkReceiptMessage(p) {
  return ["SIGMA NETWORK AUDIT RECEIPT","Task ID: "+p.taskId,"Miner: "+p.wallet,
   "Verified bytes: "+p.verifiedBytes,"Duration seconds: "+p.durationSeconds,
-  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("\\n");
+  "Quality bps: "+p.qualityBps,"Evidence: "+p.evidenceRef,"Observed at: "+p.observedAt].join("\n");
 }
 function randomTaskId() {
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
@@ -59,7 +59,7 @@ async function networkChallenge(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),challengeId=id(),expires=now()+300;
  const message=["SIGMA network mining authorization","Origin: "+new URL(request.url).origin,
   "Wallet: "+wallet,"Challenge: "+challengeId,"Expires: "+expires,
-  "This signature requests a network contribution task. It does not authorize token spending."].join("\\n");
+  "This signature requests a network contribution task. It does not authorize token spending."].join("\n");
  await env.SIGMA_DB.prepare("INSERT INTO network_task_challenges (id,wallet,message,expires_at,created_at) VALUES (?,?,?,?,?)").bind(challengeId,wallet,message,expires,now()).run();
  return json({challengeId,message,expiresAt:expires});
 }
@@ -171,7 +171,11 @@ export async function onRequest(context){
  const {request,env}=context;if(!env.SIGMA_DB)return fail("SIGMA_DB D1 binding is not configured.",503);
  const path=new URL(request.url).pathname.replace(/\/+$/,"")||"/";
  try{
-  if(request.method==="GET"&&path==="/api/health")return json({service:"sigma-platform-api",status:"ok",miningMode:"network-data",cpuMining:"disabled",contributionRewards:"disabled",cashRedemption:"disabled"});\n  if(request.method==="GET"&&path==="/api/network/status")return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,auditorsConfigured:(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").filter(Boolean).length>=2,chainId:Number(env.SIGMA_CHAIN_ID||8217)});\n  if(request.method==="POST"&&path==="/api/network/challenge")return await networkChallenge(request,env);\n  if(request.method==="POST"&&path==="/api/network/tasks")return await createNetworkTask(request,env);\n  if(request.method==="POST"&&path==="/api/network/attest")return await attestNetworkTask(request,env);
+  if(request.method==="GET"&&path==="/api/health")return json({service:"sigma-platform-api",status:"ok",miningMode:"network-data",cpuMining:"disabled",contributionRewards:"disabled",cashRedemption:"disabled"});
+  if(request.method==="GET"&&path==="/api/network/status")return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,auditorsConfigured:(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").filter(Boolean).length>=2,chainId:Number(env.SIGMA_CHAIN_ID||8217)});
+  if(request.method==="POST"&&path==="/api/network/challenge")return await networkChallenge(request,env);
+  if(request.method==="POST"&&path==="/api/network/tasks")return await createNetworkTask(request,env);
+  if(request.method==="POST"&&path==="/api/network/attest")return await attestNetworkTask(request,env);
   if(request.method==="POST"&&path==="/api/contributions/challenge")return await issueChallenge(request,env);
   if(request.method==="POST"&&path==="/api/payouts/musd/challenge")return await musdPayoutChallenge(request,env);
   if(request.method==="POST"&&path==="/api/payouts/musd/wallet")return await registerMusdPayoutWallet(request,env);
