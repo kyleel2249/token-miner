@@ -149,7 +149,10 @@ async function networkProofInputs(body,env){
  let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{throw new HttpError("A durable HTTPS evidence reference is required.");}
  const registered=await env.SIGMA_DB.prepare("SELECT url FROM network_auditor_gateways WHERE last_seen>=?").bind(now()-86400).all();
  const trustedHosts=new Set((registered.results||[]).map(row=>{try{return new URL(row.url).hostname.toLowerCase();}catch{return "";}}).filter(Boolean));
- if(!trustedHosts.has(evidenceUrl.hostname.toLowerCase()))throw new HttpError("Evidence host has not been registered by an authorised auditor gateway.",403);
+ const legacyHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!trustedHosts.size&&!legacyHosts.size)throw new HttpError("Trusted network evidence hosts are not configured.",503);
+ if(trustedHosts.size?!trustedHosts.has(evidenceUrl.hostname.toLowerCase()):!legacyHosts.has(evidenceUrl.hostname.toLowerCase()))
+  throw new HttpError("Evidence host is not on the trusted network evidence allowlist.",403);
  if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)throw new HttpError("Network proof signer and SIGMA token are not configured.",503);
  const chainId=Number(env.SIGMA_CHAIN_ID||8217);
  if(![8217,1001].includes(chainId))throw new HttpError("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
