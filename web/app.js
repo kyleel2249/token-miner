@@ -114,11 +114,43 @@ async function startNativeBackgroundService() {
 }
 
 for (const id of ["token", "pool"]) {
-  try { $(id).value = localStorage.getItem(id) || ""; } catch {}
+  // A saved value that is not a real address (for example from an older build) is discarded instead of blocking every action.
+  try {
+    const saved = (localStorage.getItem(id) || "").trim();
+    if (saved && !ethers.isAddress(saved)) localStorage.removeItem(id);
+    $(id).value = ethers.isAddress(saved) ? saved : "";
+  } catch {}
   $(id).onchange = () => { try { localStorage.setItem(id, $(id).value.trim()); } catch {} stopMining(); };
 }
 function need() { if (!signer) throw new Error(me ? "Switch your wallet to Kaia: tap the connect button on the Wallet page." : "Connect your wallet first"); }
-function addr(id) { const v = $(id).value.trim(); if (!ethers.isAddress(v)) throw new Error(`Enter a valid ${id} address`); return v; }
+const FIELD_LABELS = { token: "SIGMA token", pool: "SIGMA staking pool" };
+function addr(id) {
+  const v = $(id).value.trim();
+  if (ethers.isAddress(v)) return v;
+  if (!v && id === "token") throw new Error("The SIGMA token address is not available yet. It fills in automatically once SIGMA_TOKEN_ADDRESS is configured on the server; until then deploy SIGMA or paste its address under Contract management.");
+  throw new Error(`Enter a valid ${FIELD_LABELS[id] || id} address`);
+}
+// Returns the SIGMA token address and fills the token field with it. Order: a valid address already in the field,
+// the server's configured SIGMA_TOKEN_ADDRESS, then the optional APP_CONFIG.sigmaTokenAddress. Returns null if none exists.
+let tokenLookup = null;
+function resolveToken() {
+  const field = $("token");
+  const typed = field.value.trim();
+  if (ethers.isAddress(typed)) return Promise.resolve(typed);
+  return (tokenLookup ||= (async () => {
+    let found = null;
+    try { found = (await api("/api/network/status")).tokenAddress; } catch {}
+    if (!ethers.isAddress(found || "")) found = window.APP_CONFIG?.sigmaTokenAddress;
+    if (!ethers.isAddress(found || "")) return null;
+    found = ethers.getAddress(found);
+    if (!ethers.isAddress(field.value.trim())) {
+      field.value = found;
+      field.dispatchEvent(new Event("input"));
+      try { localStorage.setItem("token", found); } catch {}
+    }
+    return found;
+  })().finally(() => { tokenLookup = null; }));
+}
 function contract(art, id) { need(); return new ethers.Contract(addr(id), art.abi, signer); }
 const pool = () => contract(CONTRACTS.StakePool, "pool");
 async function requireKaia() {
@@ -178,7 +210,9 @@ async function readWallet() {
   signer = await provider.getSigner(); me = address;
   renderWallet(address, chain);
   if (restoredFor !== address) { restoredFor = address; restoreTask(); }
+  // The token address must be known before balances, mined totals and mining are read, so load it first.
   // Status sync and pool reads must not block or fail the connection itself.
+  await resolveToken().catch(() => {});
   syncMiningPresence(miningActive ? "Network task active" : "Connected · idle").catch(() => {});
   refresh().catch(fail);
   refreshTokenStats().catch(() => {});
@@ -275,8 +309,8 @@ function stopMining() {
 }
 async function startMining() {
   stopMining(); need(); await requireKaia();
-  const status = await api("/api/network/status");
-  if (!$("token").value.trim() && status.tokenAddress) { $("token").value = status.tokenAddress; $("token").dispatchEvent(new Event("input")); }
+  // Fills the token field from the server (or config) when it is empty or invalid; addr() then explains clearly if none exists.
+  await resolveToken();
   const miningToken = new ethers.Contract(addr("token"), CONTRACTS.MineToken.abi, signer);
   if (await miningToken.name() !== "SIGMA" || await miningToken.symbol() !== "SIGMA") throw new Error("Only SIGMA can be used for network mining.");
   await miningToken.totalVerifiedBytes();
@@ -420,6 +454,7 @@ on("deployToken", async () => {
   log(`SIGMA (SIGMA) deployed: ${address} · bandwidth silo ${siloAddress} linked.`);
 });
 on("deployPool", async () => {
+  await resolveToken();
   const token = addr("token");
   const sigma = new ethers.Contract(token, CONTRACTS.MineToken.abi, signer);
   if (await sigma.name() !== "SIGMA" || await sigma.symbol() !== "SIGMA") throw new Error("Only SIGMA (SIGMA) can be used for staking.");
@@ -434,6 +469,8 @@ on("submitProof", submitProof);
 on("renewProof", renewProof);
 if ($("gaslessRow")) $("gaslessRow").hidden = !RELAYER;
 $("token").addEventListener("input", () => refreshTokenStats().catch(() => {}));
+// Load the configured token address on page load, so it is present before the wallet connects.
+resolveToken().catch(() => {});
 refreshTokenStats().catch(() => {});
 const startNetworkMining = () => startMining().catch(e => { stopMining(); fail(e); });
 $("start").onclick = startNetworkMining;
