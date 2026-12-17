@@ -10,12 +10,19 @@ const get = async url => (await fetch(url)).json();
 const deliver = (url, id, data) => fetch(`${url}/deliver/${id}?wallet=${wallet}&offset=0&size=${data.length}`, { method: "POST", body: data });
 const receiptFor = (id, data, quality) => ({ chainId: 1001, tokenAddress: token, taskId: id, wallet, verifiedBytes: data.length, durationSeconds: 0, qualityBps: quality,
   evidenceRef: "https://audit.example/evidence/" + id, observedAt: Math.floor(Date.now() / 1000), sha256: crypto.createHash("sha256").update(data).digest("hex") });
+const withProof = r => {
+  const issuedAt = Math.floor(Date.now() / 1000) - 15;
+  return { ...r, domain: { name: "SIGMA", version: "1", chainId: 1001, verifyingContract: token },
+    proof: { taskId: r.taskId, miner: r.wallet, verifiedBytes: r.verifiedBytes, durationSeconds: r.durationSeconds,
+      qualityBps: r.qualityBps, issuedAt, expiresAt: issuedAt + 600, nonce: "0" } };
+};
 const post = (url, body, headers = {}) => fetch(url, { method: "POST", body: JSON.stringify(body), headers });
 
 async function world() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sigma-hard-")), attests = [], closers = [];
   const api = http.createServer(async (req, res) => {
     let b = ""; for await (const d of req) b += d;
+    if (req.url.endsWith("/prepare")) return res.end(JSON.stringify(withProof(JSON.parse(b))));
     if (req.url.endsWith("/attest")) { attests.push(JSON.parse(b)); return res.writeHead(201).end("{}"); }
     res.end(JSON.stringify({ status: "pending" }));
   });
@@ -41,7 +48,7 @@ async function world() {
 
   // 2. A peer checks the hash itself, whatever the caller claims.
   { const w = await world(), a = await w.make("a"), id = newId(), data = Buffer.alloc(3000, 5);
-    await deliver(a.url, id, data); const r = receiptFor(id, data, (await get(a.url + "/evidence/" + id)).qualityBps);
+    await deliver(a.url, id, data); const r = withProof(receiptFor(id, data, (await get(a.url + "/evidence/" + id)).qualityBps));
     assert.strictEqual((await post(a.url + "/sign", { ...r, sha256: "0".repeat(64) })).status, 403, "wrong hash");
     const { sha256, ...noHash } = r; assert.strictEqual((await post(a.url + "/sign", noHash)).status, 403, "missing hash");
     assert.strictEqual((await post(a.url + "/sign", r)).status, 200);
@@ -75,7 +82,7 @@ async function world() {
 
   // 4. Only the lead may ask a peer to sign; the lead pins who may answer.
   { const w = await world(), leadKey = ethers.Wallet.createRandom(), peer = await w.make("p", { allowedCallers: [leadKey.address] }), id = newId(), data = Buffer.alloc(3000, 8);
-    await deliver(peer.url, id, data); const r = receiptFor(id, data, (await get(peer.url + "/evidence/" + id)).qualityBps), body = JSON.stringify(r), signUrl = peer.url + "/sign";
+    await deliver(peer.url, id, data); const r = withProof(receiptFor(id, data, (await get(peer.url + "/evidence/" + id)).qualityBps)), body = JSON.stringify(r), signUrl = peer.url + "/sign";
     assert.strictEqual((await post(signUrl, r)).status, 401, "anonymous");
     const stranger = await authHeader(ethers.Wallet.createRandom().privateKey, "POST", signUrl, body);
     assert.strictEqual((await post(signUrl, r, { "x-sigma-auth": stranger })).status, 401, "unlisted key");
