@@ -181,6 +181,7 @@ function patchAndroidManifest(directory) {
   let source = fs.readFileSync(manifest, "utf8");
   const permissions = [
     "android.permission.INTERNET",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
