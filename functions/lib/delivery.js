@@ -115,7 +115,9 @@ export async function deliver(request, env) {
     "content-disposition": 'attachment; filename="' + name + '"',
     "content-security-policy": "sandbox; default-src 'none'",
     "x-content-type-options": "nosniff",
-    "cache-control": "no-store"
+    "cache-control": "no-store",
+    "x-sigma-content-type": response.headers.get("content-type") || "application/octet-stream",
+    "access-control-expose-headers": "content-disposition, x-sigma-content-type"
   };
   if (length) headers["content-length"] = String(length);
   let body = metered(response.body, env.SIGMA_DB, pass.redemption_id);

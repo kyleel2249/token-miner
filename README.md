@@ -241,3 +241,7 @@ Redeeming reserves silo bytes and returns a data pass (`sdp_…`, shown once, ne
 - `POST /api/silo/pass/status`: bytes used and remaining.
 
 Limits: delivery does not avoid the recipient's ISP or mobile data charges. Only public HTTPS addresses on the default port are fetched, and responses are always downloads. Cloudflare plan limits (CPU time, subrequests) still apply to very large files. The sponsor wallet's `SIGMA_SPONSOR_DAILY_TX` gas limit and the 1 GiB per-proof maximum are unchanged.
+
+## Phone silo
+
+`web/vault.js` saves files and pages fetched with a data pass into IndexedDB on the device. Saved items open offline and use no data, as often as you like, until you delete them or clear the app's storage. It does not store unused carrier data or provide internet access: anything not already saved still needs a connection.

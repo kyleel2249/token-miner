@@ -38,6 +38,7 @@ const { Wallet } = require("ethers");
   const ok = await download(first.passToken);
   assert.strictEqual(ok.status, 200);
   assert.match(ok.headers.get("content-disposition"), /^attachment/);
+  assert.ok(ok.headers.get("x-sigma-content-type"), "the phone silo needs the original type");
   assert.strictEqual((await ok.arrayBuffer()).byteLength, size);
   assert.strictEqual((await balance()).reservedBytes, "1000");
   const before = await (await call("pass/status", { token: first.passToken })).json();
