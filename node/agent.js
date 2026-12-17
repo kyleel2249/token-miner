@@ -89,7 +89,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       }
       const seen = await Promise.all(auditors.map(a => json(`${a}/evidence/${task.taskId}`)));
       const local = crypto.createHash("sha256").update(data).digest("hex"); // what we actually sent
-      const bad = cfg.auditors.filter((a, i) => seen[i].sha256 !== local);
+      const bad = auditors.filter((a, i) => seen[i].sha256 !== local);
       if (bad.length) throw new Error("An auditor's SHA-256 differs from the data sent: " + bad.join(", "));
       if (seen.some(m => !Number.isInteger(m.qualityBps))) throw new Error("An auditor did not report a quality measurement");
       const quality = Math.min(...seen.map(m => m.qualityBps)), minQuality = cfg.minQualityBps ?? 7000;
