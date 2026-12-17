@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>SIGMA signer authorisation</title><link rel="stylesheet" href="style.css"></head>
+<body class="doc"><main><p><a href="/">← SIGMA Miner</a></p><h1>Authorise mining signer</h1>
+<p>One transaction from the token owner wallet lets the SIGMA server sign rewards for all miners. It needs a little KAIA for gas. Never type a private key or recovery phrase into any page.</p>
+<p>Token: <code id="tokenAddress"></code></p><p>Server signer: <code id="signerAddress"></code></p>
+<p>Whoever holds this signer's key can issue rewards from the mining reserve without auditors. Revoke it here if the key is ever exposed.</p>
+<section><button id="authorize">Connect owner wallet and authorise</button> <button id="revoke">Revoke signer</button><p id="status" role="status" aria-live="polite"></p></section>
+<p><a href="https://metamask.app.link/dapp/token-miner.pages.dev/authorize">Open this page in MetaMask</a></p>
+</main><script src="ethers.js"></script><script src="authorize.js"></script></body></html>
