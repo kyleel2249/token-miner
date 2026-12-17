@@ -29,11 +29,11 @@ A successful deployment or bytecode check is not source verification. Record the
 
 ## 2. Configure the real mining verifier
 
-The platform already has a two-independent-auditor attestation flow and EIP-712 proof signer in `functions/api/[[path]].js`. It must remain disabled until the signer, auditor set and evidence-host allowlist are independently controlled and configured.
+The platform uses a two-stage EIP-712 flow: `/api/network/prepare` returns the final token proof and nonce; two independent auditors sign that exact proof; Cloudflare verifies both signatures and the dedicated verifier signs the same proof. The API returns an ABI-encoded three-signature bundle for the miner to submit. It must remain disabled until all three roles, the evidence-host allowlist and the real measurement infrastructure are configured and tested.
 
 Cloudflare Pages secrets/variables required:
 - `SIGMA_NETWORK_VERIFIER_PRIVATE_KEY`: dedicated signer key whose address will be allowlisted on-chain.
-- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: comma-separated independent auditor addresses (minimum two).
+- `SIGMA_NETWORK_AUDITOR_ADDRESSES`: exactly two independent auditor public addresses, comma-separated. These must match the two on-chain governance auditor roles.
 - `SIGMA_NETWORK_EVIDENCE_HOSTS`: exact HTTPS evidence hostnames.
 - `SIGMA_TOKEN_ADDRESS`: deployed SIGMA token.
 - `SIGMA_CHAIN_ID=8217`
@@ -93,7 +93,7 @@ No exchange, DEX, pool pair, quote asset, initial price, LP amount or LP custody
 
 The deployed MineToken is immutable and its existing EOA verifier authorization does not enforce auditor signatures. The MiningGovernance ERC-1271 contract is designed to be registered as the token's verifier. It validates one verifier signature and two distinct auditor signatures over the exact token-domain NetworkProof EIP-712 digest.
 
-Before deployment, complete the code integration in docs/mining-governance.md. In particular, the Cloudflare API and auditor signing client must produce the ABI-encoded three-signature bundle. The current legacy personal-sign receipt flow is not compatible with the on-chain ERC-1271 gate.
+The code branch now includes the two-stage Cloudflare EIP-712 proof preparation/attestation flow and an auditor CLI that signs the exact proof. The complete application must still pass CI and Kairos end-to-end testing before mainnet activation. Legacy personal-sign receipt signatures are not valid on-chain auditor signatures.
 
 Windows CMD example (run from repository root, after the governance integration has passed Kairos tests):
 
