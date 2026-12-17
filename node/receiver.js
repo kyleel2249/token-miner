@@ -1,6 +1,6 @@
 // Auditor receiver: counts and hashes what actually arrives, and signs only what it measured.
 // New key: node node/receiver.js keygen auditor.key
-// Env: AUDITOR_PRIVATE_KEY or AUDITOR_KEY_FILE, DATA_DIR, SIGMA_API_URL, PUBLIC_URL (https), CHAIN_ID, TOKEN_ADDRESS, PORT. Run behind HTTPS.
+// Env: AUDITOR_PRIVATE_KEY or AUDITOR_KEY_FILE, DATA_DIR, optional SIGMA_API_URL/TOKEN_ADDRESS, optional PUBLIC_URL. Railway, Render and Fly public domains are detected automatically. Run behind HTTPS.
 // Automatic mode: the LEAD auditor (the node's first auditor, whose host is in SIGMA_NETWORK_EVIDENCE_HOSTS) also sets
 // PEER_AUDITORS=https://auditor-b.example. When a delivery completes it reads every peer's own measurement, asks each peer
 // to sign (a peer signs only what it measured itself), signs, and submits the attestation with no manual step.
