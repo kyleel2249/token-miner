@@ -4,12 +4,18 @@
 // Automatic mode: the LEAD auditor (the node's first auditor, whose host is in SIGMA_NETWORK_EVIDENCE_HOSTS) also sets
 // PEER_AUDITORS=https://auditor-b.example. When a delivery completes it reads every peer's own measurement, asks each peer
 // to sign (a peer signs only what it measured itself), signs, and submits the attestation with no manual step.
+// Hardening: auditors compare SHA-256 of the received data and refuse to sign if it differs; ALLOWED_CALLERS=0xLead… makes /sign
+// require the lead's signed request; PEER_ADDRESSES=0xPeer… pins who may answer; EVIDENCE_DIR keeps a signed, hash-chained record
+// after working data is pruned (optional EVIDENCE_MIRROR_URL/EVIDENCE_MIRROR_TOKEN); per-IP rate limits (TRUST_PROXY=1 behind a proxy).
+// Check records: node node/receiver.js verify-log <evidence.log> | verify-record <record.json>
 const http = require("http"), crypto = require("crypto"), fs = require("fs"), path = require("path");
 const { ethers } = require("ethers");
 const { signReceipt, receiptMessage } = require("../scripts/auditor");
+const { createEvidenceLog, verifyLog, verifyRecord, verifyHead, authHeader, createCallVerifier } = require("./evidence");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const peerCall = async (url, body) => {
-  const res = await fetch(url, { ...(body && { method: "POST", body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000) });
+const peerCall = async (url, body, auth) => {
+  const text = body && JSON.stringify(body);
+  const res = await fetch(url, { ...(body && { method: "POST", body: text }), headers: auth ? { "x-sigma-auth": await auth(body ? "POST" : "GET", url, text || "") } : {}, signal: AbortSignal.timeout(15000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status} from ${new URL(url).host}`), { status: res.status });
   return data;
@@ -18,6 +24,18 @@ const peerCall = async (url, body) => {
 function createReceiver(cfg) {
   const max = cfg.maxBytes || 1073741824, dir = cfg.dataDir || "auditor-data";
   fs.mkdirSync(dir, { recursive: true });
+  const log = createEvidenceLog({ dir: cfg.evidenceDir || dir.replace(/[\\/]+$/, "") + "-evidence", privateKey: cfg.privateKey, mirrorUrl: cfg.mirrorUrl, mirrorToken: cfg.mirrorToken });
+  const limits = { deliver: 6000, sign: 30, read: 240, ...cfg.rateLimits }, hits = new Map();
+  function throttled(req, bucket) { // seconds to wait, or 0 when the caller is within its per-minute allowance
+    const fwd = String(req.headers["x-forwarded-for"] || "").split(",").map(x => x.trim()).filter(Boolean);
+    const key = bucket + "|" + (cfg.trustProxy && fwd.length ? fwd.at(-1) : req.socket.remoteAddress), now = Date.now();
+    if (hits.size > 10000) for (const [k, h] of hits) if (now - h.start >= 60000) hits.delete(k);
+    let h = hits.get(key); if (!h || now - h.start >= 60000) { h = { start: now, count: 0 }; hits.set(key, h); }
+    return ++h.count > limits[bucket] ? Math.ceil((60000 - (now - h.start)) / 1000) : 0;
+  }
+  const allowed = (cfg.allowedCallers || []).length ? createCallVerifier(cfg.allowedCallers) : null;
+  const pinned = new Set((cfg.peerAddresses || []).map(a => ethers.getAddress(a)));
+  const lead = (m, u, b) => authHeader(cfg.privateKey, m, u, b);
   const file = (id, ext) => path.join(dir, id + ext);
   const load = id => { try { return /^0x[0-9a-f]{64}$/.test(id) ? JSON.parse(fs.readFileSync(file(id, ".json"), "utf8")) : null; } catch { return null; } };
   const save = (id, t) => fs.writeFileSync(file(id, ".json"), JSON.stringify(t));
@@ -36,10 +54,15 @@ function createReceiver(cfg) {
   const matches = (r, t, m) => m && m.complete && !t.signed && r.wallet === m.wallet && r.verifiedBytes === m.bytes
     && r.durationSeconds <= m.seconds && m.seconds - r.durationSeconds <= 5 && r.qualityBps === 10000
     && r.chainId === cfg.chainId && r.tokenAddress === cfg.tokenAddress && Math.abs(Date.now() / 1000 - r.observedAt) < 60
-    && String(r.evidenceRef).endsWith("/evidence/" + r.taskId);
+    && String(r.evidenceRef).endsWith("/evidence/" + r.taskId) && r.sha256 === m.sha256;
 
   // Lead auditor: finish a delivery end to end. Progress is saved so a restart resumes instead of losing the task.
-  const inflight = new Set(), mark = (id, patch) => { const t = load(id); if (t) save(id, { ...t, ...patch }); };
+  const inflight = new Set(), mark = (id, patch) => {
+    const t = load(id); if (!t) return;
+    save(id, { ...t, ...patch });
+    if (patch.attested) log.append("attested", { taskId: id, wallet: t.wallet, detail: "Attestation accepted by the SIGMA server" });
+    if (patch.attestError) log.append("attest-failed", { taskId: id, wallet: t.wallet, detail: patch.attestError });
+  };
   async function submit(id, pending) {
     for (let attempt = 1; ; attempt++) {
       try { await peerCall(cfg.apiBaseUrl + "/api/network/attest", { ...pending.receipt, auditorReceipts: pending.auditorReceipts }); return mark(id, { attested: true, pending: null }); }
@@ -59,19 +82,22 @@ function createReceiver(cfg) {
         if (!t || t.attested || t.attestError) return;
         if (t.pending) return await submit(id, t.pending);
         const m = measure(id, t);
-        const seen = m.complete ? await Promise.all(peers.map(p => peerCall(`${p}/evidence/${id}`).catch(() => null))) : [];
+        const seen = m.complete ? await Promise.all(peers.map(p => peerCall(`${p}/evidence/${id}`, null, lead).catch(() => null))) : [];
         if (m.complete && seen.every(p => p && p.complete && p.wallet === m.wallet)) {
+          if (seen.some(p => p.sha256 !== m.sha256)) return mark(id, { attestError: "Auditors received different data (SHA-256 mismatch); nothing was signed" });
           const receipt = { chainId: cfg.chainId, tokenAddress: cfg.tokenAddress, taskId: id, wallet: m.wallet, qualityBps: 10000, evidenceRef: m.evidenceRef,
             verifiedBytes: Math.min(m.bytes, ...seen.map(p => p.bytes)), durationSeconds: Math.min(m.seconds, ...seen.map(p => p.seconds)),
             observedAt: Math.floor(Date.now() / 1000) };
-          if (!matches(receipt, t, m)) return mark(id, { attestError: "Own measurement disagrees with the receipt" });
-          const message = await receiptMessage(receipt), theirs = await Promise.all(peers.map(p => peerCall(p + "/sign", receipt)));
+          if (!matches({ ...receipt, sha256: m.sha256 }, t, m)) return mark(id, { attestError: "Own measurement disagrees with the receipt" });
+          const message = await receiptMessage(receipt), theirs = await Promise.all(peers.map(p => peerCall(p + "/sign", { ...receipt, sha256: m.sha256 }, lead)));
           const ours = await signReceipt(receipt, cfg.privateKey), auditorReceipts = [ours, ...theirs];
+          if (pinned.size && theirs.some(r => !pinned.has(ethers.getAddress(r.auditor)))) return mark(id, { attestError: "A signature came from an auditor that is not a pinned peer" });
           const signers = new Set(auditorReceipts.map(r => r.auditor));
           if (signers.size !== auditorReceipts.length || !auditorReceipts.every(r => ethers.verifyMessage(message, r.signature) === r.auditor))
             return mark(id, { attestError: "A peer returned a duplicate or invalid signature" });
           const pending = { receipt, auditorReceipts };
-          mark(id, { signed: true, pending }); // saved before submitting so a crash cannot strand signed receipts
+          mark(id, { signed: true, pending });
+          log.append("signed", { taskId: id, wallet: m.wallet, bytes: receipt.verifiedBytes, seconds: receipt.durationSeconds, sha256: m.sha256, evidenceRef: m.evidenceRef, detail: `Lead and ${peers.length} peer(s) signed` }); // saved before submitting so a crash cannot strand signed receipts
           return await submit(id, pending);
         }
         if (Date.now() > deadline) return mark(id, { attestError: "Peers did not report a matching complete delivery in time" });
@@ -91,9 +117,22 @@ function createReceiver(cfg) {
     const reply = (code, body) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body));
     try {
       const url = new URL(req.url, "http://x"), [, route, id] = url.pathname.split("/");
+      const bucket = req.method === "POST" ? (route === "sign" ? "sign" : "deliver") : "read", wait = throttled(req, bucket);
+      if (wait) return res.writeHead(429, { "content-type": "application/json", "retry-after": wait }).end(JSON.stringify({ error: "Too many requests" }));
       if (req.method === "GET" && route === "health") return reply(200, { status: "ok", auditor: own, automatic: peers.length > 0 });
+      if (req.method === "GET" && route === "log") { // GET /log/head or /log/entries?from=&limit=
+        if (id === "head") return reply(200, await log.head());
+        if (id === "entries") return reply(200, { entries: log.entries(Number(url.searchParams.get("from")) || 1, Number(url.searchParams.get("limit")) || 100) });
+        return reply(404, { error: "Not found" });
+      }
       if (req.method === "GET" && route === "receipt") { const t = load(id); return reply(200, { state: state(t), ...(t?.attestError && { error: t.attestError }) }); }
-      if (req.method === "GET" && route === "evidence") { const t = load(id); return t ? reply(200, measure(id, t)) : reply(404, { error: "Unknown task" }); }
+      if (req.method === "GET" && route === "evidence") {
+        const t = load(id); if (t) return reply(200, measure(id, t));
+        const rec = log.read(id); // working data is pruned after an hour; the signed record is not
+        if (!rec) return reply(404, { error: "Unknown task" });
+        const e = rec.entry;
+        return reply(200, { taskId: id, wallet: e.wallet, bytes: e.bytes, seconds: e.seconds, sha256: e.sha256, complete: true, evidenceRef: e.evidenceRef, archived: true, ...rec });
+      }
       const parts = []; let length = 0;
       for await (const d of req) { length += d.length; if (length > 1048576) return reply(413, { error: "Chunk too large" }); parts.push(d); }
       const body = Buffer.concat(parts);
@@ -110,14 +149,22 @@ function createReceiver(cfg) {
           fs.writeFileSync(file(id, ".bin"), "");
         }
         if (wallet !== t.wallet || offset !== t.bytes || t.bytes + body.length > t.size) return reply(409, { error: "Out of order or oversized data" });
-        fs.appendFileSync(file(id, ".bin"), body); t.bytes += body.length; t.last = Date.now(); save(id, t);
-        if (t.bytes === t.size) setImmediate(() => finalize(id));
+        fs.appendFileSync(file(id, ".bin"), body); t.bytes += body.length; t.last = Date.now();
+        const done = t.bytes === t.size && !t.archived; if (done) t.archived = true;
+        save(id, t);
+        if (done) {
+          const m = measure(id, t);
+          await log.archive(log.append("delivered", { taskId: id, wallet: m.wallet, bytes: m.bytes, seconds: m.seconds, sha256: m.sha256, evidenceRef: m.evidenceRef, detail: "Delivery complete" }));
+          setImmediate(() => finalize(id));
+        }
         return reply(200, { received: t.bytes });
       }
       if (req.method === "POST" && route === "sign") {
+        if (allowed && !allowed(req.headers["x-sigma-auth"], "POST", url.pathname, body.toString())) return reply(401, { error: "Signed request from an allowed caller required" });
         const r = JSON.parse(body), t = load(r.taskId), m = t && measure(r.taskId, t);
         if (!matches(r, t, m)) return reply(403, { error: "Receipt does not match what this auditor measured" });
         t.signed = true; save(r.taskId, t);
+        log.append("signed", { taskId: r.taskId, wallet: m.wallet, bytes: m.bytes, seconds: r.durationSeconds, sha256: m.sha256, evidenceRef: r.evidenceRef, detail: "Signed by " + own });
         return reply(200, await signReceipt(r, cfg.privateKey));
       }
       reply(404, { error: "Not found" });
@@ -129,7 +176,12 @@ function createReceiver(cfg) {
 }
 module.exports = { createReceiver };
 if (require.main === module) {
-  const e = process.env;
+  const e = process.env, list = v => (v || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (process.argv[2] === "verify-log") { const r = verifyLog(process.argv[3] || "evidence/evidence.log"); console.log(r.ok ? `Log intact: ${r.entries} entries, head ${r.head}` : "LOG BROKEN: " + r.error); process.exit(r.ok ? 0 : 1); }
+  if (process.argv[2] === "verify-record") {
+    try { console.log("Record intact, signed by", verifyRecord(JSON.parse(fs.readFileSync(process.argv[3], "utf8")))); process.exit(0); }
+    catch (err) { console.log("RECORD INVALID: " + err.message); process.exit(1); }
+  }
   if (process.argv[2] === "keygen") {
     const key = ethers.Wallet.createRandom();
     fs.writeFileSync(process.argv[3] || "auditor.key", key.privateKey, { mode: 0o600, flag: "wx" });
@@ -140,5 +192,7 @@ if (require.main === module) {
   if (!privateKey || !e.SIGMA_API_URL || !e.TOKEN_ADDRESS || !/^https:/.test(e.PUBLIC_URL || "")) throw new Error("Set the auditor key, SIGMA_API_URL, TOKEN_ADDRESS and an https PUBLIC_URL.");
   createReceiver({ privateKey, dataDir: e.DATA_DIR, apiBaseUrl: e.SIGMA_API_URL, publicUrl: e.PUBLIC_URL,
     chainId: Number(e.CHAIN_ID || 8217), tokenAddress: e.TOKEN_ADDRESS,
-    peers: (e.PEER_AUDITORS || "").split(",").map(x => x.trim()).filter(Boolean) }).listen(Number(e.PORT || 9000));
+    peers: list(e.PEER_AUDITORS), peerAddresses: list(e.PEER_ADDRESSES), allowedCallers: list(e.ALLOWED_CALLERS), trustProxy: e.TRUST_PROXY === "1",
+    evidenceDir: e.EVIDENCE_DIR, mirrorUrl: e.EVIDENCE_MIRROR_URL, mirrorToken: e.EVIDENCE_MIRROR_TOKEN,
+    rateLimits: Object.fromEntries(["deliver", "sign", "read"].filter(k => e["RATE_LIMIT_" + k.toUpperCase()]).map(k => [k, Number(e["RATE_LIMIT_" + k.toUpperCase()])])) }).listen(Number(e.PORT || 9000));
 }

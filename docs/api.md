@@ -34,3 +34,5 @@ Each auditor must be a separate operator who measured the delivery.
 ## Automatic auditors
 
 Set `PEER_AUDITORS` on the lead auditor (`node node/receiver.js`) and it checks, signs and submits each delivery itself. See `node/README.md`. `GET /receipt/<taskId>` on an auditor returns `{state}`: `attested`, `pending`, `failed` (with `error`), `disabled` or `unknown`. `scripts/auditor.js` remains for manual signing.
+
+Auditor extras: `GET /log/head`, `GET /log/entries`, and archived `GET /evidence/<taskId>` records are signed by the auditor key; `/sign` requests carry the delivered data's `sha256`. See the Hardening section of `node/README.md`.

@@ -1,6 +1,6 @@
 // SIGMA bandwidth node. Sends your chosen dataset to two auditors, who measure it.
 // Usage: node node/agent.js config.json   (dashboard on http://127.0.0.1:8787)
-const fs = require("fs"), http = require("http"), { execFileSync } = require("child_process");
+const fs = require("fs"), crypto = require("crypto"), http = require("http"), { execFileSync } = require("child_process");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function onWifi() { // fails closed: anything unrecognised counts as not Wi-Fi
@@ -81,6 +81,9 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
         if (at + chunk < data.length) await sleep(pace);
       }
       const seen = await Promise.all(cfg.auditors.map(a => json(`${a}/evidence/${task.taskId}`)));
+      const local = crypto.createHash("sha256").update(data).digest("hex"); // what we actually sent
+      const bad = cfg.auditors.filter((a, i) => seen[i].sha256 !== local);
+      if (bad.length) throw new Error("An auditor's SHA-256 differs from the data sent: " + bad.join(", "));
       const receipt = { chainId: cfg.chainId, tokenAddress: cfg.tokenAddress, taskId: task.taskId, wallet: cfg.wallet,
         verifiedBytes: Math.min(...seen.map(m => m.bytes)), durationSeconds: Math.min(...seen.map(m => m.seconds)),
         qualityBps: 10000, evidenceRef: seen[0].evidenceRef, observedAt: Math.floor(Date.now() / 1000) };
@@ -89,7 +92,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
       else if (auto) status = "Error: " + auto;
       else {
-        const auditorReceipts = await Promise.all(cfg.auditors.map(a => json(a + "/sign", receipt)));
+        const auditorReceipts = await Promise.all(cfg.auditors.map(a => json(a + "/sign", { ...receipt, sha256: local })));
         await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, auditorReceipts });
         status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
       }
