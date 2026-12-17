@@ -281,7 +281,10 @@ assert.match(apiSource,/nonce:String\(supplied\.nonce\)/);
 assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
 assert.match(apiSource,/verifyTypedData\(domain,NETWORK_PROOF_TYPES,proof/);
 assert.match(apiSource,/signature:bundle/);
-console.log("PASS full-width uint256 nonce and EIP-712 verifier/auditor signature bundle");
+assert.match(apiSource,/SIGMA_MINING_GOVERNANCE_ADDRESS/);
+assert.match(apiSource,/roleStatus\(\)/);
+assert.match(apiSource,/verifiers\(address\)/);
+console.log("PASS full-width uint256 nonce, three EIP-712 signatures and on-chain governance role preflight");
 
 assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
 assert.match(apiSource,/auditor\.toLowerCase\(\)===v\.wallet\.toLowerCase\(\)/);
