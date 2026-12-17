@@ -2,6 +2,7 @@
 // Usage: node node/agent.js config.json   (dashboard on http://127.0.0.1:8787)
 const fs = require("fs"), crypto = require("crypto"), http = require("http"), { execFileSync } = require("child_process");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const { discoverAuditors } = require("./gateway-discovery");
 
 function onWifi() { // fails closed: anything unrecognised counts as not Wi-Fi
   try {
@@ -23,7 +24,18 @@ function onWifi() { // fails closed: anything unrecognised counts as not Wi-Fi
 function createAgent(cfg, { wifi = onWifi } = {}) {
   let s = { optedIn: false, paused: false, wifiOnly: true, dailyCapMB: 500, monthlyCapMB: 5000, day: "", dayBytes: 0, month: "", monthBytes: 0 };
   try { s = { ...s, ...JSON.parse(fs.readFileSync(cfg.stateFile, "utf8")) }; } catch {}
-  let status = "Waiting for opt-in", busy = false;
+  let status = "Waiting for opt-in", busy = false, activeAuditors = [];
+  async function refreshAuditors() {
+    try { activeAuditors = await discoverAuditors(cfg.apiBaseUrl); }
+    catch (error) {
+      // Backward-compatible explicit endpoints are used only when supplied by an existing node config.
+      // New production installs need no URL list and use the signed registry exclusively.
+      if (Array.isArray(cfg.auditors) && cfg.auditors.length === 2) activeAuditors = cfg.auditors.map(a => { let u = String(a); while (u.endsWith("/")) u = u.slice(0, -1); return u; });
+      else throw error;
+    }
+    if (activeAuditors.length !== 2 || new Set(activeAuditors).size !== 2) throw new Error("Exactly two independent healthy auditor gateways are required.");
+    return activeAuditors;
+  }
   const save = () => fs.writeFileSync(cfg.stateFile, JSON.stringify(s));
   function roll() {
     const now = new Date().toISOString(), day = now.slice(0, 10), month = now.slice(0, 7);
@@ -49,7 +61,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
   async function autoOutcome(taskId) {
     const end = Date.now() + (cfg.autoWaitSeconds ?? 240) * 1000;
     for (;;) {
-      const seen = await Promise.all(cfg.auditors.map(a => json(`${a}/receipt/${taskId}`).catch(() => ({ state: "disabled" }))));
+      const seen = await Promise.all(activeAuditors.map(a => json(`${a}/receipt/${taskId}`).catch(() => ({ state: "disabled" }))));
       if (seen.some(r => r.state === "attested")) return "attested";
       const failed = seen.find(r => r.state === "failed");
       if (failed) return failed.error || "Auditors could not finish the attestation";
@@ -64,16 +76,17 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     if (busy) return; if ((status = blocked())) return;
     busy = true;
     try {
+      const auditors = await refreshAuditors();
       const data = fs.readFileSync(cfg.dataFile);
       // At least 8 chunks, so first-to-last arrival spans the server's minimum session.
       const chunk = Math.min(cfg.chunkBytes || 262144, Math.ceil(data.length / 8));
-      const total = data.length * cfg.auditors.length;
+      const total = data.length * auditors.length;
       if (blocked(total)) { status = "Not enough cap left for one delivery"; return; }
       const task = await json(cfg.apiBaseUrl + "/api/network/tasks/guest", { address: cfg.wallet });
       const lastProbe = {}, pace = (cfg.minSeconds ?? 65) * 1000 / Math.max(1, Math.ceil(data.length / chunk) - 1);
       for (let at = 0; at < data.length; at += chunk) {
         const part = data.subarray(at, at + chunk);
-        for (const auditor of cfg.auditors) {
+        for (const auditor of auditors) {
           const stop = blocked(part.length);
           if (stop) { status = stop + " (delivery abandoned)"; return; }
           s.dayBytes += part.length; s.monthBytes += part.length; save(); // counted before sending
@@ -87,9 +100,9 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
         status = `Delivering ${Math.round(100 * (at + part.length) / data.length)}%`;
         if (at + chunk < data.length) await sleep(pace);
       }
-      const seen = await Promise.all(cfg.auditors.map(a => json(`${a}/evidence/${task.taskId}`)));
+      const seen = await Promise.all(auditors.map(a => json(`${a}/evidence/${task.taskId}`)));
       const local = crypto.createHash("sha256").update(data).digest("hex"); // what we actually sent
-      const bad = cfg.auditors.filter((a, i) => seen[i].sha256 !== local);
+      const bad = auditors.filter((a, i) => seen[i].sha256 !== local);
       if (bad.length) throw new Error("An auditor's SHA-256 differs from the data sent: " + bad.join(", "));
       if (seen.some(m => !Number.isInteger(m.qualityBps))) throw new Error("An auditor did not report a quality measurement");
       const quality = Math.min(...seen.map(m => m.qualityBps)), minQuality = cfg.minQualityBps ?? 7000;
@@ -102,8 +115,10 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
       else if (auto) status = "Error: " + auto;
       else {
-        const auditorReceipts = await Promise.all(cfg.auditors.map(a => json(a + "/sign", { ...receipt, sha256: local })));
-        await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, auditorReceipts });
+        const prepared = await json(cfg.apiBaseUrl + "/api/network/prepare", receipt);
+        const signingRequest = { ...receipt, sha256: local, proof: prepared.proof, domain: prepared.domain, types: prepared.types };
+        const auditorReceipts = await Promise.all(auditors.map(a => json(a + "/sign", signingRequest)));
+        await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, proof: prepared.proof, auditorReceipts });
         status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
       }
     } catch (e) { status = "Error: " + e.message; }
@@ -145,7 +160,7 @@ $("pause").onclick=()=>load({paused:!s.paused});load();setInterval(load,3000)</s
 module.exports = { createAgent, onWifi };
 if (require.main === module) {
   const cfg = { stateFile: "node-state.json", ...JSON.parse(fs.readFileSync(process.argv[2], "utf8")) };
-  if (!cfg.auditors || cfg.auditors.length < 2) throw new Error("Configure two independent auditors.");
+  if (!cfg.apiBaseUrl || !cfg.apiBaseUrl.startsWith("https://")) throw new Error("Set the trusted HTTPS SIGMA API URL; auditor gateway URLs are discovered automatically.");
   const agent = createAgent(cfg);
   agent.server.listen(8787, "127.0.0.1", () => console.log("Dashboard: http://127.0.0.1:8787"));
   setInterval(agent.runTask, (cfg.intervalSeconds || 900) * 1000); agent.runTask();

@@ -9,6 +9,12 @@ const until = async (fn, label) => { for (let i = 0; i < 200; i++) { if (await f
 const get = async url => (await fetch(url)).json();
 const newId = () => "0x" + crypto.randomBytes(32).toString("hex");
 const wallet = ethers.Wallet.createRandom().address, token = ethers.Wallet.createRandom().address;
+const proofBundle = r => {
+  const issuedAt = Math.floor(Date.now() / 1000) - 15;
+  return { proof: { taskId: r.taskId, miner: r.wallet, verifiedBytes: r.verifiedBytes, durationSeconds: r.durationSeconds,
+    qualityBps: r.qualityBps, issuedAt, expiresAt: issuedAt + 600, nonce: "0" },
+    domain: { name: "SIGMA", version: "1", chainId: 1001, verifyingContract: token } };
+};
 
 // ---- scoring maths ----
 const run = (chunks, gaps, rtts, opts = {}) => { const q = emptyStats(); chunks.forEach((c, i) => recordChunk(q, { ...c, gapMs: gaps[i] ?? null }, opts)); rtts.forEach(r => recordLatency(q, r)); return q; };
@@ -28,7 +34,12 @@ console.log("ok - scoring maths");
 
 (async () => {
   const closers = [], attests = [];
-  const api = http.createServer(async (req, res) => { let b = ""; for await (const d of req) b += d; if (req.url.endsWith("/attest")) { attests.push(JSON.parse(b)); return res.writeHead(201).end("{}"); } res.end(JSON.stringify({ status: "pending" })); });
+  const api = http.createServer(async (req, res) => {
+    let b = ""; for await (const d of req) b += d;
+    if (req.url.endsWith("/prepare")) return res.end(JSON.stringify(proofBundle(JSON.parse(b))));
+    if (req.url.endsWith("/attest")) { attests.push(JSON.parse(b)); return res.writeHead(201).end("{}"); }
+    res.end(JSON.stringify({ status: "pending" }));
+  });
   const apiBaseUrl = await listen(api); closers.push(api);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sigma-q-"));
   const make = async (name, extra = {}) => { const key = ethers.Wallet.createRandom(), s = createReceiver({ apiBaseUrl, publicUrl: "https://audit.example", chainId: 1001, tokenAddress: token,

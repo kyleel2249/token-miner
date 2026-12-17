@@ -147,9 +147,12 @@ async function networkProofInputs(body,env){
  if(!Number.isSafeInteger(observedAt)||Math.abs(now()-observedAt)>300)throw new HttpError("Network measurement is stale.");
  if(observedAt<Number(task.issued_at)||durationSeconds>observedAt-Number(task.issued_at))throw new HttpError("Network session duration exceeds the issued task age.");
  let evidenceUrl;try{evidenceUrl=new URL(evidenceRef);if(evidenceUrl.protocol!=="https:"||evidenceUrl.username||evidenceUrl.password)throw new Error();}catch{throw new HttpError("A durable HTTPS evidence reference is required.");}
- const evidenceHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
- if(!evidenceHosts.size)throw new HttpError("Trusted network evidence hosts are not configured.",503);
- if(!evidenceHosts.has(evidenceUrl.hostname.toLowerCase()))throw new HttpError("Evidence host is not on the trusted network evidence allowlist.",403);
+ const registered=await env.SIGMA_DB.prepare("SELECT url FROM network_auditor_gateways WHERE last_seen>=?").bind(now()-86400).all();
+ const trustedHosts=new Set((registered.results||[]).map(row=>{try{return new URL(row.url).hostname.toLowerCase();}catch{return "";}}).filter(Boolean));
+ const legacyHosts=new Set((env.SIGMA_NETWORK_EVIDENCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+ if(!trustedHosts.size&&!legacyHosts.size)throw new HttpError("Trusted network evidence hosts are not configured.",503);
+ if(trustedHosts.size?!trustedHosts.has(evidenceUrl.hostname.toLowerCase()):!legacyHosts.has(evidenceUrl.hostname.toLowerCase()))
+  throw new HttpError("Evidence host is not on the trusted network evidence allowlist.",403);
  if(!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY||!env.SIGMA_TOKEN_ADDRESS)throw new HttpError("Network proof signer and SIGMA token are not configured.",503);
  const chainId=Number(env.SIGMA_CHAIN_ID||8217);
  if(![8217,1001].includes(chainId))throw new HttpError("Network proof signing is restricted to Kaia Mainnet or Kairos.",503);
@@ -293,6 +296,35 @@ async function reviewContribution(request,env){
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"contribution.reviewed",contributionId,JSON.stringify({decision,eligibleBytes:decision==="verified"?eligibleBytes:0,evidenceRef,note}),now()).run();
  return json({id:contributionId,verificationStatus:decision,eligibleBytes:decision==="verified"?eligibleBytes:0,rewardAtoms:"0",message:"Verification recorded. Contribution reward issuance remains disabled pending a separately audited reward and supply-control design."});
 }
+function auditorGatewayMessage(auditor,url,timestamp,chainId){
+ return ["SIGMA auditor gateway registration","Chain ID: "+chainId,"Auditor: "+auditor,"Gateway: "+url,"Timestamp: "+timestamp,
+  "This signature registers an HTTPS transport endpoint for this auditor identity. It does not grant auditor authority or approve mining proofs."].join("\n");
+}
+async function registerAuditorGateway(request,env){
+ const body=await bodyOf(request),auditor=walletAddress(body.auditor),timestamp=Number(body.timestamp);
+ let gateway;
+ try{
+  gateway=new URL(String(body.url||""));
+  if(gateway.protocol!=="https:"||gateway.username||gateway.password||gateway.search||gateway.hash||
+     ["localhost","127.0.0.1","::1"].includes(gateway.hostname.toLowerCase()))throw new Error();
+ }catch{return fail("Gateway URL must be a public HTTPS URL without credentials, query or fragment.",400);}
+ if(!Number.isSafeInteger(timestamp)||Math.abs(now()-timestamp)>300)return fail("Gateway registration timestamp is stale.",409);
+ const allowed=new Set((env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim().toLowerCase()).filter(x=>isAddress(x)));
+ if(!allowed.has(auditor.toLowerCase()))return fail("Gateway signer is not an authorised on-chain auditor.",403);
+ const chainId=Number(env.SIGMA_CHAIN_ID||8217),url=gateway.origin+gateway.pathname.replace(/\/+$/,"");
+ const message=auditorGatewayMessage(auditor,url,timestamp,chainId);
+ let recovered;try{recovered=getAddress(verifyMessage(message,String(body.signature||"")));}catch{return fail("Gateway registration signature is invalid.",400);}
+ if(recovered!==auditor)return fail("Gateway signature does not match the authorised auditor.",403);
+ await env.SIGMA_DB.prepare("INSERT INTO network_auditor_gateways (auditor,url,last_seen,created_at) VALUES (?,?,?,?) ON CONFLICT(auditor,url) DO UPDATE SET last_seen=excluded.last_seen")
+  .bind(auditor.toLowerCase(),url,now(),now()).run();
+ return json({registered:true,auditor,url,lastSeen:now(),chainId});
+}
+async function listAuditorGateways(env){
+ const authorized=(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim()).filter(x=>isAddress(x)).map(getAddress);
+ const rows=await env.SIGMA_DB.prepare("SELECT auditor,url,last_seen FROM network_auditor_gateways WHERE last_seen>=? ORDER BY last_seen DESC").bind(now()-86400).all();
+ return json({chainId:Number(env.SIGMA_CHAIN_ID||8217),requiredAuditors:2,authorizedAuditors:authorized,
+  gateways:(rows.results||[]).filter(r=>authorized.some(a=>a.toLowerCase()===String(r.auditor).toLowerCase())).map(r=>({auditor:getAddress(r.auditor),url:r.url,lastSeen:Number(r.last_seen)}))});
+}
 function networkRenewalMessage(wallet, task, issuedAt, chainId) {
  return [
   "SIGMA network task renewal",
@@ -362,6 +394,8 @@ async function renewNetworkProof(request,env) {
 
 // [method, handler, requests allowed per client per minute]
 const ROUTES={
+ "/api/network/gateways":{GET:[(request,env)=>listAuditorGateways(env),120]},
+ "/api/network/gateways/register":{POST:[registerAuditorGateway,60]},
  "/api/network/challenge":{POST:[networkChallenge,20]},
  "/api/network/tasks":{POST:[createNetworkTask,20]},
  "/api/network/tasks/status":{GET:[networkTaskStatus,120]},
@@ -387,7 +421,12 @@ async function route(request,env,path){
   let database="ok";try{await env.SIGMA_DB.prepare("SELECT 1 FROM network_tasks LIMIT 1").first();}catch{database="unavailable";}
   return json({service:"sigma-platform-api",status:database==="ok"?"ok":"degraded",database,miningMode:"network-data",cpuMining:"disabled",contributionRewards:"disabled",cashRedemption:"disabled"},database==="ok"?200:503);
  }
- if(request.method==="GET"&&path==="/api/network/status")return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,auditorsConfigured:(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").filter(x=>isAddress(x.trim())).length>=2,chainId:Number(env.SIGMA_CHAIN_ID||8217),tokenAddress:isAddress(env.SIGMA_TOKEN_ADDRESS||"")?getAddress(env.SIGMA_TOKEN_ADDRESS):null});
+ if(request.method==="GET"&&path==="/api/network/status"){
+  const auditors=(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim()).filter(x=>isAddress(x));
+  return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,
+   auditorsConfigured:auditors.length===2&&new Set(auditors.map(x=>x.toLowerCase())).size===2,authorizedAuditors:auditors.map(getAddress),
+   chainId:Number(env.SIGMA_CHAIN_ID||8217),tokenAddress:isAddress(env.SIGMA_TOKEN_ADDRESS||"")?getAddress(env.SIGMA_TOKEN_ADDRESS):null});
+ }
  const entry=ROUTES[path];
  if(!entry)return fail("Route not found.",404);
  if(!entry[request.method])return fail("Method not allowed.",405);
