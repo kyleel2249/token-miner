@@ -1,7 +1,8 @@
 // SIGMA bandwidth node. Sends your chosen dataset to two auditors, who measure it.
 // Usage: node node/agent.js config.json   (dashboard on http://127.0.0.1:8787)
 const fs = require("fs"), crypto = require("crypto"), http = require("http"), { execFileSync } = require("child_process");
-const sleep = ms => new Promise(r => setTimeout(r, ms));\nconst { discoverAuditors } = require("./gateway-discovery");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const { discoverAuditors } = require("./gateway-discovery");
 
 function onWifi() { // fails closed: anything unrecognised counts as not Wi-Fi
   try {
@@ -23,7 +24,8 @@ function onWifi() { // fails closed: anything unrecognised counts as not Wi-Fi
 function createAgent(cfg, { wifi = onWifi } = {}) {
   let s = { optedIn: false, paused: false, wifiOnly: true, dailyCapMB: 500, monthlyCapMB: 5000, day: "", dayBytes: 0, month: "", monthBytes: 0 };
   try { s = { ...s, ...JSON.parse(fs.readFileSync(cfg.stateFile, "utf8")) }; } catch {}
-  let status = "Waiting for opt-in", busy = false, activeAuditors = [];\n  async function refreshAuditors() { activeAuditors = await discoverAuditors(cfg.apiBaseUrl); return activeAuditors; }
+  let status = "Waiting for opt-in", busy = false, activeAuditors = [];
+  async function refreshAuditors() { activeAuditors = await discoverAuditors(cfg.apiBaseUrl); return activeAuditors; }
   const save = () => fs.writeFileSync(cfg.stateFile, JSON.stringify(s));
   function roll() {
     const now = new Date().toISOString(), day = now.slice(0, 10), month = now.slice(0, 7);
@@ -64,6 +66,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     if (busy) return; if ((status = blocked())) return;
     busy = true;
     try {
+      const auditors = await refreshAuditors();
       const data = fs.readFileSync(cfg.dataFile);
       // At least 8 chunks, so first-to-last arrival spans the server's minimum session.
       const chunk = Math.min(cfg.chunkBytes || 262144, Math.ceil(data.length / 8));
