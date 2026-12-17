@@ -203,6 +203,8 @@ async function attestNetworkTask(request,env) {
   seen.add(auditor.toLowerCase());
  }
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
+ if(verifierAddress.toLowerCase()===v.wallet.toLowerCase())return fail("The verifier wallet cannot also be the miner.",403);
+ if(!env.SIGMA_NETWORK_VERIFIER_ADDRESS||getAddress(env.SIGMA_NETWORK_VERIFIER_ADDRESS)!==verifierAddress)return fail("Configured verifier public address does not match the Cloudflare verifier secret.",503);
  const verifierSignature=await verifier.signTypedData(domain,NETWORK_PROOF_TYPES,proof);
  const signatures=[verifierSignature,...receipts.map(x=>String(x.signature))];
  const bundle=AbiCoder.defaultAbiCoder().encode(["bytes","bytes","bytes"],signatures);
