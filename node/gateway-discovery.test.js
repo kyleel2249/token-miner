@@ -1,7 +1,11 @@
 "use strict";
 const assert = require("assert");
 const { discoverAuditors } = require("./gateway-discovery");
+const { resolvePublicUrl } = require("./receiver");
 (async () => {
+  assert.strictEqual(resolvePublicUrl({ RAILWAY_PUBLIC_DOMAIN: "sigma-auditor.up.railway.app" }), "https://sigma-auditor.up.railway.app");
+  assert.strictEqual(resolvePublicUrl({ RENDER_EXTERNAL_URL: "https://sigma-auditor.onrender.com/" }), "https://sigma-auditor.onrender.com");
+  assert.throws(() => resolvePublicUrl({ PUBLIC_URL: "http://insecure.example" }), /HTTPS/);
   const a="0x1111111111111111111111111111111111111111";
   const b="0x2222222222222222222222222222222222222222";
   const calls=[];
