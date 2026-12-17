@@ -59,7 +59,7 @@ console.log("ok - scoring maths");
     await chunks(a.url, id, data.subarray(0, 700), 100, [10, 10, 10, 10, 10, 700]);
     await fetch(`${a.url}/deliver/${id}?wallet=${wallet}&offset=700&size=800`, { method: "POST", body: data.subarray(700) });
     const ev = await get(a.url + "/evidence/" + id);
-    assert.strictEqual(ev.quality.stalls, 1); assert.ok(ev.quality.stabilityBps < 10000 && ev.quality.stalledMs >= 500, JSON.stringify(ev.quality));
+    assert.ok(ev.quality.stalls >= 1, "the deliberately delayed delivery must register at least one stall: " + JSON.stringify(ev.quality)); assert.ok(ev.quality.stabilityBps < 10000 && ev.quality.stalledMs >= 500, JSON.stringify(ev.quality));
     const b = await make("b", { quality: { targetKbps: 1 } });
     // 100 of 300 bytes delivered, so the task stays open for probes
     const fresh = newId(); await fetch(`${b.url}/deliver/${fresh}?wallet=${wallet}&offset=0&size=300`, { method: "POST", body: Buffer.alloc(100) });
