@@ -276,14 +276,19 @@ assert.match(deployWorkflow,/pages deploy dist --project-name=token-miner --bran
 console.log("PASS explicit Cloudflare production target and migration-before-deploy sequence");
 
 const apiSource=fs.readFileSync("functions/api/[[path]].js","utf8");
-assert.match(apiSource,/nonce:BigInt\(rpcResult\.result\)/);
-assert.match(apiSource,/proof:responseProof/);
-assert.match(apiSource,/nonce:proof\.nonce\.toString\(\)/);
+assert.match(apiSource,/nonce:nonce\.toString\(\)/);
+assert.match(apiSource,/nonce:String\(supplied\.nonce\)/);
 assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
-console.log("PASS full-width uint256 nonce signing without JavaScript number truncation");
+assert.match(apiSource,/verifyTypedData\(domain,NETWORK_PROOF_TYPES,proof/);
+assert.match(apiSource,/signature:bundle/);
+assert.match(apiSource,/"\/api\/network\/prepare"/);
+assert.match(apiSource,/SIGMA_MINING_GOVERNANCE_ADDRESS/);
+assert.match(apiSource,/roleStatus\(\)/);
+assert.match(apiSource,/verifiers\(address\)/);
+console.log("PASS full-width uint256 nonce, three EIP-712 signatures and on-chain governance role preflight");
 
 assert.match(apiSource,/SIGMA_NETWORK_EVIDENCE_HOSTS/);
-assert.match(apiSource,/auditor\.toLowerCase\(\)===wallet\.toLowerCase\(\)/);
+assert.match(apiSource,/auditor\.toLowerCase\(\)===v\.wallet\.toLowerCase\(\)/);
 assert.match(apiSource,/Trusted network evidence hosts are not configured/);
 console.log("PASS allowlisted evidence provenance and miner/auditor separation");
 

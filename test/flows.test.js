@@ -12,7 +12,7 @@ const adapter = require("../web/adapter");
   const provider = new ethers.BrowserProvider(network.provider, "any", { cacheTimeout: -1 });
   const chainId = Number((await provider.getNetwork()).chainId);
   assert.equal(chainId, 1001, "run with HARDHAT_CHAIN_ID=1001");
-  const owner = await provider.getSigner(0), art = compile(), unit = ethers.parseEther, gib = 1073741824n;
+  const owner = await provider.getSigner(0), art = compile(["MiningGovernance.sol"]), unit = ethers.parseEther, gib = 1073741824n;
   const account = async () => {
     const wallet = ethers.Wallet.createRandom().connect(provider);
     await (await owner.sendTransaction({ to: wallet.address, value: unit("10") })).wait();
@@ -28,7 +28,9 @@ const adapter = require("../web/adapter");
   await (await token.setBandwidthSilo(await silo.getAddress())).wait();
   const verifier = ethers.Wallet.createRandom(), auditors = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom()];
   const miner = await account(), relayerWallet = await account(), admin = await account();
-  await (await token.setVerifier(verifier.address, true)).wait();
+  const governance = await deploy(art.MiningGovernance, [verifier.address, auditors[0].address, auditors[1].address]);
+  const governanceAddress = await governance.getAddress();
+  await (await token.setVerifier(governanceAddress, true)).wait();
 
   const realFetch = global.fetch;
   global.fetch = async (url, init) => {
@@ -38,7 +40,7 @@ const adapter = require("../web/adapter");
   };
   const db = createD1();
   const env = { SIGMA_DB: db, SIGMA_CHAIN_ID: "1001", SIGMA_TOKEN_ADDRESS: tokenAddress, SIGMA_RPC_URL: "http://rpc.test",
-    SIGMA_NETWORK_VERIFIER_PRIVATE_KEY: verifier.privateKey, SIGMA_NETWORK_AUDITOR_ADDRESSES: auditors.map(a => a.address).join(","),
+    SIGMA_NETWORK_VERIFIER_PRIVATE_KEY: verifier.privateKey, SIGMA_NETWORK_VERIFIER_ADDRESS: verifier.address, SIGMA_MINING_GOVERNANCE_ADDRESS: governanceAddress, SIGMA_NETWORK_AUDITOR_ADDRESSES: auditors.map(a => a.address).join(","),
     SIGMA_NETWORK_EVIDENCE_HOSTS: "evidence.test", SIGMA_ADMIN_WALLETS: admin.address };
   const { onRequest } = await import("../functions/api/[[path]].js");
   const call = async (path, body, { method = body ? "POST" : "GET", headers = {} } = {}) => {
@@ -67,11 +69,21 @@ const adapter = require("../web/adapter");
   };
   const receiptFor = (taskId, wallet, extra = {}) => ({ chainId: 1001, tokenAddress, taskId, wallet: wallet.address, verifiedBytes: Number(gib),
     durationSeconds: 120, qualityBps: 9000, evidenceRef: "https://evidence.test/1", observedAt: Math.floor(Date.now() / 1000), ...extra });
-  const attest = async receipt => call("/api/network/attest", { ...receipt, auditorReceipts: await Promise.all(auditors.map(a => signReceipt(receipt, a.privateKey))) });
+  const prepare = async receipt => {
+    const result = await call("/api/network/prepare", receipt);
+    return result.status === 200 ? { ...receipt, proof: result.data.proof } : result;
+  };
+  const attest = async receipt => {
+    const prepared = await prepare(receipt);
+    if (prepared.status) return prepared;
+    const auditorReceipts = await Promise.all(auditors.map(a => signReceipt(prepared, a.privateKey)));
+    return call("/api/network/attest", { ...prepared, auditorReceipts });
+  };
 
   const taskId = await issueTask(miner);
-  assert.equal((await attest(receiptFor(taskId, miner, { durationSeconds: 5000 }))).status, 400, "duration beyond task age");
-  const one = receiptFor(taskId, miner), signature = await signReceipt(one, auditors[0].privateKey);
+  assert.equal((await prepare(receiptFor(taskId, miner, { durationSeconds: 5000 }))).status, 400, "duration beyond task age");
+  const one = await prepare(receiptFor(taskId, miner));
+  const signature = await signReceipt(one, auditors[0].privateKey);
   assert.equal((await call("/api/network/attest", { ...one, auditorReceipts: [signature, signature] })).status, 403, "duplicate auditor");
   assert.equal((await attest(receiptFor(taskId, miner))).status, 201);
   assert.equal((await attest(receiptFor(taskId, miner))).status, 409, "task is single use");

@@ -31,6 +31,8 @@ const requiredAddress = name => {
   const token = new ethers.Contract(tokenAddress, art.MineToken.abi, wallet);
   const owner = await wallet.getAddress();
   if (!same(await token.owner(), owner)) throw new Error("Connected wallet is not the current SIGMA token owner.");
+  if (same(verifier, owner)) throw new Error("The verifier must be a separate operational wallet, not the token owner/deployer wallet.");
+  const oldVerifier = process.env.REVOKE_VERIFIER_ADDRESS;
   if (oldVerifier) {
     const oldAddress = ethers.getAddress(oldVerifier);
     if (await token.verifiers(oldAddress) && process.env.CONFIRM_REVOKE_VERIFIER !== "YES")
@@ -53,7 +55,6 @@ const requiredAddress = name => {
   if (!authorizeReceipt || authorizeReceipt.status !== 1) throw new Error("Failed to authorize governance contract in SIGMA token.");
   console.log("GOVERNANCE_AUTHORIZATION_TX=" + authorizeReceipt.hash);
 
-  const oldVerifier = process.env.REVOKE_VERIFIER_ADDRESS;
   if (oldVerifier) {
     const oldAddress = ethers.getAddress(oldVerifier);
     if (same(oldAddress, governanceAddress)) throw new Error("Cannot revoke the new governance address.");
