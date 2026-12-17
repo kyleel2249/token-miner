@@ -422,7 +422,8 @@ async function renewNetworkProof(request,env) {
 // ---- Auditor-free delivery (SIGMA_SKIP_AUDITORS="true") ----
 // The server itself receives the bytes, counts them and signs the proof with the verifier key.
 // Nothing the miner reports is trusted: the reward is based only on bytes that reached this function.
-const skipAuditors=env=>String(env.SIGMA_SKIP_AUDITORS||"").toLowerCase()==="true";
+// Server-measured delivery is the default. Only an explicit "false" brings back the two-auditor flow.
+const skipAuditors=env=>String(env.SIGMA_SKIP_AUDITORS||"").toLowerCase()!=="false";
 const MAX_CHUNK_BYTES=1048576;
 const DIRECT_EVIDENCE="server-measured:";
 const sha256Hex=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -493,6 +494,28 @@ async function completeDelivery(request,env){
  return json({taskId,wallet,verifiedBytes,txHash:paid.txHash,payoutError:paid.error||null},201);
 }
 
+// Public, secret-free report of everything a payout depends on.
+async function networkReadiness(env){
+ const blockers=[];let signer=null,sponsor=null,sponsorKaia=null,signerAuthorised=false,siloLinked=false;
+ try{
+  const config=chainConfig(env);
+  signer=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY).address;
+  if(env.SIGMA_NETWORK_VERIFIER_ADDRESS&&getAddress(env.SIGMA_NETWORK_VERIFIER_ADDRESS)!==signer)blockers.push("The verifier secret does not match SIGMA_NETWORK_VERIFIER_ADDRESS.");
+  signerAuthorised=await tokenRead(config,"verifiers(address)",signer)===1n;
+  if(!signerAuthorised)blockers.push("The token owner must authorise the server signer "+signer+" (open /authorize.html).");
+  siloLinked=await tokenRead(config,"bandwidthSilo()","0x")!==0n;
+  if(!siloLinked)blockers.push("No bandwidth silo is linked to the token.");
+  sponsor=sponsorWallet(env,config).address;
+  const response=await fetch(config.rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_getBalance",params:[sponsor,"latest"]}),signal:AbortSignal.timeout(8000)});
+  const balance=BigInt((await response.json()).result);
+  sponsorKaia=Number(balance/10n**14n)/10000;
+  if(balance<10n**17n)blockers.push("Fund the gas sponsor "+sponsor+" with KAIA (balance "+sponsorKaia+").");
+ }catch(error){
+  blockers.push(error instanceof HttpError?error.message:"Could not read the chain. Try again shortly.");
+ }
+ return json({ready:!blockers.length,blockers,signer,signerAuthorised,siloLinked,sponsor,sponsorKaia,auditorsSkipped:skipAuditors(env)});
+}
+
 // Gasless staking: stake, withdraw, claim and fund are signed by the user and paid for by the sponsor.
 let relayer=null,relayerKey="";
 function stakingRelayer(env){
@@ -520,6 +543,7 @@ async function relayForward(request,env){
 
 // [method, handler, requests allowed per client per minute]
 const ROUTES={
+ "/api/network/readiness":{GET:[(request,env)=>networkReadiness(env),30]},
  "/api/network/gateways":{GET:[(request,env)=>listAuditorGateways(env),120]},
  "/api/network/gateways/register":{POST:[registerAuditorGateway,60]},
  "/api/network/challenge":{POST:[networkChallenge,20]},

@@ -49,6 +49,11 @@ const { createD1 } = require("./helpers/d1");
   const status = await (await fetchApi(url("/api/network/status"))).json();
   assert.deepEqual([status.auditorsSkipped, status.requiredAuditors, status.auditorsConfigured], [true, 0, true]);
 
+  const readiness = async () => (await fetchApi(url("/api/network/readiness"))).json();
+  const before = await readiness();
+  assert.equal(before.ready, false);
+  assert.match(before.blockers.join(" "), /authorise the server signer/);
+
   const taskId = await issue();
   const refused = await deliver(taskId, 1024);
   assert.equal(refused.status, 503, "unauthorised signer is reported before data is spent");
@@ -68,6 +73,11 @@ const { createD1 } = require("./helpers/d1");
   assert.equal(done.data.verifiedBytes, 2097152, "client-reported bytes are ignored");
   assert.ok(done.data.payoutError && !done.data.txHash, "unfunded sponsor delays, not loses, the reward");
   await (await owner.sendTransaction({ to: verifier.address, value: unit("10") })).wait();
+  const after = await readiness();
+  assert.deepEqual([after.ready, after.signerAuthorised, after.siloLinked], [true, true, true], after.blockers.join(" "));
+  delete env.SIGMA_SKIP_AUDITORS;
+  assert.equal((await readiness()).auditorsSkipped, true, "server-measured mining is the default");
+  env.SIGMA_SKIP_AUDITORS = "true";
   const minerKaia = await provider.getBalance(miner.address);
   assert.equal((await complete(taskId)).status, 409, "single use");
   const view = await (await fetchApi(url(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`))).json();

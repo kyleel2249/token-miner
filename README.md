@@ -56,7 +56,7 @@ Both stablecoin references are accounting targets, not guarantees that every pro
 
 ## Mining and staking
 
-CPU proof-of-work mining and its legacy token relay are retired. `scripts/miner.js` exits with an explanatory message by design. Network issuance requires a real bandwidth-serving node, two independent auditors and the verifier service described below. The optional EIP-712 relayer sponsors SIGMA staking-pool actions only; it does not mint tokens or relay mining proofs.
+CPU proof-of-work mining and its legacy token relay are retired. `scripts/miner.js` exits with an explanatory message by design. Mining starts immediately: the device sends data to the SIGMA API, which counts it, signs the reward and pays the gas. No auditors are needed and miners submit no proof. `GET /api/network/readiness` lists anything that would block a payout. The two-auditor flow stays in the repository and runs only if `SIGMA_SKIP_AUDITORS` is set to `false`. The optional EIP-712 relayer sponsors SIGMA staking-pool actions only; it does not mint tokens or relay mining proofs.
 
 The staking pool stakes SIGMA and pays from an already-funded reward balance. It does not mint new SIGMA. Run `node --env-file=.env scripts/stake.js status` to inspect it.
 

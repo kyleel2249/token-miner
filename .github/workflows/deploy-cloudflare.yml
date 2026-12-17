@@ -68,6 +68,16 @@ jobs:
           echo "::error::Production health endpoint did not become healthy after deployment."
           exit 1
 
+      - name: Report mining readiness
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4 5; do
+            sleep 10
+            curl --fail --silent --show-error https://token-miner.pages.dev/api/network/readiness > readiness.json && break
+          done
+          cat readiness.json; echo
+          node -e "const r=require('./readiness.json'); for (const b of r.blockers) console.log('::warning::Mining blocker: ' + b)" || echo "::warning::Mining readiness could not be read."
+
       - name: Deploy mUSD payout Worker when explicitly enabled
         if: ${{ vars.DEPLOY_MUSD_PAYOUT_WORKER == 'true' }}
         env:

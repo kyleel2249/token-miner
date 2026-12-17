@@ -32,7 +32,7 @@
   <div class="sxc-row"><div class="sxc-meter" role="img" aria-label="Delivery quality"><div class="sxc-meter-fill" id="sxcQFill"></div><div class="sxc-meter-mark" id="sxcQMark"></div>
     <div class="sxc-meter-lbl">QUALITY <b id="sxcQ">—</b> · MIN <b>${MIN_QUALITY}%</b></div></div></div>
   <div class="sxc-row">
-    <div class="sxc-stat acc"><span class="sxc-lbl">AUDITS</span><span class="sxc-val"><b id="sxcAud">—</b></span></div>
+    <div class="sxc-stat acc"><span class="sxc-lbl">SERVER CHECK</span><span class="sxc-val"><b id="sxcAud">—</b></span></div>
     <div class="sxc-stat ok"><span class="sxc-lbl">REWARD/GiB</span><span class="sxc-val"><b id="sxcReward">—</b></span></div>
     <div class="sxc-stat"><span class="sxc-lbl">SIGMA</span><span class="sxc-val"><b id="sxcBal">—</b></span></div>
   </div>
@@ -81,8 +81,8 @@
     set(E.sxcQ, quality === null ? "—" : quality.toFixed(1) + "%");
     E.sxcQFill.style.width = (quality === null ? 0 : Math.min(100, quality)) + "%";
     E.sxcQFill.classList.toggle("below", quality !== null && quality < MIN_QUALITY);
-    // Two auditor signatures exist only when the verifier has issued a proof; partial progress is not exposed by the API.
-    set(E.sxcAud, p ? "2/2" : on ? "waiting" : "—");
+    // The server counts the bytes itself; a pending payout means that count was accepted.
+    set(E.sxcAud, box ? "passed" : on ? "counting" : "—");
     set(E.sxcReward, (txt("statRate") || "—").replace(" SIGMA / GiB", ""));
     set(E.sxcBal, (txt("statBalance") || "—").replace(" SIGMA", ""));
     const who = walletAddr() || (t && t.guest && t.wallet) || payout();

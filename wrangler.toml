@@ -17,7 +17,7 @@ SIGMA_RPC_URL = "https://public-en.node.kaia.io"
 SIGMA_MAX_PROOF_BYTES = "1073741824"
 SIGMA_MIN_SESSION_SECONDS = "60"
 SIGMA_MIN_QUALITY_BPS = "7000"
-# "true": no auditors. The API measures delivered bytes itself and signs the proof. "false" restores the two-auditor flow.
+# Server-measured mining (default): no auditors, the API counts delivered bytes and signs. Only "false" restores auditors.
 SIGMA_SKIP_AUDITORS = "true"
 # Gasless: the sponsor wallet pays KAIA for reward payouts and staking actions. It is the
 # SIGMA_SPONSOR_PRIVATE_KEY secret, or the verifier key when that is unset. Keep it funded.

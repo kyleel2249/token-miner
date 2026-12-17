@@ -302,8 +302,8 @@ async function startMining() {
   const verifierStatus = await statusResponse.json().catch(() => ({}));
   if (!statusResponse.ok) throw new Error(verifierStatus.error || "Network mining service is unavailable.");
   if (!verifierStatus.verifierConfigured || !verifierStatus.auditorsConfigured) {
-    $("rate").textContent = "Network mining is awaiting verifier and auditor configuration";
-    throw new Error("CPU mining is disabled. Configure the SIGMA network verifier, token address and at least two independent auditor addresses before issuing network mining proofs.");
+    $("rate").textContent = "Network mining is not configured on the server";
+    throw new Error("Configure the SIGMA network verifier key and token address on the server, then start mining.");
   }
   const challengeResponse = await fetch(apiUrl("/api/network/challenge"), {
     method: "POST", headers: { "content-type": "application/json" },
@@ -318,25 +318,20 @@ async function startMining() {
   });
   const task = await taskResponse.json();
   if (!taskResponse.ok) throw new Error(task.error || "Could not create a network contribution task.");
-  $("rate").textContent = "Network task issued · awaiting verified delivery";
-  $("rateDetail").textContent = "Awaiting independently audited network delivery";
-  $("overviewMining").textContent = "Task pending";
-  $("miningState").textContent = "Network task pending";
+  $("rate").textContent = $("rateDetail").textContent = "Mining started · sending data";
+  $("overviewMining").textContent = $("miningState").textContent = "Mining";
   miningActive = true;
-  currentTask = { taskId: task.taskId, wallet: me, expiresAt: task.expiresAt, token: await miningToken.getAddress() };
+  currentTask = { taskId: task.taskId, wallet: me, expiresAt: task.expiresAt, token: await miningToken.getAddress(), direct: true };
   currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
-  if (verifierStatus.auditorsSkipped) currentTask.direct = true;
   try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
   watchTask();
   await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
-  await syncMiningPresence("Network task pending");
-  if (verifierStatus.auditorsSkipped) {
-    log("Mining started. This device sends data to the SIGMA server, which counts it and pays the reward. No gas needed.");
-    startDelivery(currentTask);
-  } else log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
+  log("Mining started. This device sends data to the SIGMA server, which counts it and pays the reward. No gas needed.");
+  startDelivery(currentTask); // never held back by notifications or presence sync
+  syncMiningPresence("Network task active").catch(() => {});
 }
 
-// ---- Auditor-free delivery ----
+// ---- Direct delivery: data goes to the SIGMA server as soon as a task exists ----
 function startDelivery(task) {
   const bytes = Math.max(1, Number(window.APP_CONFIG.deliveryMB) || 32) * 1048576;
   const running = () => miningActive && currentTask?.taskId === task.taskId;
@@ -368,7 +363,8 @@ function restoreTask() {
   setProofUi("No open network task.", false);
   if (saved && saved.wallet === me) {
     currentTask = saved; watchTask();
-    if (saved.direct && saved.expiresAt > Date.now() / 1000) { miningActive = true; startDelivery(saved); } // resume after a reload
+    // Resume any open task, including ones saved by older app versions.
+    if (saved.expiresAt > Date.now() / 1000) { saved.direct = true; miningActive = true; startDelivery(saved); }
   }
 }
 function watchTask() {
@@ -396,11 +392,10 @@ async function checkTask() {
     $("rateDetail").textContent = "Delivery verified · paying your reward";
     return setProofUi(data.payoutError || "Delivery verified. Your SIGMA is being paid automatically.", false);
   }
-  if (!task.direct) $("rateDetail").textContent = "Awaiting independently audited network delivery";
   if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
   if (data.proofStatus === "expired" && task.wallet !== me) return setProofUi("The task expired. Start a new network contribution.", false);
   if (data.proofStatus === "expired") return setProofUi("The task expired. Renewing issues a new task that needs a fresh delivery.", true);
-  setProofUi(task.direct ? "Delivering data for task " + task.taskId.slice(0, 10) + "…" : "Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false);
+  setProofUi((miningActive ? "Delivering data for task " : "Press Start to send data for task ") + task.taskId.slice(0, 10) + "…", false);
 }
 async function renewProof() {
   need();
@@ -414,9 +409,15 @@ async function renewProof() {
   currentTask = { ...currentTask, taskId: renewed.taskId, expiresAt: renewed.expiresAt };
   try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
   currentRenewalMessage = null; currentRenewalIssuedAt = null;
-  const status = await api("/api/network/status");
-  if (status.auditorsSkipped) { miningActive = true; startDelivery(currentTask); }
+  miningActive = true; startDelivery(currentTask);
   await checkTask();
+}
+
+// ---- Mining readiness: says up front what, if anything, would stop a payout ----
+async function showReadiness() {
+  if (!$("miningReadiness")) return;
+  const data = await api("/api/network/readiness");
+  $("miningReadiness").textContent = data.ready ? "Ready: rewards are paid automatically and you pay no gas." : "Not ready: " + data.blockers.join(" ");
 }
 
 // ---- Live token statistics (read-only; works without a wallet) ----
@@ -469,6 +470,7 @@ for (const action of ["stake", "withdraw", "claim", "fund"]) on(action, () => po
 on("refreshPool", async () => { need(); addr("pool"); });
 on("renewProof", renewProof);
 $("token").addEventListener("input", () => refreshTokenStats().catch(() => {}));
+showReadiness().catch(() => {});
 // Load the configured token address on page load, so it is present before the wallet connects.
 resolveToken().catch(() => {});
 refreshTokenStats().catch(() => {});

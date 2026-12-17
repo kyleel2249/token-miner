@@ -75,7 +75,14 @@ jobs:
         env:
           SIGMA_PUBLIC_URL: ${{ vars.SIGMA_PUBLIC_URL }}
           SIGMA_TOKEN_START_BLOCK: ${{ vars.SIGMA_TOKEN_START_BLOCK }}
-        run: npm run android:build
+        run: |
+          # Maven Central rate-limits shared runners (HTTP 429), so retry with a pause.
+          for attempt in 1 2 3; do
+            npm run android:build && exit 0
+            echo "::warning::Android build attempt $attempt failed"
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - name: Verify APK output
         run: |

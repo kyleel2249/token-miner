@@ -34,8 +34,8 @@
   function follow(task) {
     currentTask = task;
     miningActive = true;
-    el("rate").textContent = "Network task issued · awaiting verified delivery";
-    el("overviewMining").textContent = el("miningState").textContent = "Task pending";
+    el("rate").textContent = "Mining started · sending data";
+    el("overviewMining").textContent = el("miningState").textContent = "Mining";
     watchTask();
   }
 
@@ -45,20 +45,20 @@
     const address = ethers.getAddress(raw);
     const status = await api("/api/network/status");
     if (!status.verifierConfigured || !status.auditorsConfigured || !status.tokenAddress) {
-      throw new Error("Network mining is awaiting verifier, auditor and token configuration on the server.");
+      throw new Error("Network mining is not configured on the server (verifier key and token address).");
     }
     el("token").value = status.tokenAddress;
     el("token").dispatchEvent(new Event("input"));
     const task = await api("/api/network/tasks/guest", { address });
-    const saved = { taskId: task.taskId, wallet: address, expiresAt: task.expiresAt, token: status.tokenAddress, guest: true, direct: !!status.auditorsSkipped };
+    const saved = { taskId: task.taskId, wallet: address, expiresAt: task.expiresAt, token: status.tokenAddress, guest: true, direct: true };
     try {
       localStorage.setItem("sigma.payoutAddress", address);
       localStorage.setItem("sigma.guestTask", JSON.stringify(saved));
     } catch {}
     follow(saved);
-    if (saved.direct) startDelivery(saved);
+    startDelivery(saved);
     window.dispatchEvent(new CustomEvent("sigma:holdings-refresh", { detail: { address } }));
-    log("Task " + task.taskId + " is open for " + address + (status.auditorsSkipped ? ". Sending data now; no auditors are involved." : ". A registered node must deliver it and two auditors must attest it before any reward exists."));
+    log("Task " + task.taskId + " is open for " + address + ". Sending data now.");
     showBalance(address).catch(() => {});
   }
 
@@ -83,7 +83,8 @@
     const saved = JSON.parse(localStorage.getItem("sigma.guestTask") || "null");
     if (saved?.guest && saved.expiresAt > Date.now() / 1000 && !signer) {
       follow(saved);
-      if (saved.direct) startDelivery(saved);
+      saved.direct = true;
+      startDelivery(saved);
     }
   } catch {}
 })();
