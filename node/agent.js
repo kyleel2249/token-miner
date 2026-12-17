@@ -76,13 +76,16 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     if (busy) return; if ((status = blocked())) return;
     busy = true;
     try {
+      // Issue the work task immediately. Auditor discovery is deliberately downstream:
+      // unavailable/slow auditors must never prevent the miner from starting a task.
+      const task = await json(cfg.apiBaseUrl + "/api/network/tasks/guest", { address: cfg.wallet });
+      status = "Task started; discovering independent auditors";
       const auditors = await refreshAuditors();
       const data = fs.readFileSync(cfg.dataFile);
       // At least 8 chunks, so first-to-last arrival spans the server's minimum session.
       const chunk = Math.min(cfg.chunkBytes || 262144, Math.ceil(data.length / 8));
       const total = data.length * auditors.length;
       if (blocked(total)) { status = "Not enough cap left for one delivery"; return; }
-      const task = await json(cfg.apiBaseUrl + "/api/network/tasks/guest", { address: cfg.wallet });
       const lastProbe = {}, pace = (cfg.minSeconds ?? 65) * 1000 / Math.max(1, Math.ceil(data.length / chunk) - 1);
       for (let at = 0; at < data.length; at += chunk) {
         const part = data.subarray(at, at + chunk);
