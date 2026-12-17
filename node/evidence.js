@@ -29,7 +29,7 @@ function createEvidenceLog({ dir, privateKey, mirrorUrl, mirrorToken }) {
   }
   function append(type, f) {
     const body = { seq: seq + 1, ts: Math.floor(Date.now() / 1000), type, taskId: f.taskId, wallet: f.wallet ?? null, bytes: f.bytes ?? null,
-      seconds: f.seconds ?? null, sha256: f.sha256 ?? null, evidenceRef: f.evidenceRef ?? null, detail: String(f.detail ?? "").slice(0, 300), prev };
+      seconds: f.seconds ?? null, quality: f.quality ?? null, sha256: f.sha256 ?? null, evidenceRef: f.evidenceRef ?? null, detail: String(f.detail ?? "").slice(0, 300), prev };
     const entry = { ...body, hash: sha(JSON.stringify(body)) };
     fs.appendFileSync(logFile, JSON.stringify(entry) + "\n");
     seq = entry.seq; prev = entry.hash; mirror(entry);

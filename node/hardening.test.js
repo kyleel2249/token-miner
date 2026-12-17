@@ -8,7 +8,7 @@ const newId = () => "0x" + crypto.randomBytes(32).toString("hex");
 const wallet = ethers.Wallet.createRandom().address, token = ethers.Wallet.createRandom().address;
 const get = async url => (await fetch(url)).json();
 const deliver = (url, id, data) => fetch(`${url}/deliver/${id}?wallet=${wallet}&offset=0&size=${data.length}`, { method: "POST", body: data });
-const receiptFor = (id, data) => ({ chainId: 1001, tokenAddress: token, taskId: id, wallet, verifiedBytes: data.length, durationSeconds: 0, qualityBps: 10000,
+const receiptFor = (id, data, quality) => ({ chainId: 1001, tokenAddress: token, taskId: id, wallet, verifiedBytes: data.length, durationSeconds: 0, qualityBps: quality,
   evidenceRef: "https://audit.example/evidence/" + id, observedAt: Math.floor(Date.now() / 1000), sha256: crypto.createHash("sha256").update(data).digest("hex") });
 const post = (url, body, headers = {}) => fetch(url, { method: "POST", body: JSON.stringify(body), headers });
 
@@ -22,7 +22,7 @@ async function world() {
   const apiBaseUrl = await listen(api); closers.push(api);
   const make = async (name, extra = {}, key = ethers.Wallet.createRandom()) => {
     const s = createReceiver({ apiBaseUrl, publicUrl: "https://audit.example", chainId: 1001, tokenAddress: token, pollMs: 20, retryMs: 10,
-      privateKey: key.privateKey, dataDir: path.join(dir, name), ...extra });
+      privateKey: key.privateKey, dataDir: path.join(dir, name), quality: { targetKbps: 1 }, ...extra });
     closers.push(s); return { key, dir: path.join(dir, name), url: await listen(s) };
   };
   return { dir, attests, make, close: () => closers.forEach(s => s.close()) };
@@ -41,7 +41,7 @@ async function world() {
 
   // 2. A peer checks the hash itself, whatever the caller claims.
   { const w = await world(), a = await w.make("a"), id = newId(), data = Buffer.alloc(3000, 5);
-    await deliver(a.url, id, data); const r = receiptFor(id, data);
+    await deliver(a.url, id, data); const r = receiptFor(id, data, (await get(a.url + "/evidence/" + id)).qualityBps);
     assert.strictEqual((await post(a.url + "/sign", { ...r, sha256: "0".repeat(64) })).status, 403, "wrong hash");
     const { sha256, ...noHash } = r; assert.strictEqual((await post(a.url + "/sign", noHash)).status, 403, "missing hash");
     assert.strictEqual((await post(a.url + "/sign", r)).status, 200);
@@ -56,7 +56,7 @@ async function world() {
     await deliver(a.url, newId(), Buffer.alloc(10, 1)); // starting another task prunes the old working files
     assert.ok(!fs.existsSync(path.join(a.dir, id + ".json")) && !fs.existsSync(path.join(a.dir, id + ".bin")), "working data pruned");
     const ev = await get(a.url + "/evidence/" + id);
-    assert.ok(ev.archived && ev.complete && ev.bytes === 3000 && ev.sha256 === receiptFor(id, data).sha256);
+    assert.ok(ev.archived && ev.complete && ev.bytes === 3000 && ev.sha256 === receiptFor(id, data, 0).sha256);
     assert.strictEqual(verifyRecord(ev), a.key.address);
     assert.throws(() => verifyRecord({ ...ev, entry: { ...ev.entry, bytes: 9e9 } }), /altered/);
     assert.throws(() => verifyRecord({ ...ev, auditor: ethers.Wallet.createRandom().address }), /does not match/);
@@ -75,7 +75,7 @@ async function world() {
 
   // 4. Only the lead may ask a peer to sign; the lead pins who may answer.
   { const w = await world(), leadKey = ethers.Wallet.createRandom(), peer = await w.make("p", { allowedCallers: [leadKey.address] }), id = newId(), data = Buffer.alloc(3000, 8);
-    await deliver(peer.url, id, data); const r = receiptFor(id, data), body = JSON.stringify(r), signUrl = peer.url + "/sign";
+    await deliver(peer.url, id, data); const r = receiptFor(id, data, (await get(peer.url + "/evidence/" + id)).qualityBps), body = JSON.stringify(r), signUrl = peer.url + "/sign";
     assert.strictEqual((await post(signUrl, r)).status, 401, "anonymous");
     const stranger = await authHeader(ethers.Wallet.createRandom().privateKey, "POST", signUrl, body);
     assert.strictEqual((await post(signUrl, r, { "x-sigma-auth": stranger })).status, 401, "unlisted key");

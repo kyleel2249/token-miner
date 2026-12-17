@@ -57,6 +57,9 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       await sleep(cfg.autoPollMs ?? 2000);
     }
   }
+  const probe = async (a, taskId) => { // the auditor times this round trip itself; failures just leave the latency score lower
+    try { const { nonce } = await json(`${a}/ping/${taskId}`); await fetch(`${a}/pong/${taskId}?nonce=${nonce}`, { method: "POST" }); } catch {}
+  };
   async function runTask() {
     if (busy) return; if ((status = blocked())) return;
     busy = true;
@@ -67,7 +70,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       const total = data.length * cfg.auditors.length;
       if (blocked(total)) { status = "Not enough cap left for one delivery"; return; }
       const task = await json(cfg.apiBaseUrl + "/api/network/tasks/guest", { address: cfg.wallet });
-      const pace = (cfg.minSeconds ?? 65) * 1000 / Math.max(1, Math.ceil(data.length / chunk) - 1);
+      const lastProbe = {}, pace = (cfg.minSeconds ?? 65) * 1000 / Math.max(1, Math.ceil(data.length / chunk) - 1);
       for (let at = 0; at < data.length; at += chunk) {
         const part = data.subarray(at, at + chunk);
         for (const auditor of cfg.auditors) {
@@ -76,6 +79,10 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
           s.dayBytes += part.length; s.monthBytes += part.length; save(); // counted before sending
           const res = await fetch(`${auditor}/deliver/${task.taskId}?wallet=${cfg.wallet}&offset=${at}&size=${data.length}`, { method: "POST", body: part });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Auditor refused data");
+          if (at + chunk < data.length && (!lastProbe[auditor] || Date.now() - lastProbe[auditor] >= (cfg.probeMs ?? 5000))) {
+            for (let i = lastProbe[auditor] ? 1 : 3; i > 0; i--) await probe(auditor, task.taskId); // three at the start, then every few seconds
+            lastProbe[auditor] = Date.now();
+          }
         }
         status = `Delivering ${Math.round(100 * (at + part.length) / data.length)}%`;
         if (at + chunk < data.length) await sleep(pace);
@@ -84,9 +91,12 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       const local = crypto.createHash("sha256").update(data).digest("hex"); // what we actually sent
       const bad = cfg.auditors.filter((a, i) => seen[i].sha256 !== local);
       if (bad.length) throw new Error("An auditor's SHA-256 differs from the data sent: " + bad.join(", "));
+      if (seen.some(m => !Number.isInteger(m.qualityBps))) throw new Error("An auditor did not report a quality measurement");
+      const quality = Math.min(...seen.map(m => m.qualityBps)), minQuality = cfg.minQualityBps ?? 7000;
+      if (quality < minQuality) throw new Error(`Measured delivery quality ${quality} bps is below the minimum ${minQuality}`);
       const receipt = { chainId: cfg.chainId, tokenAddress: cfg.tokenAddress, taskId: task.taskId, wallet: cfg.wallet,
         verifiedBytes: Math.min(...seen.map(m => m.bytes)), durationSeconds: Math.min(...seen.map(m => m.seconds)),
-        qualityBps: 10000, evidenceRef: seen[0].evidenceRef, observedAt: Math.floor(Date.now() / 1000) };
+        qualityBps: quality, evidenceRef: seen[0].evidenceRef, observedAt: Math.floor(Date.now() / 1000) };
       // If the lead auditor runs in automatic mode it signs with its peers and submits the attestation itself.
       const auto = await autoOutcome(task.taskId);
       if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
