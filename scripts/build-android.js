@@ -126,16 +126,16 @@ function patchAndroidPackage(directory) {
 }
 function patchAndroidVersion(directory) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const match = String(pkg.version || "1.0.0").match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+  const match = String(pkg.version || "1.0.0").match(/^(\d+)\.(\d+)\.(\d+)/);
   if (!match) throw new Error("package.json version must use major.minor.patch.");
   const versionCode = Number(match[1]) * 1000000 + Number(match[2]) * 1000 + Number(match[3]);
   if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error("Invalid Android versionCode.");
   const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
   let source = fs.readFileSync(appGradle, "utf8");
-  if (/versionCode\\s*(?:=\\s*)?\\d+/.test(source)) source = source.replace(/versionCode\\s*(?:=\\s*)?\\d+/, match => match.replace(/\\d+$/, String(versionCode)));
-  else source = source.replace(/defaultConfig\\s*\\{/, match => match + (appGradle.endsWith(".kts") ? "\\n        versionCode = " : "\\n        versionCode ") + versionCode);
-  if (/versionName\\s*(?:=\\s*)?["'][^"']*["']/.test(source)) source = source.replace(/versionName\\s*(?:=\\s*)?["'][^"']*["']/, appGradle.endsWith(".kts") ? 'versionName = "' + pkg.version + '"' : 'versionName "' + pkg.version + '"');
-  else source = source.replace(/defaultConfig\\s*\\{/, match => match + (appGradle.endsWith(".kts") ? '\\n        versionName = "' + pkg.version + '"' : '\\n        versionName "' + pkg.version + '"'));
+  if (/versionCode\s*(?:=\s*)?\d+/.test(source)) source = source.replace(/versionCode\s*(?:=\s*)?\d+/, match => match.replace(/\d+$/, String(versionCode)));
+  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? "\n        versionCode = " : "\n        versionCode ") + versionCode);
+  if (/versionName\s*(?:=\s*)?["'][^"']*["']/.test(source)) source = source.replace(/versionName\s*(?:=\s*)?["'][^"']*["']/, appGradle.endsWith(".kts") ? 'versionName = "' + pkg.version + '"' : 'versionName "' + pkg.version + '"');
+  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? '\n        versionName = "' + pkg.version + '"' : '\n        versionName "' + pkg.version + '"'));
   fs.writeFileSync(appGradle, source);
 }
 
@@ -174,6 +174,8 @@ function patchFirebaseGradle(directory) {
 }
 
 function patchAndroidManifest(directory) {
+  const capacitorConfig = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
+  const packageName = capacitorConfig.appId;
   const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
   if (!fs.existsSync(manifest)) throw new Error("Generated Android manifest is missing.");
   let source = fs.readFileSync(manifest, "utf8");
