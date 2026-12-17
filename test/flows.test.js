@@ -38,7 +38,7 @@ const adapter = require("../web/adapter");
   };
   const db = createD1();
   const env = { SIGMA_DB: db, SIGMA_CHAIN_ID: "1001", SIGMA_TOKEN_ADDRESS: tokenAddress, SIGMA_RPC_URL: "http://rpc.test",
-    SIGMA_NETWORK_VERIFIER_PRIVATE_KEY: verifier.privateKey, SIGMA_NETWORK_AUDITOR_ADDRESSES: auditors.map(a => a.address).join(","),
+    SIGMA_NETWORK_VERIFIER_PRIVATE_KEY: verifier.privateKey, SIGMA_NETWORK_VERIFIER_ADDRESS: verifier.address, SIGMA_NETWORK_AUDITOR_ADDRESSES: auditors.map(a => a.address).join(","),
     SIGMA_NETWORK_EVIDENCE_HOSTS: "evidence.test", SIGMA_ADMIN_WALLETS: admin.address };
   const { onRequest } = await import("../functions/api/[[path]].js");
   const call = async (path, body, { method = body ? "POST" : "GET", headers = {} } = {}) => {
