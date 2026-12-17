@@ -57,7 +57,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status} from ${new URL(url).host}`);
     return data;
   }
-  // "attested" = done automatically, a string = the auditors' own failure message, null = sign and submit manually from here.
+  // "attested" = done automatically, a string = the auditors' own failure message, null = sign and attest manually from here.
   async function autoOutcome(taskId) {
     const end = Date.now() + (cfg.autoWaitSeconds ?? 240) * 1000;
     for (;;) {
@@ -118,14 +118,14 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
         qualityBps: quality, evidenceRef: seen[0].evidenceRef, observedAt: Math.floor(Date.now() / 1000) };
       // If the lead auditor runs in automatic mode it signs with its peers and submits the attestation itself.
       const auto = await autoOutcome(task.taskId);
-      if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
+      if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Your reward is paid automatically.`;
       else if (auto) status = "Error: " + auto;
       else {
         const prepared = await json(cfg.apiBaseUrl + "/api/network/prepare", receipt);
         const signingRequest = { ...receipt, sha256: local, proof: prepared.proof, domain: prepared.domain, types: prepared.types };
         const auditorReceipts = await Promise.all(auditors.map(a => json(a + "/sign", signingRequest)));
         await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, proof: prepared.proof, auditorReceipts });
-        status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
+        status = `Verified ${receipt.verifiedBytes} bytes. Your reward is paid automatically.`;
       }
     } catch (e) { status = "Error: " + e.message; }
     finally { busy = false; }
@@ -144,7 +144,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       await sleep(pace);
     }
     const done = await json(cfg.apiBaseUrl + "/api/network/complete", { wallet: cfg.wallet, taskId });
-    status = `Verified ${done.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
+    status = `Verified ${done.verifiedBytes} bytes. Your reward is paid automatically.`;
   }
   function update(body) {
     for (const k of ["optedIn", "paused", "wifiOnly"]) if (typeof body[k] === "boolean") s[k] = body[k];

@@ -1,5 +1,5 @@
 // Auditor-free mining: send data to the SIGMA server as soon as a task is issued. The server counts
-// the bytes and signs the proof; app.js then shows the "submit proof" button through its status polling.
+// the bytes and pays the reward itself; app.js follows the payout through its status polling.
 window.SIGMA_DELIVERY = (() => {
   const CHUNK = 1048576, active = new Set();
   const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -222,7 +222,7 @@
     if (node) watcher.observe(node, { childList: true, subtree: true, characterData: true });
   }
   // Silo actions change the ledger, so re-read it shortly after each one finishes.
-  for (const id of ["siloConfirmCredit", "siloRedeem", "siloRefresh", "submitProof"]) {
+  for (const id of ["siloConfirmCredit", "siloRedeem", "siloRefresh"]) {
     document.getElementById(id)?.addEventListener("click", () => { setTimeout(update, 5000); setTimeout(update, 20000); });
   }
   window.addEventListener("sigma:wallet", event => {

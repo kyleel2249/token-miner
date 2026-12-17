@@ -29,7 +29,7 @@ function load({ permission = "granted", stored = "on", native } = {}) {
   web.context.currentProof = {};
   await web.context.checkTask();
   await web.context.checkTask();
-  assert.deepStrictEqual(web.sent, ["SIGMA proof ready"], "one proof alert per task");
+  assert.deepStrictEqual(web.sent, ["SIGMA delivery verified"], "one proof alert per task");
 
   for (const options of [{ permission: "denied" }, { stored: "off" }]) {
     const quiet = load(options);

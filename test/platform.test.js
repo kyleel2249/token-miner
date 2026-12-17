@@ -227,7 +227,7 @@ console.log("PASS enforced 1 SIGMA + 1,000 mUSD + 1,000 USDT reference per GiB e
 
 
 const serviceWorker=fs.readFileSync("web/service-worker.js","utf8");
-const relayerSource=fs.readFileSync("scripts/relayer.js","utf8");
+const relayerSource=["scripts/relayer.js","functions/lib/relayer.cjs"].map(f=>require("fs").readFileSync(require("path").join(__dirname,"..",f),"utf8")).join("\n");
 assert.match(indexHtml,/id="appSplash"/);
 assert.match(indexHtml,/assets\/favicon\.svg/);
 assert.match(indexHtml,/splash\.js/);

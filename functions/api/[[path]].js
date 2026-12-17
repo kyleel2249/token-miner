@@ -1,4 +1,6 @@
 import { verifyMessage, verifyTypedData, getAddress, isAddress, Wallet, AbiCoder, id as ethersId } from "ethers";
+import { settleProof, receiptStatus, sponsorWallet } from "../lib/sponsor.js";
+import relayerCore from "../lib/relayer.cjs";
 const json = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
 // Capacitor serves the Android app from https://localhost, so it needs CORS. No cookies are used.
@@ -123,12 +125,14 @@ async function releaseStaleProofs(env,config,wallet){
  for(const row of rows.results||[]){
   if(BigInt(row.nonce)<nonce){
    await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(row.task_id).run();
-  }else if(row.status==="signed"&&Number(row.expires_at)<=now()){
-   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(row.task_id).run();
+  }else if(Number(row.expires_at)<=now()){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status IN ('signed','submitted')").bind(row.task_id).run();
+  }else if(row.status==="signed"){
+   await settleProof(env,config,row.task_id);
   }
  }
  const active=await env.SIGMA_DB.prepare("SELECT task_id FROM network_proofs WHERE wallet=? AND status IN ('signed','submitted') LIMIT 1").bind(wallet).first();
- if(active)throw new HttpError("This wallet already has an unsubmitted proof (task "+active.task_id+"). Submit it or wait for it to expire.",409);
+ if(active)throw new HttpError("An earlier reward for this wallet is still being paid out. Try again in a few seconds.",409);
 }
 const NETWORK_PROOF_TYPES={NetworkProof:[
  {name:"taskId",type:"bytes32"},{name:"miner",type:"address"},{name:"verifiedBytes",type:"uint256"},
@@ -237,9 +241,11 @@ async function attestNetworkTask(request,env) {
  }
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),verifierAddress,"network.proof.signed",v.taskId,JSON.stringify({wallet:v.wallet,verifiedBytes:v.verifiedBytes,durationSeconds:v.durationSeconds,qualityBps:v.qualityBps,auditors:[...seen],evidenceRef:v.evidenceRef,signatureScheme:"EIP712-3-of-3"}),now()).run();
- return json({taskId:v.taskId,wallet:v.wallet,proof,verifier:governanceAddress,signer:verifierAddress,chainId:v.chainId,tokenAddress:v.tokenAddress,
+ const paid=await settleProof(env,chainConfig(env),v.taskId);
+ return json({taskId:v.taskId,wallet:v.wallet,verifiedBytes:v.verifiedBytes,txHash:paid.txHash,payoutError:paid.error||null,
+  verifier:governanceAddress,signer:verifierAddress,chainId:v.chainId,tokenAddress:v.tokenAddress,
   signature:bundle,verifierSignature,auditorSignatures:receipts.map(x=>({auditor:x.auditor,signature:x.signature})),
-  method:"submitNetworkProof",message:"Verifier and two independent auditors signed the same EIP-712 proof. Submit the encoded signature bundle."},201);
+  message:"Delivery verified. The reward is paid automatically; no gas or further action is needed."},201);
 }
 
 async function submitContribution(request,env){
@@ -337,31 +343,41 @@ function networkRenewalMessage(wallet, task, issuedAt, chainId) {
   "This signature requests a fresh task only. It does not attest bandwidth or authorise token spending."
  ].join("\n");
 }
+// The server pays every reward out itself; polling this route confirms it and retries anything that failed.
 async function networkTaskStatus(request,env) {
  const url=new URL(request.url),wallet=walletAddress(url.searchParams.get("wallet")||""),taskId=String(url.searchParams.get("taskId")||"");
  if(!taskId||taskId.length>128)return fail("A valid taskId is required.");
  const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
  if(!task)return fail("Network task was not found for this wallet.",404);
- const row=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
- let proofStatus=row?.status||null,proof=null,verifier=null,signature=null;
- if(row&&(proofStatus==="signed"||proofStatus==="submitted")){
+ let row=await env.SIGMA_DB.prepare("SELECT * FROM network_proofs WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ let proofStatus=row?.status||null,payoutError=null,txHash=row?.tx_hash||null;
+ const server=String(row?.evidence_ref||"").startsWith(DIRECT_EVIDENCE);
+ if(row&&(["signed","submitted"].includes(proofStatus)||(proofStatus==="expired"&&server&&skipAuditors(env)))){
   const config=chainConfig(env);
   const [used,nonce]=await Promise.all([
    tokenRead(config,"usedTaskIds(bytes32)",taskId),
    tokenRead(config,"networkNonces(address)",wallet)
   ]);
-  if(used||nonce>BigInt(row.nonce)){
-   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=? AND status IN ('signed','submitted')").bind(taskId).run();
+  if(used){
+   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='confirmed' WHERE task_id=?").bind(taskId).run();
    proofStatus="confirmed";
-  }else if(Number(row.expires_at)<=now()){
-   await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status='signed'").bind(taskId).run();
-   proofStatus="expired";
+  }else{
+   if(proofStatus==="submitted"&&txHash&&await receiptStatus(env,config,txHash)===0){
+    await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='signed',tx_hash=NULL WHERE task_id=? AND status='submitted'").bind(taskId).run();
+    proofStatus="signed";txHash=null;
+   }
+   if(proofStatus!=="expired"&&(Number(row.expires_at)<=now()||nonce>BigInt(row.nonce))){
+    await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='expired' WHERE task_id=? AND status IN ('signed','submitted')").bind(taskId).run();
+    proofStatus="expired";
+   }
+   // The server measured these bytes itself, so it can issue a fresh signature without the miner doing anything.
+   if(proofStatus==="expired"&&server&&skipAuditors(env)&&await resignProof(env,config,row))proofStatus="signed";
+   if(proofStatus==="signed"){
+    const paid=await settleProof(env,config,taskId);
+    payoutError=paid.error||null;
+    if(paid.txHash){proofStatus="submitted";txHash=paid.txHash;}
+   }
   }
- }
- if(row&&proofStatus==="signed"){
-  proof={taskId:row.task_id,miner:wallet,verifiedBytes:Number(row.verified_bytes),durationSeconds:Number(row.duration_seconds),
-   qualityBps:Number(row.quality_bps),issuedAt:Number(row.issued_at),expiresAt:Number(row.expires_at),nonce:String(row.nonce)};
-  verifier=row.verifier;signature=row.signature;
  }
  const status=task.status==="pending"&&Number(task.expires_at)<now()?"expired":task.status;
  let renewalIssuedAt=null,renewalMessage=null;
@@ -369,7 +385,18 @@ async function networkTaskStatus(request,env) {
   renewalIssuedAt=now();
   renewalMessage=networkRenewalMessage(wallet,task,renewalIssuedAt,Number(env.SIGMA_CHAIN_ID||8217));
  }
- return json({taskId,wallet,status,proofStatus,proof,verifier,signature,expiresAt:Number(task.expires_at),renewalIssuedAt,renewalMessage});
+ return json({taskId,wallet,status,proofStatus,txHash,payoutError,verifiedBytes:row?Number(row.verified_bytes):null,expiresAt:Number(task.expires_at),renewalIssuedAt,renewalMessage});
+}
+async function resignProof(env,config,row){
+ const {signer,address}=await directSigner(env);
+ const nonce=await networkProofNonce(config,row.wallet),issuedAt=now()-15,expiresAt=issuedAt+600;
+ const signature=await signer.signTypedData(networkProofDomain(config.chainId,config.tokenAddress),NETWORK_PROOF_TYPES,
+  {taskId:row.task_id,miner:row.wallet,verifiedBytes:Number(row.verified_bytes),durationSeconds:Number(row.duration_seconds),qualityBps:Number(row.quality_bps),issuedAt,expiresAt,nonce:nonce.toString()});
+ try{
+  const changed=await env.SIGMA_DB.prepare("UPDATE network_proofs SET status='signed',tx_hash=NULL,issued_at=?,expires_at=?,nonce=?,verifier=?,signature=? WHERE task_id=? AND status='expired'")
+   .bind(issuedAt,expiresAt,nonce.toString(),address,signature,row.task_id).run();
+  return !!changed.meta?.changes;
+ }catch(error){if(String(error).includes("UNIQUE"))return false;throw error;}
 }
 async function renewNetworkProof(request,env) {
  const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
@@ -437,7 +464,8 @@ async function completeDelivery(request,env){
  if(durationSeconds<minSeconds)return json({error:"The session is shorter than the "+minSeconds+" second minimum.",retryAfterSeconds:minSeconds-durationSeconds},425);
  const {config,signer,address}=await directSigner(env);
  if(address===wallet)return fail("The verifier wallet cannot also be the miner.",403);
- await releaseStaleProofs(env,config,wallet);
+ try{await releaseStaleProofs(env,config,wallet);}
+ catch(error){if(error.status===409)return json({error:error.message,retryAfterSeconds:10},425);throw error;}
  const nonce=await networkProofNonce(config,wallet),issuedAt=now()-15,verifiedBytes=Number(row.bytes);
  // Quality is not measured without auditors; the policy minimum is recorded so the contract accepts the proof.
  const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps:Number(env.SIGMA_MIN_QUALITY_BPS||7000),issuedAt,expiresAt:issuedAt+600,nonce:nonce.toString()};
@@ -461,7 +489,33 @@ async function completeDelivery(request,env){
  }
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),address,"network.proof.signed",taskId,JSON.stringify({wallet,verifiedBytes,durationSeconds,auditors:[],evidenceRef:DIRECT_EVIDENCE+row.digest,signatureScheme:"EIP712-verifier-only"}),now()).run();
- return json({taskId,wallet,proof,verifier:address,signature,verifiedBytes,method:"submitNetworkProof"},201);
+  const paid=await settleProof(env,config,taskId);
+ return json({taskId,wallet,verifiedBytes,txHash:paid.txHash,payoutError:paid.error||null},201);
+}
+
+// Gasless staking: stake, withdraw, claim and fund are signed by the user and paid for by the sponsor.
+let relayer=null,relayerKey="";
+function stakingRelayer(env){
+ const config=chainConfig(env),pool=env.SIGMA_POOL_ADDRESS;
+ if(!pool)throw new HttpError("Gasless staking is not configured: set SIGMA_POOL_ADDRESS.",503);
+ const wallet=sponsorWallet(env,config);
+ if(!wallet)throw new HttpError("Gas sponsor is not configured.",503);
+ const key=[pool,config.chainId,config.rpcUrl,wallet.address].join();
+ if(key!==relayerKey){relayer=relayerCore.createRelayer({wallet,pools:[pool]});relayerKey=key;}
+ return relayer;
+}
+async function relay(action){
+ try{return json(await action());}
+ catch(error){if(error.status&&!(error instanceof HttpError))return fail(error.message,error.status);throw error;}
+}
+function relayInfo(request,env){
+ const url=new URL(request.url);
+ return relay(()=>stakingRelayer(env).forwardInfo(url.searchParams.get("pool"),url.searchParams.get("from")));
+}
+async function relayForward(request,env){
+ const body=await bodyOf(request),service=stakingRelayer(env);
+ await rateLimit(env,"relay-day",Number(env.SIGMA_SPONSOR_DAILY_TX||500),86400);
+ return relay(()=>service.forward(body));
 }
 
 // [method, handler, requests allowed per client per minute]
@@ -476,6 +530,8 @@ const ROUTES={
  "/api/network/deliver":{POST:[deliverData,600]},
  "/api/network/complete":{POST:[completeDelivery,30]},
  "/api/network/renew":{POST:[renewNetworkProof,10]},
+ "/api/relay/forward-info":{GET:[relayInfo,60]},
+ "/api/relay/forward":{POST:[relayForward,10]},
  "/api/contributions/challenge":{POST:[issueChallenge,30]},
  "/api/contributions":{POST:[submitContribution,20]},
  "/api/contributions/mine":{POST:[listMyContributions,20]},

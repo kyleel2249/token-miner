@@ -19,5 +19,9 @@ SIGMA_MIN_SESSION_SECONDS = "60"
 SIGMA_MIN_QUALITY_BPS = "7000"
 # "true": no auditors. The API measures delivered bytes itself and signs the proof. "false" restores the two-auditor flow.
 SIGMA_SKIP_AUDITORS = "true"
+# Gasless: the sponsor wallet pays KAIA for reward payouts and staking actions. It is the
+# SIGMA_SPONSOR_PRIVATE_KEY secret, or the verifier key when that is unset. Keep it funded.
+SIGMA_POOL_ADDRESS = "0xF3Ab0607ABB93870Ed998dBa8a367F9b5745A92A"
+SIGMA_SPONSOR_DAILY_TX = "500"
 # Ceiling on auditor-free bytes signed per rolling 24 hours, across all wallets (10 GiB = 10 SIGMA at the initial rate).
 SIGMA_DIRECT_DAILY_MAX_BYTES = "10737418240"

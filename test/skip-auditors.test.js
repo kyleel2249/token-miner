@@ -66,11 +66,16 @@ const { createD1 } = require("./helpers/d1");
   const done = await complete(taskId, { verifiedBytes: 1073741824 });
   assert.equal(done.status, 201);
   assert.equal(done.data.verifiedBytes, 2097152, "client-reported bytes are ignored");
+  assert.ok(done.data.payoutError && !done.data.txHash, "unfunded sponsor delays, not loses, the reward");
+  await (await owner.sendTransaction({ to: verifier.address, value: unit("10") })).wait();
+  const minerKaia = await provider.getBalance(miner.address);
   assert.equal((await complete(taskId)).status, 409, "single use");
   const view = await (await fetchApi(url(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`))).json();
-  await (await token.connect(miner).submitNetworkProof(view.proof, view.verifier, view.signature)).wait();
+  assert.equal(view.proof, undefined, "nothing for the miner to submit");
+  assert.ok(view.txHash && !view.payoutError, "server sent the payout");
   assert.equal(await token.balanceOf(miner.address), unit("1") / 512n);
-  console.log("PASS auditor-free delivery: server-counted bytes, signed proof, on-chain reward");
+  assert.equal(await provider.getBalance(miner.address), minerKaia, "miner paid no gas");
+  console.log("PASS auditor-free delivery: server-counted bytes, sponsored payout, no miner gas");
 
   // the browser client drives the same flow from start to proof
   const vm = require("node:vm"), sandbox = { window: {}, crypto, Set, Date, JSON, Math, Uint8Array, setTimeout };

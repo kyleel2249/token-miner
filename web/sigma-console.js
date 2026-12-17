@@ -48,8 +48,7 @@
   <div class="sxc-toast" id="sxcToast" role="status" data-show="0"></div>
   <div class="sxc-actions">
     <button class="sxc-btn primary pulse" id="sxcGo" type="button">START NODE</button>
-    <div class="row"><button class="sxc-btn sxc-small primary" id="sxcSubmit" type="button" hidden>SUBMIT PROOF</button>
-      <button class="sxc-btn sxc-small" id="sxcRenew" type="button" hidden>RENEW PROOF</button>
+    <div class="row"><button class="sxc-btn sxc-small" id="sxcRenew" type="button" hidden>RENEW PROOF</button>
       <button class="sxc-btn sxc-small" id="sxcWallet" type="button">WALLET</button></div>
   </div>
 </div>
@@ -66,7 +65,7 @@
 </div>`;
   document.body.appendChild(root);
   const q = id => root.querySelector("#" + id);
-  const E = Object.fromEntries(["sxcState","sxcVerified","sxcQFill","sxcQMark","sxcQ","sxcAud","sxcReward","sxcBal","sxcWho","sxcLeft","sxcProofTag","sxcClose","sxcField","sxcGauge","sxcGaugeTxt","sxcSilo","sxcRes","sxcProofTxt","sxcLog","sxcToast","sxcGo","sxcSubmit","sxcRenew","sxcWallet","sxcSheet","sxcSheetClose","sxcSheetBal","sxcSheetWho","sxcMined","sxcSheetSilo","sxcSheetRes","sxcConnect","sxcPayout","sxcDash","sxcHud"].map(i => [i, q(i)]));
+  const E = Object.fromEntries(["sxcState","sxcVerified","sxcQFill","sxcQMark","sxcQ","sxcAud","sxcReward","sxcBal","sxcWho","sxcLeft","sxcProofTag","sxcClose","sxcField","sxcGauge","sxcGaugeTxt","sxcSilo","sxcRes","sxcProofTxt","sxcLog","sxcToast","sxcGo","sxcRenew","sxcWallet","sxcSheet","sxcSheetClose","sxcSheetBal","sxcSheetWho","sxcMined","sxcSheetSilo","sxcSheetRes","sxcConnect","sxcPayout","sxcDash","sxcHud"].map(i => [i, q(i)]));
   E.sxcQMark.style.left = MIN_QUALITY + "%";
 
   // ---- render from live state ----
@@ -90,12 +89,12 @@
     set(E.sxcWho, who ? short(who) : "No wallet");
     set(E.sxcSheetWho, who ? (walletAddr() ? "Wallet connected: " : "Payout address: ") + who : "No wallet connected");
     set(E.sxcLeft, t && t.expiresAt ? mmss(t.expiresAt - Date.now() / 1000) : "—");
-    const ready = !!($("submitProof") && !$("submitProof").hidden);
-    set(E.sxcProofTag, ready ? "PROOF READY" : p ? "PROOF SIGNED" : "NO PROOF");
+    const ready = !!p;
+    set(E.sxcProofTag, ready ? "PAYING REWARD" : "NO REWARD PENDING");
     E.sxcProofTag.classList.toggle("ready", ready || !!p);
     set(E.sxcProofTxt, txt("proofStatus") || "No open network task.");
     const lg = txt("log"); set(E.sxcLog, lg || "—"); E.sxcLog.className = /^Error/i.test(lg) ? "bad" : /confirmed/i.test(lg) ? "good" : "";
-    E.sxcSubmit.hidden = !ready; E.sxcRenew.hidden = !!($("renewProof") ? $("renewProof").hidden : true);
+    E.sxcRenew.hidden = !!($("renewProof") ? $("renewProof").hidden : true);
     const start = $("startMiningButton"), busy = !!(start && start.disabled);
     E.sxcGo.textContent = on ? "STOP NODE" : "START NODE";
     E.sxcGo.classList.toggle("danger", on); E.sxcGo.classList.toggle("primary", !on); E.sxcGo.classList.toggle("pulse", !on && !busy);
@@ -170,7 +169,6 @@
     $("startMiningButton").click();   // existing handler: wallet flow or guest flow, whichever the app has installed
     toast("Requesting a network task…");
   });
-  E.sxcSubmit.addEventListener("click", () => $("submitProof") && $("submitProof").click());
   E.sxcRenew.addEventListener("click", () => $("renewProof") && $("renewProof").click());
   E.sxcWallet.addEventListener("click", () => sheet(true));
   E.sxcSheetClose.addEventListener("click", () => sheet(false));

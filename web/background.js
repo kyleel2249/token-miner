@@ -61,7 +61,7 @@
     if (!task) return;
     if (currentTask === task && currentProof && alertedProof !== task.taskId) {
       alertedProof = task.taskId;
-      await notify("sigma-proof", "SIGMA proof ready", "Open SIGMA to submit the proof before it expires.");
+      await notify("sigma-proof", "SIGMA delivery verified", "Your reward is being paid automatically.");
     } else if (!currentTask) {
       const outcome = el("proofStatus")?.textContent || "The network task is closed.";
       await dismiss("sigma-active");
@@ -71,7 +71,7 @@
 
   const running = () => miningActive && !!currentTask;
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && running()) notify("sigma-active", "SIGMA is running in the background", "Keep the app open to be told when your proof is ready.");
+    if (document.visibilityState === "hidden" && running()) notify("sigma-active", "SIGMA is running in the background", "Keep the app open to be told when your reward is paid.");
     else dismiss("sigma-active");
   });
   window.addEventListener("offline", () => { if (running()) notify("sigma-network", "SIGMA is offline", "Task checks resume when the connection returns."); });
@@ -90,14 +90,14 @@
     const button = el("alertsToggle"), status = el("alertsStatus");
     if (isNative()) {
       button.hidden = true;
-      status.textContent = "While a task is open, Android shows an ongoing notification with a Stop button and alerts you when the proof is ready.";
+      status.textContent = "While a task is open, Android shows an ongoing notification with a Stop button and alerts you when your reward is paid.";
       return;
     }
     button.textContent = allowed() ? "Turn off background alerts" : "Turn on background alerts";
     button.setAttribute("aria-pressed", String(allowed()));
     status.textContent = message || (allowed()
       ? "Alerts are on. Keep SIGMA open or minimised; a closed browser cannot send them."
-      : "Get a notification when your proof is ready or a task ends.");
+      : "Get a notification when your reward is paid or a task ends.");
   }
   el("alertsToggle").addEventListener("click", async () => {
     if (allowed()) { try { localStorage.setItem(KEY, "off"); } catch {} return render(); }
@@ -106,7 +106,7 @@
     if (permission !== "granted") return render("Notifications are blocked. Allow them in your browser's site settings.");
     try { localStorage.setItem(KEY, "on"); } catch { return render("This browser is blocking storage, so alerts cannot be saved."); }
     render();
-    await notify("sigma-enabled", "SIGMA alerts are on", "You will be told when your proof is ready.");
+    await notify("sigma-enabled", "SIGMA alerts are on", "You will be told when your reward is paid.");
   });
   render();
 })();

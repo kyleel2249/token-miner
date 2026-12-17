@@ -1,4 +1,4 @@
-const CACHE_NAME = "sigma-shell-v15";
+const CACHE_NAME = "sigma-shell-v15-gasless";
 const APP_SHELL = ["./", "./index.html", "./splash.js", "./motion.js", "./sigma-node.js", "./sigma-node.css", "./sigma-console.css", "./sigma-console.js", "./dashboard.js", "./reward-values.js", "./musd-payout.js", "./styles.css", "./style.css", "./wallet.js", "./holdings.js", "./delivery.js", "./update-manager.js", "./app.js", "./guest-mining.js", "./background.js", "./adapter.js", "./config.js", "./firebase.js", "./worker.js", "./ethers.js", "./contracts.js", "./manifest.webmanifest", "./offline.html", "./assets/sigma-icon.svg", "./assets/favicon.svg"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => Promise.allSettled(APP_SHELL.map(path => cache.add(path)))).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));

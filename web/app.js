@@ -1,7 +1,7 @@
 const API_BASE=(window.APP_CONFIG?.apiBaseUrl||location.origin).replace(/\/$/,"");
 const apiUrl=path=>API_BASE+path;
 const $ = id => document.getElementById(id);
-const RELAYER = (window.APP_CONFIG && window.APP_CONFIG.relayerUrl || "").replace(/\/$/, "");
+const RELAYER = (window.APP_CONFIG.relayerUrl || (window.APP_CONFIG.apiBaseUrl || "") + "/api/relay").replace(/\/$/, "");
 
 let signer, me, run = 0, queue = Promise.resolve();
 const cancels = new Set();
@@ -271,30 +271,14 @@ async function poolAction(action) {
   if (tokenAddress.toLowerCase() !== (await p.rewardToken()).toLowerCase()) throw new Error("Only SIGMA staking pools are supported.");
   const t = new ethers.Contract(tokenAddress, CONTRACTS.MineToken.abi, signer);
   if (await t.name() !== "SIGMA" || await t.symbol() !== "SIGMA") throw new Error("This is not the SIGMA pool.");
-  if (RELAYER && $("gasless").checked) {
-    if (action === "claim" && (await p.earned(me)) === 0n) return log("Nothing to claim yet.");
-    const units = action === "claim" ? 0n : ethers.parseEther($("amount").value.trim() || "0");
-    if (action !== "claim" && units <= 0n) throw new Error("Enter an amount above 0");
-    const seconds = Math.round(Number($("days").value) * 86400);
-    if (action === "fund" && !(seconds > 0)) throw new Error("Enter the number of days");
-    const out = await ADAPTER.poolGasless({ ethers, signer, relayerUrl: RELAYER, pool: p, action, amount: units, seconds });
-    return log(`${action} confirmed gaslessly (${out.txHash.slice(0, 10)}…)`);
-  }
-  if (action === "claim") {
-    if ((await p.earned(me)) === 0n) return log("Nothing to claim yet.");
-    await send(p, "claim");
-  } else {
-    const units = ethers.parseEther($("amount").value.trim() || "0");
-    if (units <= 0n) throw new Error("Enter an amount above 0");
-    if (action === "withdraw") await send(p, "withdraw", units);
-    else {
-      const seconds = Math.round(Number($("days").value) * 86400);
-      if (action === "fund" && !(seconds > 0)) throw new Error("Enter the number of days");
-      await send(t, "approve", await p.getAddress(), units);
-      await (action === "fund" ? send(p, "fund", units, seconds) : send(p, "stake", units));
-    }
-  }
-  log(`${action} confirmed`);
+  // Gasless: the wallet only signs; the platform pays the KAIA gas.
+  if (action === "claim" && (await p.earned(me)) === 0n) return log("Nothing to claim yet.");
+  const units = action === "claim" ? 0n : ethers.parseEther($("amount").value.trim() || "0");
+  if (action !== "claim" && units <= 0n) throw new Error("Enter an amount above 0");
+  const seconds = Math.round(Number($("days").value) * 86400);
+  if (action === "fund" && !(seconds > 0)) throw new Error("Enter the number of days");
+  const out = await ADAPTER.poolGasless({ ethers, signer, relayerUrl: RELAYER, pool: p, action, amount: units, seconds });
+  log(`${action} confirmed, no gas paid (${out.txHash.slice(0, 10)}…)`);
 }
 function stopMining() {
   run++; miningActive = false; [...cancels].forEach(c => c());
@@ -347,7 +331,7 @@ async function startMining() {
   await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
   await syncMiningPresence("Network task pending");
   if (verifierStatus.auditorsSkipped) {
-    log("Mining started. This device sends data to the SIGMA server, which counts it and signs the proof. No auditors are involved.");
+    log("Mining started. This device sends data to the SIGMA server, which counts it and pays the reward. No gas needed.");
     startDelivery(currentTask);
   } else log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
 }
@@ -360,21 +344,20 @@ function startDelivery(task) {
   show("Mining started · sending data");
   if (running()) $("overviewMining").textContent = "Mining";
   SIGMA_DELIVERY.run({ url: apiUrl, wallet: task.wallet, taskId: task.taskId, running, progress: show, totalBytes: bytes })
-    .then(done => { if (done && running()) { show("Delivery verified · proof ready"); return checkTask(); } })
+    .then(done => { if (done && running()) { show("Delivery verified · paying reward"); return checkTask(); } })
     .catch(error => { if (running()) { show("Mining paused: " + error.message); fail(error); } });
 }
 
-// ---- Task tracking and proof submission ----
+// ---- Task tracking and automatic payout ----
 let currentTask = null, currentProof = null, currentRenewalMessage = null, currentRenewalIssuedAt = null, taskTimer = null;
-function setProofUi(text, canSubmit, canRenew) {
+function setProofUi(text, canRenew) {
   if ($("proofStatus")) $("proofStatus").textContent = text;
-  if ($("submitProof")) $("submitProof").hidden = !canSubmit;
   if ($("renewProof")) $("renewProof").hidden = !canRenew;
 }
 function clearTask(text) {
   clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   try { localStorage.removeItem("sigma.task"); } catch {}
-  setProofUi(text, false, false);
+  setProofUi(text, false);
   window.dispatchEvent(new CustomEvent("sigma:holdings-refresh"));
 }
 function restoreTask() {
@@ -382,7 +365,7 @@ function restoreTask() {
   try { saved = JSON.parse(localStorage.getItem("sigma.task") || "null"); } catch {}
   if (saved?.wallet !== me && currentTask?.guest) return;
   clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
-  setProofUi("No open network task.", false, false);
+  setProofUi("No open network task.", false);
   if (saved && saved.wallet === me) {
     currentTask = saved; watchTask();
     if (saved.direct && saved.expiresAt > Date.now() / 1000) { miningActive = true; startDelivery(saved); } // resume after a reload
@@ -390,7 +373,7 @@ function restoreTask() {
 }
 function watchTask() {
   clearInterval(taskTimer);
-  checkTask().catch(error => setProofUi(error.message, false, false));
+  checkTask().catch(error => setProofUi(error.message, false));
   taskTimer = setInterval(() => checkTask().catch(() => {}), 10000);
 }
 async function checkTask() {
@@ -398,36 +381,33 @@ async function checkTask() {
   if (!task) return;
   const data = await api(`/api/network/tasks/status?wallet=${task.wallet}&taskId=${task.taskId}`);
   if (task !== currentTask) return;
-  currentProof = data.proof ? { proof: data.proof, verifier: data.verifier, signature: data.signature } : null;
+  currentProof = ["signed", "submitted"].includes(data.proofStatus) ? { status: data.proofStatus, txHash: data.txHash } : null;
   currentRenewalMessage = data.renewalMessage || null; currentRenewalIssuedAt = data.renewalIssuedAt || null;
-  if (data.proofStatus === "confirmed") { $("rateDetail").textContent = "Delivery verified and rewarded"; return clearTask("Proof confirmed on-chain."); }
-  if (currentProof) $("rateDetail").textContent = "Delivery verified · submit the proof to receive SIGMA";
-  else if (!task.direct) $("rateDetail").textContent = "Awaiting independently audited network delivery";
-  if (currentProof) return setProofUi("Proof ready: " + data.proof.verifiedBytes.toLocaleString() + " verified bytes. Submit before " + new Date(data.proof.expiresAt * 1000).toLocaleTimeString() + ".", true, false);
+  if (data.proofStatus === "confirmed") {
+    $("rateDetail").textContent = "Delivery verified and rewarded";
+    $("overviewMining").textContent = $("miningState").textContent = "Reward confirmed";
+    miningActive = false;
+    log("SIGMA reward paid to your wallet. No gas needed.");
+    clearTask("Reward paid.");
+    if (me) await syncMiningPresence("Connected · idle").catch(() => {});
+    return refreshTokenStats().catch(() => {});
+  }
+  if (currentProof) {
+    $("rateDetail").textContent = "Delivery verified · paying your reward";
+    return setProofUi(data.payoutError || "Delivery verified. Your SIGMA is being paid automatically.", false);
+  }
+  if (!task.direct) $("rateDetail").textContent = "Awaiting independently audited network delivery";
   if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
-  if (data.proofStatus === "expired" && task.wallet !== me) return setProofUi("The proof expired. Start a new network contribution.", false, false);
-  if (data.proofStatus === "expired") return setProofUi("The proof expired. Renewing issues a new task that needs a fresh delivery.", false, true);
-  setProofUi(task.direct ? "Delivering data for task " + task.taskId.slice(0, 10) + "…" : "Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
-}
-async function submitProof() {
-  need(); await requireKaia();
-  if (!currentProof) throw new Error("No proof is ready yet.");
-  const token = new ethers.Contract(currentTask.token, CONTRACTS.MineToken.abi, signer);
-  const { proof, verifier, signature } = currentProof;
-  await send(token, "submitNetworkProof", proof, verifier, signature);
-  log("Proof confirmed. SIGMA reward transferred from the pre-minted reserve to your wallet.");
-  clearTask("Proof confirmed on-chain.");
-  $("overviewMining").textContent = "Reward confirmed"; $("miningState").textContent = "Reward confirmed";
-  miningActive = false;
-  await syncMiningPresence("Connected · idle");
-  await refreshTokenStats();
+  if (data.proofStatus === "expired" && task.wallet !== me) return setProofUi("The task expired. Start a new network contribution.", false);
+  if (data.proofStatus === "expired") return setProofUi("The task expired. Renewing issues a new task that needs a fresh delivery.", true);
+  setProofUi(task.direct ? "Delivering data for task " + task.taskId.slice(0, 10) + "…" : "Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false);
 }
 async function renewProof() {
   need();
   if (!currentTask) throw new Error("There is no task to renew.");
   if (!currentRenewalMessage || !currentRenewalIssuedAt) {
     await checkTask();
-    if (!currentRenewalMessage || !currentRenewalIssuedAt) throw new Error("No expired proof is ready to renew.");
+    if (!currentRenewalMessage || !currentRenewalIssuedAt) throw new Error("No expired task is ready to renew.");
   }
   const signature = await signer.signMessage(currentRenewalMessage);
   const renewed = await api("/api/network/renew", { wallet: currentTask.wallet, taskId: currentTask.taskId, issuedAt: currentRenewalIssuedAt, signature });
@@ -487,9 +467,7 @@ on("deployPool", async () => {
 });
 for (const action of ["stake", "withdraw", "claim", "fund"]) on(action, () => poolAction(action));
 on("refreshPool", async () => { need(); addr("pool"); });
-on("submitProof", submitProof);
 on("renewProof", renewProof);
-if ($("gaslessRow")) $("gaslessRow").hidden = !RELAYER;
 $("token").addEventListener("input", () => refreshTokenStats().catch(() => {}));
 // Load the configured token address on page load, so it is present before the wallet connects.
 resolveToken().catch(() => {});

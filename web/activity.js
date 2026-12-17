@@ -43,7 +43,7 @@
   function title(item) {
     switch (item.type) {
       case "proof":
-        return { confirmed: "Mining proof confirmed on-chain", signed: "Mining proof issued, awaiting submission", submitted: "Mining proof submitted", expired: "Mining proof expired" }[item.status] || "Mining proof";
+        return { confirmed: "Mining proof confirmed on-chain", signed: "Delivery verified, payout pending", submitted: "Reward payout sent", expired: "Mining proof expired" }[item.status] || "Mining proof";
       case "credit": return "Network data stored in silo";
       case "restore": return "Silo credits restored";
       case "adjustment": return "Silo adjustment";
@@ -170,7 +170,7 @@
   const silo = document.getElementById("bandwidthSiloPanel");
   if (silo) mount(silo, silo.querySelector(".silo-history"));
   if (!views.length) return;
-  for (const id of ["siloConfirmCredit", "siloRedeem", "siloRefresh", "submitProof"]) {
+  for (const id of ["siloConfirmCredit", "siloRedeem", "siloRefresh"]) {
     document.getElementById(id)?.addEventListener("click", () => { setTimeout(update, 5000); setTimeout(update, 20000); });
   }
   window.addEventListener("sigma:wallet", event => { connected = valid(event.detail.account); update(); });

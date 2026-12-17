@@ -25,13 +25,9 @@
   checkTask = async function () {
     await baseCheckTask();
     if (!currentTask?.guest || signer) return;
-    if (currentProof) el("rateDetail").textContent = "Delivery verified · waiting for on-chain submission";
-    else if (!currentTask.direct) el("rateDetail").textContent = "Awaiting independently audited network delivery";
-    if (currentProof) {
-      el("proofStatus").textContent += " Claiming is an on-chain transaction: any wallet with KAIA gas can submit it, and the reward still goes to your address.";
-    } else if (!el("renewProof").hidden) {
+    if (!el("renewProof").hidden) {
       el("renewProof").hidden = true;
-      el("proofStatus").textContent = "The proof expired. Start a new network contribution.";
+      el("proofStatus").textContent = "The task expired. Start a new network contribution.";
     }
   };
 

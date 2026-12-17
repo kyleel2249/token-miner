@@ -28,6 +28,8 @@ const adapter = require("../web/adapter");
   await (await token.setBandwidthSilo(await silo.getAddress())).wait();
   const verifier = ethers.Wallet.createRandom(), auditors = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom()];
   const miner = await account(), relayerWallet = await account(), admin = await account();
+  await (await owner.sendTransaction({ to: verifier.address, value: unit("10") })).wait(); // gas sponsor
+  const minerKaia = await provider.getBalance(miner.address);
   const governance = await deploy(art.MiningGovernance, [verifier.address, auditors[0].address, auditors[1].address]);
   const governanceAddress = await governance.getAddress();
   await (await token.setVerifier(governanceAddress, true)).wait();
@@ -80,6 +82,7 @@ const adapter = require("../web/adapter");
     return call("/api/network/attest", { ...prepared, auditorReceipts });
   };
 
+  env.SIGMA_SPONSOR_DAILY_TX = "0"; // hold payouts to exercise expiry and the one-live-reward rule
   const taskId = await issueTask(miner);
   assert.equal((await prepare(receiptFor(taskId, miner, { durationSeconds: 5000 }))).status, 400, "duration beyond task age");
   const one = await prepare(receiptFor(taskId, miner));
@@ -92,28 +95,30 @@ const adapter = require("../web/adapter");
   assert.equal(blocked.status, 409, "one live proof per wallet nonce");
   assert.equal(db.raw.prepare("SELECT status FROM network_tasks WHERE task_id=?").get(second).status, "pending", "blocked task must not be burned");
 
-  // expired proof can be renewed, then the CLI miner submits it
-  db.raw.prepare("UPDATE network_proofs SET expires_at=1 WHERE task_id=?").run(taskId);
+  // expired proof can be renewed; the sponsor then pays it
+  db.raw.prepare("UPDATE network_proofs SET status='signed',tx_hash=NULL,expires_at=1 WHERE task_id=?").run(taskId);
   const expiredStatus = (await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${taskId}`)).data;
   assert.equal(expiredStatus.proofStatus, "expired");
-  const submit = async ({ proof, verifier: v, signature: s }) => (await (await token.connect(miner).submitNetworkProof(proof, v, s)).wait()).hash;
   const renewalSignature = await miner.signMessage(expiredStatus.renewalMessage);
   const renewed = await call("/api/network/renew", { wallet: miner.address, taskId, issuedAt: expiredStatus.renewalIssuedAt, signature: renewalSignature });
   assert.equal(renewed.status, 201);
   const renewedTaskId = renewed.data.taskId;
   db.raw.prepare("UPDATE network_tasks SET issued_at=issued_at-300 WHERE task_id=?").run(renewedTaskId);
   assert.equal((await attest(receiptFor(renewedTaskId, miner))).status, 201, "renewal requires fresh independent auditor receipts");
-  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: renewedTaskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
+  delete env.SIGMA_SPONSOR_DAILY_TX;
+  await call(`/api/network/tasks/status?wallet=${miner.address}&taskId=${renewedTaskId}`);
+  await runMiner({ apiUrl: "https://sigma.test", signer: miner, taskId: renewedTaskId, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
   assert.equal(await token.balanceOf(miner.address), unit("1"));
   assert.equal(await silo.availableBytes(miner.address), gib);
   console.log("PASS task, dual attestation, proof retrieval, renewal and reserve-funded on-chain reward");
 
   // A second independently audited proof uses the next on-chain nonce and is submitted directly.
   assert.equal((await attest(receiptFor(second, miner))).status, 201);
-  await runMiner({ apiUrl: "https://sigma.test", signer: miner, submit, taskId: second, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
+  await runMiner({ apiUrl: "https://sigma.test", signer: miner, taskId: second, log: () => {}, fetchFn: apiFetch, pollMs: 1 });
   assert.equal(await token.balanceOf(miner.address), unit("2"));
   assert.equal(await silo.availableBytes(miner.address), 2n * gib);
   assert.equal(await token.totalSupply(), unit("21000000"));
+  assert.equal(await provider.getBalance(miner.address), minerKaia, "mining cost the miner no gas");
   console.log("PASS sequential audited proofs, on-chain nonce progression and Silo crediting");
 
   // --- contributions and admin review ---
@@ -182,5 +187,19 @@ const adapter = require("../web/adapter");
   const earned = await pool.earned(miner.address);
   assert.ok(earned > unit("9.99") && earned <= unit("10"), "all funded rewards stay claimable, got " + ethers.formatEther(earned));
   console.log("PASS gasless staking and no stranded rewards while the pool was empty");
+
+  // --- the Cloudflare relay route sponsors a claim end to end ---
+  await (await token.connect(miner).approve(await gasless.getAddress(), unit("10"))).wait();
+  await (await gasless.connect(miner).fund(unit("10"), 1000)).wait();
+  await network.provider.send("evm_increaseTime", [100]); await network.provider.send("evm_mine");
+  env.SIGMA_POOL_ADDRESS = await gasless.getAddress();
+  const realRelayFetch = global.fetch;
+  global.fetch = (url, init) => String(url).startsWith("https://sigma.test/api/relay") ? apiFetch(url, init) : realRelayFetch(url, init);
+  const chainMs = (await provider.getBlock("latest")).timestamp * 1000, realNow = Date.now, start = realNow();
+  Date.now = () => chainMs + realNow() - start; // earlier cases fast-forwarded the chain clock
+  const kaiaBefore = await provider.getBalance(miner.address);
+  await adapter.poolGasless({ ethers, signer: miner, relayerUrl: "https://sigma.test/api/relay", pool: gasless.connect(miner), action: "claim" });
+  assert.equal(await provider.getBalance(miner.address), kaiaBefore, "claim cost the user no gas");
+  console.log("PASS Cloudflare relay route: gasless claim");
   process.exit(0);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

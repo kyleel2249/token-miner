@@ -7,7 +7,7 @@ All POST bodies are JSON, limited to 16 KB. POST routes are rate limited per IP;
 | GET /api/health | Readiness |
 | GET /api/network/status | Mining configuration |
 | POST /api/network/challenge, POST /api/network/tasks | Request a signed network task |
-| GET /api/network/tasks/status?wallet=&taskId= | Task and proof status |
+| GET /api/network/tasks/status?wallet=&taskId= | Task and reward status (also retries payouts) |
 | POST /api/network/renew | Re-issue an expired proof |
 | POST /api/network/attest | Submit two auditor signatures |
 | POST /api/contributions/challenge | One-use signing challenge |

@@ -9,7 +9,7 @@ This repository deploys one application-level network-data-mined ERC-20 token: *
 | Kaia Mainnet | 8217 (`0x2019`) | https://public-en.node.kaia.io | https://kaiascan.io |
 | Kairos Testnet | 1001 (`0x3e9`) | https://public-en-kairos.node.kaia.io | https://kairos.kaiascan.io |
 
-KAIA pays deployment, mining and normal transaction gas. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. SIGMA rewards are based on independently verified bandwidth delivery; CPU/GPU hashing is not a source of rewards.
+KAIA pays gas. Users pay none for mining rewards or staking (stake, withdraw, claim, fund): the Cloudflare sponsor wallet (`SIGMA_SPONSOR_PRIVATE_KEY`, else the verifier key) pays it and must hold KAIA. There is no proof submission step. Deployment and owner transactions still use the owner wallet's KAIA. The dashboard includes copyable RPC endpoints, a Mainnet RPC health check, and wallet add/switch controls. Public RPC endpoints may be rate-limited and do not carry an uptime guarantee; use a dedicated provider for sustained production traffic. SIGMA rewards are based on independently verified bandwidth delivery; CPU/GPU hashing is not a source of rewards.
 
 ## Requirements
 

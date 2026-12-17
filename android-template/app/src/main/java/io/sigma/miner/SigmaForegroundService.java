@@ -148,7 +148,7 @@ public class SigmaForegroundService extends Service {
             NotificationChannel alerts = new NotificationChannel(
                 ALERT_CHANNEL_ID, "SIGMA alerts", NotificationManager.IMPORTANCE_DEFAULT
             );
-            alerts.setDescription("Proof ready, reward confirmed and task ended alerts.");
+            alerts.setDescription("Delivery verified, reward paid and task ended alerts.");
             getSystemService(NotificationManager.class).createNotificationChannel(alerts);
         }
     }
@@ -213,11 +213,11 @@ public class SigmaForegroundService extends Service {
         if ("confirmed".equals(proof)) state = "confirmed";
         else if ("expired".equals(task) || "rejected".equals(task)) state = task;
         else if ("expired".equals(proof)) state = "proof-expired";
-        else if (data.optJSONObject("proof") != null) state = "ready";
+        else if ("signed".equals(proof) || "submitted".equals(proof)) state = "ready";
         else return;
         if (!(id + ":" + state).equals(alerted)) {
             alerted = id + ":" + state;
-            if ("ready".equals(state)) alert("SIGMA proof ready", "Open SIGMA to submit the proof before it expires.");
+            if ("ready".equals(state)) alert("SIGMA delivery verified", "Your reward is being paid automatically.");
             else if ("confirmed".equals(state)) alert("SIGMA reward confirmed", "Your network contribution was rewarded on-chain.");
             else alert("SIGMA task expired or rejected", "Open SIGMA to start or renew a network contribution.");
         }
