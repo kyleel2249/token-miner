@@ -87,3 +87,29 @@ No exchange, DEX, pool pair, quote asset, initial price, LP amount or LP custody
 - Test every integration on Kairos first.
 - Mainnet operations are irreversible; verify every address and amount.
 - Automated tests are not an independent smart-contract security audit.
+
+
+## 7. On-chain verifier + two-auditor gate
+
+The deployed MineToken is immutable and its existing EOA verifier authorization does not enforce auditor signatures. The MiningGovernance ERC-1271 contract is designed to be registered as the token's verifier. It validates one verifier signature and two distinct auditor signatures over the exact token-domain NetworkProof EIP-712 digest.
+
+Before deployment, complete the code integration in docs/mining-governance.md. In particular, the Cloudflare API and auditor signing client must produce the ABI-encoded three-signature bundle. The current legacy personal-sign receipt flow is not compatible with the on-chain ERC-1271 gate.
+
+Windows CMD example (run from repository root, after the governance integration has passed Kairos tests):
+
+```cmd
+set CHAIN=kaia
+set RPC_URL=https://public-en.node.kaia.io
+set TOKEN_ADDRESS=0x59673B71aed164E9A52C15a8b11C22222FaDAD5e
+set PRIVATE_KEY=YOUR_LOCAL_OWNER_KEY
+set NETWORK_VERIFIER_ADDRESS=VERIFIER_PUBLIC_ADDRESS
+set NETWORK_AUDITOR_1_ADDRESS=AUDITOR_ONE_PUBLIC_ADDRESS
+set NETWORK_AUDITOR_2_ADDRESS=AUDITOR_TWO_PUBLIC_ADDRESS
+set CONFIRM_MAINNET=YES
+set CONFIRM_GOVERNANCE_DEPLOYMENT=YES
+npm run deploy:governance
+```
+
+If an existing EOA verifier is authorized, set REVOKE_VERIFIER_ADDRESS to that exact address and CONFIRM_REVOKE_VERIFIER=YES. Verify on-chain that the EOA is no longer authorized and the governance contract is authorized. Never deploy with placeholder or shared role addresses. The deployment script does not create or store private keys.
+
+Do not activate mining until the Cloudflare and auditor clients have been updated to the typed-data signing protocol and an end-to-end mainnet preflight confirms the governance contract is the only authorized mining verifier.
