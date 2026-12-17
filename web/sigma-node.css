@@ -1,0 +1,60 @@
+/* SIGMA Node skin — cyber-HUD look from the mobile mining console, applied to the existing dashboard.
+   Rules: tokens are namespaced (--sx-*) so they never override the app's own variables; nothing here sets
+   overflow/height/touch-action on html/body (that is what froze scrolling before); min text size is 11px. */
+:root{
+  --sx-bg:#04070d;--sx-panel:#0a1220;--sx-panel-2:#0e1a2c;--sx-line:#16263c;--sx-line-hot:#1e3a5c;
+  --sx-cy:#2ff3ff;--sx-cy-dim:#128a9c;--sx-mg:#ff2ea6;--sx-gr:#3dff9e;--sx-am:#ffb020;--sx-rd:#ff3b5c;
+  --sx-tx:#cfe6ff;--sx-dim:#8aa6c4;           /* dim text raised from #6d8bab for AA contrast on dark panels */
+  --sx-mono:"SF Mono",ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;
+  --sx-glow:0 0 18px rgba(47,243,255,.18);
+}
+body{background:radial-gradient(120% 90% at 50% 0%,#0a1b2e 0%,#050a13 55%,#03060b 100%) fixed,var(--sx-bg)}
+
+/* Panels & cards: hairline border, inner glow, lift on hover */
+.panel,.metric-card,.product-card,.wallet-balance-card,.notice-card{
+  background:linear-gradient(180deg,rgba(12,22,38,.96),rgba(6,12,22,.96))!important;
+  border:1px solid var(--sx-line)!important;box-shadow:0 0 0 1px rgba(47,243,255,.05) inset,0 8px 22px rgba(0,0,0,.4)}
+.token-card{border-color:rgba(47,243,255,.3)!important;box-shadow:var(--sx-glow),0 0 0 1px rgba(47,243,255,.08) inset!important}
+.notice-card{border-color:rgba(255,176,32,.32)!important}.notice-card strong{color:var(--sx-am)}
+
+/* Numbers read like instruments */
+.metric-value,.statBalance,[id^="stat"],.wallet-line strong,.token-balance strong{font-family:var(--sx-mono);font-variant-numeric:tabular-nums}
+.metric-value{color:var(--sx-cy);text-shadow:0 0 12px rgba(47,243,255,.45)}
+.metric-label,.eyebrow,.workspace-label{letter-spacing:.09em;color:var(--sx-dim)}
+.metric-foot,.fine-print,.panel-heading p,.wallet-line span{color:var(--sx-dim)}
+.page-heading h1 em{color:var(--sx-cy);text-shadow:0 0 20px rgba(47,243,255,.5)}
+
+/* Buttons */
+.primary-button{background:linear-gradient(180deg,rgba(47,243,255,.22),rgba(47,243,255,.07))!important;color:var(--sx-cy)!important;
+  border:1px solid rgba(47,243,255,.52)!important;box-shadow:0 0 22px rgba(47,243,255,.2)!important;letter-spacing:.08em;text-shadow:0 0 10px rgba(47,243,255,.6)}
+.secondary-button{background:rgba(9,17,29,.94)!important;border:1px solid var(--sx-line-hot)!important;color:var(--sx-tx)!important}
+.danger-button{border-color:rgba(255,59,92,.5)!important;color:var(--sx-rd)!important}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--sx-cy);outline-offset:2px}
+input,select,textarea{background:rgba(5,11,20,.96)!important;border:1px solid var(--sx-line)!important;color:var(--sx-cy)!important;font-family:var(--sx-mono)}
+input:focus,select:focus{border-color:rgba(47,243,255,.6)!important;box-shadow:0 0 16px rgba(47,243,255,.2)}
+
+/* Status tones */
+.status.verified,.status.completed,.positive{color:var(--sx-gr)}
+.status.pending{color:var(--sx-am)}.status.rejected{color:var(--sx-rd)}
+
+/* Bottom dock + top bar */
+.topbar{background:rgba(4,7,13,.88)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--sx-line)}
+.mobile-page-dock{background:rgba(4,7,13,.94)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--sx-line-hot)!important}
+.mobile-page-dock .nav-item.active{background:linear-gradient(180deg,rgba(47,243,255,.17),rgba(47,243,255,.04))!important;color:var(--sx-cy)!important;
+  box-shadow:inset 0 2px var(--sx-cy),0 0 16px rgba(47,243,255,.2)!important;text-shadow:0 0 10px rgba(47,243,255,.6)}
+
+/* ===== Node HUD (injected into the Mine view by sigma-node.js; mirrors live dashboard values) ===== */
+.sx-hud{position:sticky;top:calc(56px + env(safe-area-inset-top,0px));z-index:15;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 14px}
+.sx-cell{min-width:0;padding:8px 10px 9px;border:1px solid var(--sx-line);border-radius:10px;
+  background:linear-gradient(180deg,rgba(10,20,34,.95),rgba(6,13,24,.92));box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.sx-cell.wide{grid-column:1/-1;border-color:rgba(47,243,255,.34);box-shadow:var(--sx-glow),0 0 0 1px rgba(47,243,255,.09) inset}
+.sx-lbl{display:block;font:700 11px/1.2 var(--sx-mono);letter-spacing:.09em;color:var(--sx-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-val{display:block;margin-top:3px;font:700 18px/1.15 var(--sx-mono);font-variant-numeric:tabular-nums;color:var(--sx-cy);
+  text-shadow:0 0 12px rgba(47,243,255,.55);overflow-wrap:anywhere}
+.sx-cell.ok .sx-val{color:var(--sx-gr);text-shadow:0 0 10px rgba(61,255,158,.5)}
+.sx-cell.idle .sx-val{color:var(--sx-am);text-shadow:0 0 10px rgba(255,176,32,.4)}
+.sx-dot{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--sx-am);box-shadow:0 0 10px var(--sx-am);vertical-align:1px}
+.sx-cell.ok .sx-dot{background:var(--sx-gr);box-shadow:0 0 10px var(--sx-gr);animation:sx-blink 1.4s ease-in-out infinite}
+@keyframes sx-blink{50%{opacity:.35}}
+@media(min-width:721px){.sx-hud{grid-template-columns:repeat(4,minmax(0,1fr))}.sx-cell.wide{grid-column:auto}}
+@media(prefers-reduced-motion:reduce){.sx-cell.ok .sx-dot{animation:none}}
