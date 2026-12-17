@@ -25,8 +25,23 @@ function proofPayload(receipt){
   const domain={name:"SIGMA",version:"1",chainId:Number(receipt.chainId),verifyingContract:ethers.getAddress(receipt.tokenAddress)};
   return {domain,proof};
 }
+// The legacy bandwidth-node harness has no on-chain task nonce or prepared proof.
+// Its measurement signature is deliberately distinct from the EIP-712 NetworkProof
+// accepted by MiningGovernance. It cannot authorize an on-chain SIGMA reward.
+function receiptMessage(receipt){
+  return [
+    "SIGMA bandwidth receipt v1",
+    receipt.chainId, ethers.getAddress(receipt.tokenAddress), ethers.getAddress(receipt.wallet),
+    receipt.taskId, receipt.verifiedBytes, receipt.durationSeconds, receipt.qualityBps,
+    receipt.observedAt, receipt.evidenceRef
+  ].join("\\n");
+}
 async function signReceipt(receipt,privateKey){
-  const {domain,proof}=proofPayload(receipt),auditor=new ethers.Wallet(privateKey);
+  const auditor=new ethers.Wallet(privateKey);
+  if(!receipt?.proof){
+    return {auditor:auditor.address,signature:await auditor.signMessage(receiptMessage(receipt)),scheme:"legacy-bandwidth-receipt-v1"};
+  }
+  const {domain,proof}=proofPayload(receipt);
   return {auditor:auditor.address,signature:await auditor.signTypedData(domain,TYPES,proof),scheme:"EIP712-NetworkProof"};
 }
 if(require.main===module)(async()=>{
@@ -39,4 +54,4 @@ if(require.main===module)(async()=>{
     console.log(JSON.stringify(await api(process.env.SIGMA_API_URL,"/api/network/attest",{...receipt,auditorReceipts:signatures}),null,2));
   }else throw new Error("Usage: auditor.js sign <receipt.json> (AUDITOR_PRIVATE_KEY) | submit <receipt.json> <auditor-a.json> <auditor-b.json> (SIGMA_API_URL)");
 })().catch(error=>{console.error(error.message);process.exit(1);});
-module.exports={signReceipt,proofPayload,TYPES};
+module.exports={signReceipt,proofPayload,receiptMessage,TYPES};
