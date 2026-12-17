@@ -24,6 +24,25 @@ const peerCall = async (url, body, auth) => {
   return data;
 };
 
+async function registerGateway(cfg) {
+  if (!cfg.publicUrl || !cfg.apiBaseUrl || !cfg.privateKey) return false;
+  const endpoint = new URL(cfg.publicUrl);
+  if (endpoint.protocol !== "https:") throw new Error("Auditor gateway registration requires HTTPS.");
+  const url = endpoint.origin + endpoint.pathname.replace(/\\/+$/, "");
+  const timestamp = Math.floor(Date.now() / 1000), chainId = Number(cfg.chainId || 8217);
+  const wallet = new ethers.Wallet(cfg.privateKey);
+  const message = ["SIGMA auditor gateway registration", "Chain ID: " + chainId, "Auditor: " + wallet.address,
+    "Gateway: " + url, "Timestamp: " + timestamp,
+    "This signature registers an HTTPS transport endpoint for this auditor identity. It does not grant auditor authority or approve mining proofs."].join("\\n");
+  const signature = await wallet.signMessage(message);
+  const response = await fetch(cfg.apiBaseUrl.replace(/\\/+$/, "") + "/api/network/gateways/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ auditor: wallet.address, url, timestamp, signature }), signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("Gateway registry rejected self-registration (HTTP " + response.status + ").");
+  return true;
+}
+
 function createReceiver(cfg) {
   const max = cfg.maxBytes || 1073741824, dir = cfg.dataDir || "auditor-data";
   fs.mkdirSync(dir, { recursive: true });
@@ -197,7 +216,14 @@ function createReceiver(cfg) {
     } catch (e) { reply(500, { error: "Receiver error" }); console.error(e.message); }
   });
   if (peers.some(p => !/^https?:\/\//.test(p))) throw new Error("PEER_AUDITORS must be http(s) URLs.");
-  server.on("listening", () => { if (peers.length) { console.log(`Automatic auditing on, peers: ${peers.join(", ")}`); resume(); } });
+  server.on("listening", () => {
+    if (peers.length) { console.log(`Automatic auditing on, peers: ${peers.join(", ")}`); resume(); }
+    const advertise = () => registerGateway(cfg).then(() => console.log("Auditor gateway registered with SIGMA discovery."))
+      .catch(error => console.warn("Gateway self-registration will retry:", error.message));
+    advertise();
+    const registryHeartbeat = setInterval(advertise, 5 * 60 * 1000);
+    registryHeartbeat.unref?.();
+  });
   return server;
 }
 module.exports = { createReceiver };
