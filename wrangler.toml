@@ -17,3 +17,7 @@ SIGMA_RPC_URL = "https://public-en.node.kaia.io"
 SIGMA_MAX_PROOF_BYTES = "1073741824"
 SIGMA_MIN_SESSION_SECONDS = "60"
 SIGMA_MIN_QUALITY_BPS = "7000"
+# "true": no auditors. The API measures delivered bytes itself and signs the proof. "false" restores the two-auditor flow.
+SIGMA_SKIP_AUDITORS = "true"
+# Ceiling on auditor-free bytes signed per rolling 24 hours, across all wallets (10 GiB = 10 SIGMA at the initial rate).
+SIGMA_DIRECT_DAILY_MAX_BYTES = "10737418240"

@@ -341,11 +341,27 @@ async function startMining() {
   miningActive = true;
   currentTask = { taskId: task.taskId, wallet: me, expiresAt: task.expiresAt, token: await miningToken.getAddress() };
   currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
+  if (verifierStatus.auditorsSkipped) currentTask.direct = true;
   try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
   watchTask();
   await startNativeBackgroundService().catch(error => console.warn("Foreground service could not start.", error));
   await syncMiningPresence("Network task pending");
-  log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
+  if (verifierStatus.auditorsSkipped) {
+    log("Mining started. This device sends data to the SIGMA server, which counts it and signs the proof. No auditors are involved.");
+    startDelivery(currentTask);
+  } else log("Network task " + task.taskId + " issued. A registered node must deliver the task and two independent auditors must attest the same measured bytes. No CPU hashing is performed and no reward is issued from self-reported traffic.");
+}
+
+// ---- Auditor-free delivery ----
+function startDelivery(task) {
+  const bytes = Math.max(1, Number(window.APP_CONFIG.deliveryMB) || 32) * 1048576;
+  const running = () => miningActive && currentTask?.taskId === task.taskId;
+  const show = text => { if (running()) $("rate").textContent = $("rateDetail").textContent = $("miningState").textContent = text; };
+  show("Mining started · sending data");
+  if (running()) $("overviewMining").textContent = "Mining";
+  SIGMA_DELIVERY.run({ url: apiUrl, wallet: task.wallet, taskId: task.taskId, running, progress: show, totalBytes: bytes })
+    .then(done => { if (done && running()) { show("Delivery verified · proof ready"); return checkTask(); } })
+    .catch(error => { if (running()) { show("Mining paused: " + error.message); fail(error); } });
 }
 
 // ---- Task tracking and proof submission ----
@@ -367,7 +383,10 @@ function restoreTask() {
   if (saved?.wallet !== me && currentTask?.guest) return;
   clearInterval(taskTimer); currentTask = currentProof = null; currentRenewalMessage = null; currentRenewalIssuedAt = null;
   setProofUi("No open network task.", false, false);
-  if (saved && saved.wallet === me) { currentTask = saved; watchTask(); }
+  if (saved && saved.wallet === me) {
+    currentTask = saved; watchTask();
+    if (saved.direct && saved.expiresAt > Date.now() / 1000) { miningActive = true; startDelivery(saved); } // resume after a reload
+  }
 }
 function watchTask() {
   clearInterval(taskTimer);
@@ -382,12 +401,13 @@ async function checkTask() {
   currentProof = data.proof ? { proof: data.proof, verifier: data.verifier, signature: data.signature } : null;
   currentRenewalMessage = data.renewalMessage || null; currentRenewalIssuedAt = data.renewalIssuedAt || null;
   if (data.proofStatus === "confirmed") { $("rateDetail").textContent = "Delivery verified and rewarded"; return clearTask("Proof confirmed on-chain."); }
-  $("rateDetail").textContent = currentProof ? "Delivery attested · submit the proof to receive SIGMA" : "Awaiting independently audited network delivery";
+  if (currentProof) $("rateDetail").textContent = "Delivery verified · submit the proof to receive SIGMA";
+  else if (!task.direct) $("rateDetail").textContent = "Awaiting independently audited network delivery";
   if (currentProof) return setProofUi("Proof ready: " + data.proof.verifiedBytes.toLocaleString() + " verified bytes. Submit before " + new Date(data.proof.expiresAt * 1000).toLocaleTimeString() + ".", true, false);
   if (data.status === "expired" || data.status === "rejected") return clearTask("Task " + data.status + ". Start a new network contribution.");
   if (data.proofStatus === "expired" && task.wallet !== me) return setProofUi("The proof expired. Start a new network contribution.", false, false);
-  if (data.proofStatus === "expired") return setProofUi("The proof expired. Renewing issues a new task that needs fresh measurement and two new auditor signatures.", false, true);
-  setProofUi("Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
+  if (data.proofStatus === "expired") return setProofUi("The proof expired. Renewing issues a new task that needs a fresh delivery.", false, true);
+  setProofUi(task.direct ? "Delivering data for task " + task.taskId.slice(0, 10) + "…" : "Waiting for two auditors to attest task " + task.taskId.slice(0, 10) + "…", false, false);
 }
 async function submitProof() {
   need(); await requireKaia();
@@ -414,6 +434,8 @@ async function renewProof() {
   currentTask = { ...currentTask, taskId: renewed.taskId, expiresAt: renewed.expiresAt };
   try { localStorage.setItem("sigma.task", JSON.stringify(currentTask)); } catch {}
   currentRenewalMessage = null; currentRenewalIssuedAt = null;
+  const status = await api("/api/network/status");
+  if (status.auditorsSkipped) { miningActive = true; startDelivery(currentTask); }
   await checkTask();
 }
 

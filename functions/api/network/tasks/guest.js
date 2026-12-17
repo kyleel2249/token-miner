@@ -1,5 +1,6 @@
 // Wallet-free task creation. A public payout address is enough: the SIGMA contract pays
-// proof.miner no matter who submits the proof, and two auditors must still attest delivery.
+// proof.miner no matter who submits the proof. Delivery must still be verified (by auditors, or
+// by the server itself when SIGMA_SKIP_AUDITORS is "true").
 import { getAddress, isAddress } from "ethers";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {

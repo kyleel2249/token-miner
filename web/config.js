@@ -18,5 +18,7 @@ window.APP_CONFIG = {
     rpcUrl: "https://rpc.linea.build",
     explorerUrl: "https://lineascan.build"
   },
+  // Data (MB) each auditor-free mining task sends from this device. The reward is proportional to it.
+  deliveryMB: 32,
   sigmaTokenStartBlock: 0
 };

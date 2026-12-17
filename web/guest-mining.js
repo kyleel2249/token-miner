@@ -25,7 +25,8 @@
   checkTask = async function () {
     await baseCheckTask();
     if (!currentTask?.guest || signer) return;
-    el("rateDetail").textContent = currentProof ? "Delivery attested · waiting for on-chain submission" : "Awaiting independently audited network delivery";
+    if (currentProof) el("rateDetail").textContent = "Delivery verified · waiting for on-chain submission";
+    else if (!currentTask.direct) el("rateDetail").textContent = "Awaiting independently audited network delivery";
     if (currentProof) {
       el("proofStatus").textContent += " Claiming is an on-chain transaction: any wallet with KAIA gas can submit it, and the reward still goes to your address.";
     } else if (!el("renewProof").hidden) {
@@ -53,14 +54,15 @@
     el("token").value = status.tokenAddress;
     el("token").dispatchEvent(new Event("input"));
     const task = await api("/api/network/tasks/guest", { address });
-    const saved = { taskId: task.taskId, wallet: address, expiresAt: task.expiresAt, token: status.tokenAddress, guest: true };
+    const saved = { taskId: task.taskId, wallet: address, expiresAt: task.expiresAt, token: status.tokenAddress, guest: true, direct: !!status.auditorsSkipped };
     try {
       localStorage.setItem("sigma.payoutAddress", address);
       localStorage.setItem("sigma.guestTask", JSON.stringify(saved));
     } catch {}
     follow(saved);
+    if (saved.direct) startDelivery(saved);
     window.dispatchEvent(new CustomEvent("sigma:holdings-refresh", { detail: { address } }));
-    log("Task " + task.taskId + " is open for " + address + ". A registered node must deliver it and two auditors must attest it before any reward exists.");
+    log("Task " + task.taskId + " is open for " + address + (status.auditorsSkipped ? ". Sending data now; no auditors are involved." : ". A registered node must deliver it and two auditors must attest it before any reward exists."));
     showBalance(address).catch(() => {});
   }
 
@@ -83,6 +85,9 @@
 
   try {
     const saved = JSON.parse(localStorage.getItem("sigma.guestTask") || "null");
-    if (saved?.guest && saved.expiresAt > Date.now() / 1000 && !signer) follow(saved);
+    if (saved?.guest && saved.expiresAt > Date.now() / 1000 && !signer) {
+      follow(saved);
+      if (saved.direct) startDelivery(saved);
+    }
   } catch {}
 })();

@@ -178,6 +178,8 @@ Apply `migrations/0005_network_data_mining.sql` after migrations 0001–0004. Co
 - `SIGMA_CHAIN_ID`: `8217` for Kaia Mainnet or `1001` for Kairos.
 - Optional policy vars: `SIGMA_MAX_PROOF_BYTES`, `SIGMA_MIN_SESSION_SECONDS`, `SIGMA_MIN_QUALITY_BPS`.
 
+**Auditor-free mode** (`SIGMA_SKIP_AUDITORS="true"`, the current `wrangler.toml` default): mining starts as soon as a task is issued. The miner sends data to `POST /api/network/deliver` (chunks up to 1 MiB) and then calls `POST /api/network/complete`; the API counts the bytes itself and signs the proof with the verifier key. Requirements: the token owner has called `setVerifier(<verifier address>, true)` and a bandwidth silo is set. The contract's 60 second minimum session still applies, and `SIGMA_DIRECT_DAILY_MAX_BYTES` caps issuance per 24 hours. This mode trusts a single server key, does not measure quality, and rewards data sent to the server rather than independently audited service delivery. Set the variable to `"false"` to restore the two-auditor flow. The auditor statements in this section describe that flow.
+
 Routes: `GET /api/network/status`, `POST /api/network/challenge`, `POST /api/network/tasks`, and `POST /api/network/attest`. The attest route verifies two auditor signatures and returns a short-lived EIP-712 proof for `submitNetworkProof`.
 
 The API is an attestation control plane, not a bandwidth data plane. A production node/edge service must deliver the actual customer-authorised data, collect independent measurements and have two separately operated auditors sign the same receipt. Do not configure auditor keys controlled by the same node operator. Until that service and the D1 migration are deployed, the dashboard must show network mining as pending and issue no rewards.

@@ -392,6 +392,78 @@ async function renewNetworkProof(request,env) {
  return json({taskId:newTaskId,wallet,issuedAt:stamp,expiresAt,status:"pending",message:"A new task was issued. Fresh network measurement and two independent auditor signatures are required."},201);
 }
 
+// ---- Auditor-free delivery (SIGMA_SKIP_AUDITORS="true") ----
+// The server itself receives the bytes, counts them and signs the proof with the verifier key.
+// Nothing the miner reports is trusted: the reward is based only on bytes that reached this function.
+const skipAuditors=env=>String(env.SIGMA_SKIP_AUDITORS||"").toLowerCase()==="true";
+const MAX_CHUNK_BYTES=1048576;
+const DIRECT_EVIDENCE="server-measured:";
+const sha256Hex=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
+async function pendingTask(env,wallet,taskId){
+ const task=await env.SIGMA_DB.prepare("SELECT * FROM network_tasks WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!task||task.status!=="pending"||task.expires_at<now())throw new HttpError("Network task is missing, expired, or already consumed.",409);
+ return task;
+}
+// Refuses early, before the miner spends data, when the chain would reject the proof anyway.
+async function directSigner(env){
+ const config=chainConfig(env),signer=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),address=await signer.getAddress();
+ if(env.SIGMA_NETWORK_VERIFIER_ADDRESS&&getAddress(env.SIGMA_NETWORK_VERIFIER_ADDRESS)!==address)throw new HttpError("Configured verifier public address does not match the Cloudflare verifier secret.",503);
+ if(await tokenRead(config,"verifiers(address)",address)!==1n)throw new HttpError("The SIGMA token has not authorised the server signer "+address+". The token owner must call setVerifier("+address+", true) once.",503);
+ if(await tokenRead(config,"bandwidthSilo()","0x")===0n)throw new HttpError("The SIGMA token has no bandwidth silo configured.",503);
+ return {config,signer,address};
+}
+async function deliverData(request,env){
+ if(!skipAuditors(env))return fail("Direct delivery is disabled; this server requires auditors.",403);
+ const url=new URL(request.url),wallet=walletAddress(url.searchParams.get("wallet")||""),taskId=String(url.searchParams.get("taskId")||"");
+ await pendingTask(env,wallet,taskId);
+ const data=await request.arrayBuffer(),size=data.byteLength,max=Number(env.SIGMA_MAX_PROOF_BYTES||1073741824);
+ if(size<1||size>MAX_CHUNK_BYTES)return fail("Each chunk must be between 1 byte and 1 MiB.",413);
+ const row=await env.SIGMA_DB.prepare("SELECT bytes,digest FROM network_deliveries WHERE task_id=?").bind(taskId).first();
+ if(!row)await directSigner(env);
+ if(Number(row?.bytes||0)+size>max)return fail("The task byte limit is reached.",409);
+ const digest=await sha256Hex(new TextEncoder().encode((row?.digest||"")+await sha256Hex(data)));
+ const stored=await env.SIGMA_DB.prepare("INSERT INTO network_deliveries (task_id,wallet,bytes,digest,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET bytes=bytes+excluded.bytes,digest=excluded.digest,updated_at=excluded.updated_at WHERE bytes+excluded.bytes<=? RETURNING bytes")
+  .bind(taskId,wallet,size,digest,now(),max).first();
+ if(!stored)return fail("The task byte limit is reached.",409);
+ return json({taskId,receivedBytes:Number(stored.bytes)});
+}
+async function completeDelivery(request,env){
+ if(!skipAuditors(env))return fail("Direct delivery is disabled; this server requires auditors.",403);
+ const body=await bodyOf(request),wallet=walletAddress(body.wallet),taskId=String(body.taskId||"");
+ const task=await pendingTask(env,wallet,taskId);
+ const row=await env.SIGMA_DB.prepare("SELECT bytes,digest FROM network_deliveries WHERE task_id=? AND wallet=?").bind(taskId,wallet).first();
+ if(!row)return fail("No delivered data was received for this task.",409);
+ const minSeconds=Number(env.SIGMA_MIN_SESSION_SECONDS||60),durationSeconds=Math.min(now()-Number(task.issued_at),86400);
+ if(durationSeconds<minSeconds)return json({error:"The session is shorter than the "+minSeconds+" second minimum.",retryAfterSeconds:minSeconds-durationSeconds},425);
+ const {config,signer,address}=await directSigner(env);
+ if(address===wallet)return fail("The verifier wallet cannot also be the miner.",403);
+ await releaseStaleProofs(env,config,wallet);
+ const nonce=await networkProofNonce(config,wallet),issuedAt=now()-15,verifiedBytes=Number(row.bytes);
+ // Quality is not measured without auditors; the policy minimum is recorded so the contract accepts the proof.
+ const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps:Number(env.SIGMA_MIN_QUALITY_BPS||7000),issuedAt,expiresAt:issuedAt+600,nonce:nonce.toString()};
+ const signature=await signer.signTypedData(networkProofDomain(config.chainId,config.tokenAddress),NETWORK_PROOF_TYPES,proof);
+ const dailyCap=Number(env.SIGMA_DIRECT_DAILY_MAX_BYTES||10737418240),dayStart=now()-86400;
+ const lock=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='verified' WHERE task_id=? AND status='pending' AND expires_at>=?").bind(taskId,now()).run();
+ if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
+ let inserted;
+ try{
+  // One statement, so concurrent completions cannot exceed the daily issuance cap.
+  inserted=await env.SIGMA_DB.prepare("INSERT INTO network_proofs (task_id,wallet,verified_bytes,duration_seconds,quality_bps,issued_at,expires_at,nonce,verifier,signature,evidence_ref,status,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,'signed',? WHERE (SELECT COALESCE(SUM(CAST(verified_bytes AS INTEGER)),0) FROM network_proofs WHERE evidence_ref LIKE 'server-measured:%' AND status!='expired' AND created_at>?)+?<=?")
+   .bind(taskId,wallet,String(verifiedBytes),durationSeconds,proof.qualityBps,proof.issuedAt,proof.expiresAt,proof.nonce,address,signature,DIRECT_EVIDENCE+row.digest,now(),dayStart,verifiedBytes,dailyCap).run();
+ }catch(error){
+  await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='pending' WHERE task_id=? AND status='verified'").bind(taskId).run();
+  if(String(error).includes("UNIQUE"))return fail("A proof already exists for this task.",409);
+  throw error;
+ }
+ if(!inserted.meta?.changes){
+  await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='pending' WHERE task_id=? AND status='verified'").bind(taskId).run();
+  return fail("The daily auditor-free mining limit is reached. Try again later.",429);
+ }
+ await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
+  .bind(id(),address,"network.proof.signed",taskId,JSON.stringify({wallet,verifiedBytes,durationSeconds,auditors:[],evidenceRef:DIRECT_EVIDENCE+row.digest,signatureScheme:"EIP712-verifier-only"}),now()).run();
+ return json({taskId,wallet,proof,verifier:address,signature,verifiedBytes,method:"submitNetworkProof"},201);
+}
+
 // [method, handler, requests allowed per client per minute]
 const ROUTES={
  "/api/network/gateways":{GET:[(request,env)=>listAuditorGateways(env),120]},
@@ -401,6 +473,8 @@ const ROUTES={
  "/api/network/tasks/status":{GET:[networkTaskStatus,120]},
  "/api/network/prepare":{POST:[prepareNetworkProof,60]},
  "/api/network/attest":{POST:[attestNetworkTask,60]},
+ "/api/network/deliver":{POST:[deliverData,600]},
+ "/api/network/complete":{POST:[completeDelivery,30]},
  "/api/network/renew":{POST:[renewNetworkProof,10]},
  "/api/contributions/challenge":{POST:[issueChallenge,30]},
  "/api/contributions":{POST:[submitContribution,20]},
@@ -423,8 +497,9 @@ async function route(request,env,path){
  }
  if(request.method==="GET"&&path==="/api/network/status"){
   const auditors=(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>x.trim()).filter(x=>isAddress(x));
-  return json({mode:"network-data",cpuMining:false,requiredAuditors:2,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,
-   auditorsConfigured:auditors.length===2&&new Set(auditors.map(x=>x.toLowerCase())).size===2,authorizedAuditors:auditors.map(getAddress),
+  const skip=skipAuditors(env);
+  return json({mode:"network-data",cpuMining:false,requiredAuditors:skip?0:2,auditorsSkipped:skip,verifierConfigured:!!env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY&&!!env.SIGMA_TOKEN_ADDRESS,
+   auditorsConfigured:skip||auditors.length===2&&new Set(auditors.map(x=>x.toLowerCase())).size===2,authorizedAuditors:auditors.map(getAddress),
    chainId:Number(env.SIGMA_CHAIN_ID||8217),tokenAddress:isAddress(env.SIGMA_TOKEN_ADDRESS||"")?getAddress(env.SIGMA_TOKEN_ADDRESS):null});
  }
  const entry=ROUTES[path];

@@ -233,7 +233,7 @@ assert.match(indexHtml,/assets\/favicon\.svg/);
 assert.match(indexHtml,/splash\.js/);
 const splashSource=fs.readFileSync("web/splash.js","utf8");
 assert.match(splashSource,/dismissSplash/);
-assert.match(serviceWorker,/sigma-shell-v13/);
+assert.match(serviceWorker,/sigma-shell-v14/);
 assert.match(serviceWorker,/assets\/favicon\.svg/);
 assert.match(relayerSource,/SIGMA staking gas sponsor/);
 assert.match(relayerSource,/forward-info/);
@@ -390,7 +390,7 @@ for (const destination of ["overview", "mining", "wallet", "convert", "staking"]
 }
 assert.match(androidNavHtml, /class="mobile-page-dock"/);
 assert.match(androidDashboardJs, /document\.getElementById\("mainPageNavigation"\)/);
-assert.match(androidServiceWorker, /sigma-shell-v13/);
+assert.match(androidServiceWorker, /sigma-shell-v14/);
 console.log("PASS static five-page Android navigation and refreshed offline app shell");
 
 

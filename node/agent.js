@@ -79,6 +79,9 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       // Issue the work task immediately. Auditor discovery is deliberately downstream:
       // unavailable/slow auditors must never prevent the miner from starting a task.
       const task = await json(cfg.apiBaseUrl + "/api/network/tasks/guest", { address: cfg.wallet });
+      // Servers running without auditors measure the bytes themselves.
+      const server = await json(cfg.apiBaseUrl + "/api/network/status").catch(() => ({}));
+      if (server.auditorsSkipped === true) return await deliverDirect(task.taskId);
       status = "Task started; discovering independent auditors";
       const auditors = await refreshAuditors();
       const data = fs.readFileSync(cfg.dataFile);
@@ -126,6 +129,22 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       }
     } catch (e) { status = "Error: " + e.message; }
     finally { busy = false; }
+  }
+  async function deliverDirect(taskId) {
+    const data = fs.readFileSync(cfg.dataFile), chunk = Math.min(cfg.chunkBytes || 262144, 1048576);
+    if (blocked(data.length)) { status = "Not enough cap left for one delivery"; return; }
+    const pace = (cfg.minSeconds ?? 65) * 1000 / Math.max(1, Math.ceil(data.length / chunk));
+    for (let at = 0; at < data.length; at += chunk) {
+      const part = data.subarray(at, at + chunk), stop = blocked(part.length);
+      if (stop) { status = stop + " (delivery abandoned)"; return; }
+      s.dayBytes += part.length; s.monthBytes += part.length; save(); // counted before sending
+      const res = await fetch(`${cfg.apiBaseUrl}/api/network/deliver?wallet=${cfg.wallet}&taskId=${taskId}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: part });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Server refused data");
+      status = `Delivering ${Math.round(100 * (at + part.length) / data.length)}%`;
+      await sleep(pace);
+    }
+    const done = await json(cfg.apiBaseUrl + "/api/network/complete", { wallet: cfg.wallet, taskId });
+    status = `Verified ${done.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
   }
   function update(body) {
     for (const k of ["optedIn", "paused", "wifiOnly"]) if (typeof body[k] === "boolean") s[k] = body[k];

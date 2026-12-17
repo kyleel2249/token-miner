@@ -253,7 +253,8 @@ if (!fs.existsSync(androidDir)) {
 
 run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]);
 copyAndroidTemplates();
-patchAndroidPackage(androidDir);\npatchAndroidVersion(androidDir);
+patchAndroidPackage(androidDir);
+patchAndroidVersion(androidDir);
 patchFirebaseGradle(androidDir);
 patchAndroidManifest(androidDir);
 installLauncherIcon(androidDir);
