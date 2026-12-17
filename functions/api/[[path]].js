@@ -470,7 +470,7 @@ async function completeDelivery(request,env){
  // Quality is not measured without auditors; the policy minimum is recorded so the contract accepts the proof.
  const proof={taskId,miner:wallet,verifiedBytes,durationSeconds,qualityBps:Number(env.SIGMA_MIN_QUALITY_BPS||7000),issuedAt,expiresAt:issuedAt+600,nonce:nonce.toString()};
  const signature=await signer.signTypedData(networkProofDomain(config.chainId,config.tokenAddress),NETWORK_PROOF_TYPES,proof);
- const dailyCap=Number(env.SIGMA_DIRECT_DAILY_MAX_BYTES||10737418240),dayStart=now()-86400;
+ const dailyCap=Number(env.SIGMA_DIRECT_DAILY_MAX_BYTES)||Number.MAX_SAFE_INTEGER,dayStart=now()-86400;
  const lock=await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='verified' WHERE task_id=? AND status='pending' AND expires_at>=?").bind(taskId,now()).run();
  if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
  let inserted;

@@ -178,7 +178,7 @@ Apply `migrations/0005_network_data_mining.sql` after migrations 0001–0004. Co
 - `SIGMA_CHAIN_ID`: `8217` for Kaia Mainnet or `1001` for Kairos.
 - Optional policy vars: `SIGMA_MAX_PROOF_BYTES`, `SIGMA_MIN_SESSION_SECONDS`, `SIGMA_MIN_QUALITY_BPS`.
 
-**Auditor-free mode** (`SIGMA_SKIP_AUDITORS="true"`, the current `wrangler.toml` default): mining starts as soon as a task is issued. The miner sends data to `POST /api/network/deliver` (chunks up to 1 MiB) and then calls `POST /api/network/complete`; the API counts the bytes itself and signs the proof with the verifier key. Requirements: the token owner has called `setVerifier(<verifier address>, true)` and a bandwidth silo is set. The contract's 60 second minimum session still applies, and `SIGMA_DIRECT_DAILY_MAX_BYTES` caps issuance per 24 hours. This mode trusts a single server key, does not measure quality, and rewards data sent to the server rather than independently audited service delivery. Set the variable to `"false"` to restore the two-auditor flow. The auditor statements in this section describe that flow.
+**Auditor-free mode** (`SIGMA_SKIP_AUDITORS="true"`, the current `wrangler.toml` default): mining starts as soon as a task is issued. The miner sends data to `POST /api/network/deliver` (chunks up to 1 MiB) and then calls `POST /api/network/complete`; the API counts the bytes itself and signs the proof with the verifier key. Requirements: the token owner has called `setVerifier(<verifier address>, true)` and a bandwidth silo is set. The contract's 60 second minimum session still applies, and there is no daily credit cap unless `SIGMA_DIRECT_DAILY_MAX_BYTES` is set. This mode trusts a single server key, does not measure quality, and rewards data sent to the server rather than independently audited service delivery. Set the variable to `"false"` to restore the two-auditor flow. The auditor statements in this section describe that flow.
 
 Routes: `GET /api/network/status`, `POST /api/network/challenge`, `POST /api/network/tasks`, and `POST /api/network/attest`. The attest route verifies two auditor signatures and returns a short-lived EIP-712 proof for `submitNetworkProof`.
 
@@ -231,3 +231,13 @@ Android keeps the notification and service alive while the app is backgrounded, 
 ## Fixed-supply Kaia contract deployment
 
 The fixed-supply token, bandwidth Silo and deployment/verification process are documented in [Kaia fixed-supply deployment](docs/kaia-fixed-supply-deployment.md) and the [step-by-step Kaia deployment runbook](docs/kaia-deployment-runbook.md). Use `npm run deploy:kairos` for testnet, `npm run deploy:mainnet` for explicitly confirmed Mainnet deployment, and `npm run verify:deployment` to check deployed contract links and configuration. The Silo records verified byte credits and redemption requests; an authorized real-world gateway must provision actual bandwidth before a request is marked fulfilled.\n
+
+## Silo redemption
+
+Redeeming reserves silo bytes and returns a data pass (`sdp_…`, shown once, never expires). The SIGMA edge fulfils it: `POST /api/silo/deliver` with `token` and an `https://` file `url` (JSON or form post) streams the file and meters each byte against the pass. There is no per-redemption or total bandwidth cap.
+
+- `POST /api/silo/pass` (signed): replace a lost token, or issue one for an older queued redemption.
+- `POST /api/silo/cancel` (signed): return undelivered bytes to the silo.
+- `POST /api/silo/pass/status`: bytes used and remaining.
+
+Limits: delivery does not avoid the recipient's ISP or mobile data charges. Only public HTTPS addresses on the default port are fetched, and responses are always downloads. Cloudflare plan limits (CPU time, subrequests) still apply to very large files. The sponsor wallet's `SIGMA_SPONSOR_DAILY_TX` gas limit and the 1 GiB per-proof maximum are unchanged.

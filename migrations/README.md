@@ -16,7 +16,7 @@ npx wrangler@4 d1 migrations list sigma-db --remote
 npx wrangler@4 d1 migrations apply sigma-db --remote
 ```
 
-Migrations are applied in order from `0001` through `0008`. The Cloudflare Pages manual deployment workflow runs the remote migration command before publishing the Pages build. Review pending migration names and SQL before production execution.
+Migrations are applied in order from `0001` through `0010`. The Cloudflare Pages manual deployment workflow runs the remote migration command before publishing the Pages build. Review pending migration names and SQL before production execution.
 
 ## What the migration groups add
 
@@ -26,6 +26,7 @@ Migrations are applied in order from `0001` through `0008`. The Cloudflare Pages
 - `0004`: itemized mUSD fees, net payout and gas reconciliation.
 - `0005`: network tasks, independent auditor attestations and verifier-proof records.
 - `0007`: makes the silo ledger append-only (updates and deletes are rejected).
+- `0010`: data passes for SIGMA edge delivery of redemptions.
 - `0008`: stores auditor gateway endpoints that self-register with signatures from the two already-authorised on-chain auditor identities; endpoints expire from discovery unless their heartbeat is refreshed.
 - `0006`: reversible bandwidth silo ledger, redemption queue and wallet authorization challenges.
 

@@ -1,4 +1,5 @@
 import { verifyMessage, getAddress, isAddress, id as ethersId } from "ethers";
+import { deliver, newPassToken, passHash, passByToken } from "../../lib/delivery.js";
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
 const now=()=>Math.floor(Date.now()/1000);
@@ -55,9 +56,9 @@ async function balance(request,env){
  try{await reconcile(env,wallet);}catch(error){console.warn("Silo reconciliation deferred:",error?.message);}
  const mined=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CAST(bytes_delta AS INTEGER)),0) AS mined_bytes FROM bandwidth_silo_ledger WHERE wallet=? AND entry_type='credit'").bind(wallet).first();
  const row=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CASE WHEN entry_type IN ('credit','redemption_release','adjustment') THEN CAST(bytes_delta AS INTEGER) ELSE -CAST(bytes_delta AS INTEGER) END),0) AS available_bytes FROM bandwidth_silo_ledger WHERE wallet=? AND status IN ('available','released')").bind(wallet).first();
- const reserved=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CAST(bytes_requested AS INTEGER)),0) AS reserved_bytes FROM bandwidth_silo_redemptions WHERE wallet=? AND delivery_status IN ('queued','fulfilling')").bind(wallet).first();
- const history=await env.SIGMA_DB.prepare("SELECT id,bytes_requested,delivery_status,provider_ref,delivery_evidence_ref,created_at,updated_at FROM bandwidth_silo_redemptions WHERE wallet=? ORDER BY created_at DESC LIMIT 25").bind(wallet).all();
- return json({wallet,unit:"bytes",availableBytes:String(row?.available_bytes||0),reservedBytes:String(reserved?.reserved_bytes||0),minedBytes:String(mined?.mined_bytes||0),redemptions:history.results||[],redemptionMode:"provider-fulfilled",physicalBandwidthStored:false});
+ const reserved=await env.SIGMA_DB.prepare("SELECT COALESCE(SUM(CAST(r.bytes_requested AS INTEGER)-COALESCE(p.bytes_used,0)),0) AS reserved_bytes FROM bandwidth_silo_redemptions r LEFT JOIN bandwidth_passes p ON p.redemption_id=r.id WHERE r.wallet=? AND delivery_status IN ('queued','fulfilling')").bind(wallet).first();
+ const history=await env.SIGMA_DB.prepare("SELECT id,bytes_requested,delivery_status,provider_ref,delivery_evidence_ref,created_at,updated_at,(SELECT bytes_used FROM bandwidth_passes p WHERE p.redemption_id=bandwidth_silo_redemptions.id) AS bytes_used FROM bandwidth_silo_redemptions WHERE wallet=? ORDER BY created_at DESC LIMIT 25").bind(wallet).all();
+ return json({wallet,unit:"bytes",availableBytes:String(row?.available_bytes||0),reservedBytes:String(reserved?.reserved_bytes||0),minedBytes:String(mined?.mined_bytes||0),redemptions:history.results||[],redemptionMode:"edge-delivered",physicalBandwidthStored:false});
 }
 async function confirmProof(request,env){
  const b=await bodyOf(request),taskId=String(b.taskId||""),txHash=String(b.txHash||"");
@@ -104,19 +105,56 @@ async function redeem(request,env){
  let bytes;try{bytes=BigInt(b.bytes);}catch{return fail("bytes must be a positive integer.");}
  if(bytes<=0n||bytes>9007199254740991n)return fail("Requested byte amount is outside the supported range.");
  const key=String(b.idempotencyKey||"");if(!/^[A-Za-z0-9:_-]{12,128}$/.test(key))return fail("A unique 12-128 character idempotencyKey is required.");
- const redemptionId=id(),ledgerId=id(),created=now();
+ const earlier=await env.SIGMA_DB.prepare("SELECT id,bytes_requested,delivery_status FROM bandwidth_silo_redemptions WHERE idempotency_key=? AND wallet=?").bind(key,wallet).first();
+ if(earlier)return json({redemptionId:earlier.id,bytes:earlier.bytes_requested,unit:"bytes",status:earlier.delivery_status,message:"This redemption already exists. Request a new pass for it if the token was lost."});
+ const redemptionId=id(),ledgerId=id(),created=now(),passToken=newPassToken();
  const reserve=await env.SIGMA_DB.prepare("INSERT INTO bandwidth_silo_ledger (id,wallet,entry_type,bytes_delta,source_ref,status,created_at) SELECT ?,?, 'redemption_reserve',?,?,'available',? WHERE COALESCE((SELECT SUM(CASE WHEN entry_type IN ('credit','redemption_release','adjustment') THEN CAST(bytes_delta AS INTEGER) ELSE -CAST(bytes_delta AS INTEGER) END) FROM bandwidth_silo_ledger WHERE wallet=? AND status IN ('available','released')),0)>=CAST(? AS INTEGER)").bind(ledgerId,wallet,bytes.toString(),"redemption:"+redemptionId,created,wallet,bytes.toString()).run();
  if(!reserve.meta?.changes)return fail("Insufficient available bandwidth credits.",409);
  try {
   await env.SIGMA_DB.batch([
    env.SIGMA_DB.prepare("INSERT INTO bandwidth_silo_redemptions (id,wallet,bytes_requested,delivery_status,idempotency_key,created_at,updated_at) VALUES (?,?,?,'queued',?,?,?)").bind(redemptionId,wallet,bytes.toString(),key,created,created),
-   env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"bandwidth_silo.redemption_queued",redemptionId,JSON.stringify({bytes:bytes.toString(),fulfillment:"requires-network-provider"}),created)
+   env.SIGMA_DB.prepare("INSERT INTO bandwidth_passes (redemption_id,token_hash,bytes_total,created_at,updated_at) VALUES (?,?,?,?,?)").bind(redemptionId,passHash(passToken),Number(bytes),created,created),
+   env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"bandwidth_silo.redemption_queued",redemptionId,JSON.stringify({bytes:bytes.toString(),fulfillment:"sigma-edge"}),created)
   ]);
  } catch(error) {
   await env.SIGMA_DB.prepare("INSERT INTO bandwidth_silo_ledger (id,wallet,entry_type,bytes_delta,source_ref,status,created_at) VALUES (?,?, 'redemption_release',?,?,'released',?)").bind(id(),wallet,bytes.toString(),"redemption-rollback:"+redemptionId,now()).run();
   throw error;
  }
- return json({redemptionId,bytes:bytes.toString(),unit:"bytes",status:"queued",message:"Credits reserved. A participating network provider must fulfill the equivalent data delivery; this API does not manufacture internet capacity."},202);
+ return json({redemptionId,bytes:bytes.toString(),unit:"bytes",status:"queued",passToken,message:"Data pass ready. Use it to download through the SIGMA edge. It does not expire."},202);
+}
+async function ownedRedemption(request,env){
+ const b=await bodyOf(request);b.action="redeem";const wallet=await authorize(env,b);
+ const row=await env.SIGMA_DB.prepare("SELECT * FROM bandwidth_silo_redemptions WHERE id=? AND wallet=?").bind(String(b.redemptionId||""),wallet).first();
+ if(!row||!["queued","fulfilling"].includes(row.delivery_status))return{wallet};
+ return{wallet,row};
+}
+// Replaces a lost token, or gives an older queued redemption its first pass. The previous token stops working.
+async function reissue(request,env){
+ const{row}=await ownedRedemption(request,env);
+ if(!row)return fail("No open redemption with that ID for this wallet.",404);
+ const passToken=newPassToken(),stamp=now();
+ await env.SIGMA_DB.prepare("INSERT INTO bandwidth_passes (redemption_id,token_hash,bytes_total,created_at,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(redemption_id) DO UPDATE SET token_hash=excluded.token_hash,updated_at=excluded.updated_at").bind(row.id,passHash(passToken),Number(row.bytes_requested),stamp,stamp).run();
+ return json({redemptionId:row.id,passToken,bytes:row.bytes_requested,unit:"bytes"});
+}
+// Returns every undelivered byte to the silo.
+async function cancel(request,env){
+ const{wallet,row}=await ownedRedemption(request,env);
+ if(!row)return fail("No open redemption with that ID for this wallet.",404);
+ await env.SIGMA_DB.prepare("UPDATE bandwidth_passes SET revoked=1,updated_at=? WHERE redemption_id=?").bind(now(),row.id).run();
+ const pass=await env.SIGMA_DB.prepare("SELECT bytes_used FROM bandwidth_passes WHERE redemption_id=?").bind(row.id).first();
+ const unused=BigInt(row.bytes_requested)-BigInt(pass?.bytes_used||0);
+ const release=await env.SIGMA_DB.prepare("INSERT OR IGNORE INTO bandwidth_silo_ledger (id,wallet,entry_type,bytes_delta,source_ref,status,created_at) VALUES (?,?,'redemption_release',?,?,'released',?)").bind(id(),wallet,unused.toString(),"redemption-release:"+row.id,now()).run();
+ if(!release.meta?.changes)return fail("Redemption release was already applied.",409);
+ await env.SIGMA_DB.batch([
+  env.SIGMA_DB.prepare("UPDATE bandwidth_silo_redemptions SET delivery_status='cancelled',updated_at=? WHERE id=?").bind(now(),row.id),
+  env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)").bind(id(),wallet,"bandwidth_silo.redemption_cancelled",row.id,JSON.stringify({restoredBytes:unused.toString()}),now())
+ ]);
+ return json({redemptionId:row.id,status:"cancelled",restoredBytes:unused.toString()});
+}
+async function passStatus(request,env){
+ const pass=await passByToken(env.SIGMA_DB,String((await bodyOf(request)).token||""));
+ if(!pass||pass.revoked)return fail("This data pass is not valid.",403);
+ return json({redemptionId:pass.redemption_id,totalBytes:String(pass.bytes_total),usedBytes:String(pass.bytes_used),remainingBytes:String(pass.bytes_total-pass.bytes_used),expiresAt:null});
 }
 async function providerUpdate(request,env){
  const expected=String(env.SIGMA_BANDWIDTH_PROVIDER_SECRET||"");
@@ -127,6 +165,10 @@ async function providerUpdate(request,env){
  const row=await env.SIGMA_DB.prepare("SELECT * FROM bandwidth_silo_redemptions WHERE id=?").bind(redemptionId).first();
  if(!row)return fail("Redemption not found.",404);
  if(["fulfilled","failed","cancelled"].includes(row.delivery_status))return fail("Redemption is already terminal.",409);
+ // An outside provider must not take over, or release in full, data the edge has already delivered.
+ const used=await env.SIGMA_DB.prepare("SELECT bytes_used FROM bandwidth_passes WHERE redemption_id=?").bind(redemptionId).first();
+ if(Number(used?.bytes_used)>0)return fail("The SIGMA edge is already delivering this redemption.",409);
+ await env.SIGMA_DB.prepare("UPDATE bandwidth_passes SET revoked=1 WHERE redemption_id=?").bind(redemptionId).run();
  const providerRef=String(b.providerRef||"").slice(0,160);
  let evidence="";
  if(status==="fulfilled"){try{const u=new URL(String(b.evidenceRef||""));if(u.protocol!=="https:"||u.username||u.password)throw new Error();evidence=u.toString();}catch{return fail("Fulfillment requires durable HTTPS delivery evidence.");}}
@@ -149,6 +191,10 @@ export async function onRequest({request,env}){
   if(request.method==="POST"&&path==="/api/silo/credit")return await credit(request,env);
   if(request.method==="POST"&&path==="/api/silo/redeem")return await redeem(request,env);
   if(request.method==="POST"&&path==="/api/silo/provider/update")return await providerUpdate(request,env);
+  if(request.method==="POST"&&path==="/api/silo/pass")return await reissue(request,env);
+  if(request.method==="POST"&&path==="/api/silo/cancel")return await cancel(request,env);
+  if(request.method==="POST"&&path==="/api/silo/pass/status")return await passStatus(request,env);
+  if(request.method==="POST"&&path==="/api/silo/deliver")return await deliver(request,env);
   return fail("Not found.",404);
  }catch(error){return fail(String(error?.message||"Silo request failed.").slice(0,300),400);}
 }

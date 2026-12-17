@@ -23,5 +23,4 @@ SIGMA_SKIP_AUDITORS = "true"
 # SIGMA_SPONSOR_PRIVATE_KEY secret, or the verifier key when that is unset. Keep it funded.
 SIGMA_POOL_ADDRESS = "0xF3Ab0607ABB93870Ed998dBa8a367F9b5745A92A"
 SIGMA_SPONSOR_DAILY_TX = "500"
-# Ceiling on auditor-free bytes signed per rolling 24 hours, across all wallets (10 GiB = 10 SIGMA at the initial rate).
-SIGMA_DIRECT_DAILY_MAX_BYTES = "10737418240"
+# No daily credit cap. Set SIGMA_DIRECT_DAILY_MAX_BYTES to add one.
