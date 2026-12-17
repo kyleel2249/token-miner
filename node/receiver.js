@@ -12,7 +12,12 @@
 // Check records: node node/receiver.js verify-log <evidence.log> | verify-record <record.json>
 const http = require("http"), crypto = require("crypto"), fs = require("fs"), path = require("path");
 const { ethers } = require("ethers");
-const { signReceipt, receiptMessage } = require("../scripts/auditor");
+const { discoverAuditors } = require("./gateway-discovery");
+const NETWORK_PROOF_TYPES = { NetworkProof: [
+  { name: "taskId", type: "bytes32" }, { name: "miner", type: "address" }, { name: "verifiedBytes", type: "uint256" },
+  { name: "durationSeconds", type: "uint32" }, { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
+  { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
+] };
 const { createEvidenceLog, verifyLog, verifyRecord, verifyHead, authHeader, createCallVerifier } = require("./evidence");
 const { emptyStats, recordChunk, recordLatency, scoreQuality } = require("./quality");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -74,8 +79,15 @@ function createReceiver(cfg) {
     qualityBps: scored(t).bps, quality: scored(t),
     sha256: crypto.createHash("sha256").update(fs.readFileSync(file(id, ".bin"))).digest("hex"),
     complete: t.bytes === t.size, evidenceRef: `${cfg.publicUrl}/evidence/${id}` });
-  const peers = (cfg.peers || []).map(p => p.replace(/\/+$/, ""));
+  let peers = (cfg.peers || []).map(p => p.replace(/\\/+$/, ""));
   const own = new ethers.Wallet(cfg.privateKey).address;
+  const ownUrl = cfg.publicUrl ? new URL(cfg.publicUrl).origin + new URL(cfg.publicUrl).pathname.replace(new RegExp("/+$"), "") : "";
+  async function refreshPeers() {
+    if (cfg.peers && cfg.peers.length) return peers;
+    const discovered = await discoverAuditors(cfg.apiBaseUrl);
+    peers = discovered.filter(url => url !== ownUrl);
+    return peers;
+  }
   const matches = (r, t, m) => m && m.complete && !t.signed && r.wallet === m.wallet && r.verifiedBytes === m.bytes
     && r.durationSeconds <= m.seconds && m.seconds - r.durationSeconds <= 5
     && Number.isInteger(r.qualityBps) && r.qualityBps <= m.qualityBps && r.qualityBps >= minQuality
@@ -91,7 +103,7 @@ function createReceiver(cfg) {
   };
   async function submit(id, pending) {
     for (let attempt = 1; ; attempt++) {
-      try { await peerCall(cfg.apiBaseUrl + "/api/network/attest", { ...pending.receipt, auditorReceipts: pending.auditorReceipts }); return mark(id, { attested: true, pending: null }); }
+      try { await peerCall(cfg.apiBaseUrl + "/api/network/attest", { ...pending.receipt, proof: pending.proof, auditorReceipts: pending.auditorReceipts }); return mark(id, { attested: true, pending: null }); }
       catch (e) {
         if ((e.status && e.status < 500) || attempt >= 4) return mark(id, { attestError: e.message, pending: null });
         await sleep((cfg.retryMs ?? 2000) * attempt);
@@ -99,7 +111,9 @@ function createReceiver(cfg) {
     }
   }
   async function finalize(id) {
-    if (!peers.length || inflight.has(id)) return;
+    if (inflight.has(id)) return;
+    try { if (!peers.length) await refreshPeers(); } catch (error) { console.warn("Auditor peer discovery unavailable:", error.message); }
+    if (!peers.length) return;
     inflight.add(id);
     try {
       const deadline = Date.now() + (cfg.finalizeMs ?? 180000);
@@ -118,13 +132,27 @@ function createReceiver(cfg) {
             verifiedBytes: Math.min(m.bytes, ...seen.map(p => p.bytes)), durationSeconds: Math.min(m.seconds, ...seen.map(p => p.seconds)),
             observedAt: Math.floor(Date.now() / 1000) };
           if (!matches({ ...receipt, sha256: m.sha256 }, t, m)) return mark(id, { attestError: "Own measurement disagrees with the receipt" });
-          const message = await receiptMessage(receipt), theirs = await Promise.all(peers.map(p => peerCall(p + "/sign", { ...receipt, sha256: m.sha256 }, lead)));
-          const ours = await signReceipt(receipt, cfg.privateKey), auditorReceipts = [ours, ...theirs];
+          const prepared = await peerCall(cfg.apiBaseUrl + "/api/network/prepare", receipt);
+          const { proof, domain, types } = prepared;
+          if (!proof || !domain || Number(domain.chainId) !== Number(cfg.chainId) ||
+              String(domain.verifyingContract).toLowerCase() !== String(cfg.tokenAddress).toLowerCase() ||
+              String(proof.taskId).toLowerCase() !== id.toLowerCase() ||
+              String(proof.miner).toLowerCase() !== String(m.wallet).toLowerCase() ||
+              Number(proof.verifiedBytes) !== receipt.verifiedBytes ||
+              Number(proof.durationSeconds) !== receipt.durationSeconds ||
+              Number(proof.qualityBps) !== receipt.qualityBps)
+            return mark(id, { attestError: "Verifier returned a prepared proof that does not match the measured delivery" });
+          const signingRequest = { ...receipt, sha256: m.sha256, proof, domain, types: NETWORK_PROOF_TYPES };
+          const theirs = await Promise.all(peers.map(p => peerCall(p + "/sign", signingRequest, lead)));
+          const ownWallet = new ethers.Wallet(cfg.privateKey);
+          const ours = { auditor: own, signature: await ownWallet.signTypedData(domain, NETWORK_PROOF_TYPES, proof) };
+          const auditorReceipts = [ours, ...theirs];
           if (pinned.size && theirs.some(r => !pinned.has(ethers.getAddress(r.auditor)))) return mark(id, { attestError: "A signature came from an auditor that is not a pinned peer" });
-          const signers = new Set(auditorReceipts.map(r => r.auditor));
-          if (signers.size !== auditorReceipts.length || !auditorReceipts.every(r => ethers.verifyMessage(message, r.signature) === r.auditor))
-            return mark(id, { attestError: "A peer returned a duplicate or invalid signature" });
-          const pending = { receipt, auditorReceipts };
+          const signers = new Set(auditorReceipts.map(r => String(r.auditor).toLowerCase()));
+          if (signers.size !== auditorReceipts.length || !auditorReceipts.every(r =>
+              ethers.verifyTypedData(domain, NETWORK_PROOF_TYPES, proof, r.signature).toLowerCase() === String(r.auditor).toLowerCase()))
+            return mark(id, { attestError: "A peer returned a duplicate or invalid EIP-712 proof signature" });
+          const pending = { receipt, proof, auditorReceipts };
           mark(id, { signed: true, pending });
           log.append("signed", { taskId: id, wallet: m.wallet, bytes: receipt.verifiedBytes, seconds: receipt.durationSeconds, quality: receipt.qualityBps, sha256: m.sha256, evidenceRef: m.evidenceRef, detail: `Lead and ${peers.length} peer(s) signed` }); // saved before submitting so a crash cannot strand signed receipts
           return await submit(id, pending);
@@ -208,21 +236,34 @@ function createReceiver(cfg) {
         if (allowed && !allowed(req.headers["x-sigma-auth"], "POST", url.pathname, body.toString())) return reply(401, { error: "Signed request from an allowed caller required" });
         const r = JSON.parse(body), t = load(r.taskId), m = t && measure(r.taskId, t);
         if (!matches(r, t, m)) return reply(403, { error: "Receipt does not match what this auditor measured" });
+        const p = r.proof, d = r.domain;
+        if (!p || !d || Number(d.chainId) !== Number(cfg.chainId) ||
+            String(d.verifyingContract).toLowerCase() !== String(cfg.tokenAddress).toLowerCase() ||
+            String(p.taskId).toLowerCase() !== String(r.taskId).toLowerCase() ||
+            String(p.miner).toLowerCase() !== String(m.wallet).toLowerCase() ||
+            Number(p.verifiedBytes) !== Number(r.verifiedBytes) ||
+            Number(p.durationSeconds) !== Number(r.durationSeconds) ||
+            Number(p.qualityBps) !== Number(r.qualityBps))
+          return reply(400, { error: "Prepared EIP-712 proof does not match this auditor's independent measurement" });
+        const signature = await new ethers.Wallet(cfg.privateKey).signTypedData(d, NETWORK_PROOF_TYPES, p);
         t.signed = true; save(r.taskId, t);
-        log.append("signed", { taskId: r.taskId, wallet: m.wallet, bytes: m.bytes, seconds: r.durationSeconds, quality: r.qualityBps, sha256: m.sha256, evidenceRef: r.evidenceRef, detail: "Signed by " + own });
-        return reply(200, await signReceipt(r, cfg.privateKey));
+        log.append("signed", { taskId: r.taskId, wallet: m.wallet, bytes: r.verifiedBytes, seconds: r.durationSeconds, quality: r.qualityBps, sha256: m.sha256, evidenceRef: r.evidenceRef, detail: "Signed EIP-712 proof by " + own });
+        return reply(200, { auditor: own, signature });
       }
       reply(404, { error: "Not found" });
     } catch (e) { reply(500, { error: "Receiver error" }); console.error(e.message); }
   });
   if (peers.some(p => !/^https?:\/\//.test(p))) throw new Error("PEER_AUDITORS must be http(s) URLs.");
   server.on("listening", () => {
-    if (peers.length) { console.log(`Automatic auditing on, peers: ${peers.join(", ")}`); resume(); }
-    const advertise = () => registerGateway(cfg).then(() => console.log("Auditor gateway registered with SIGMA discovery."))
-      .catch(error => console.warn("Gateway self-registration will retry:", error.message));
+    const advertise = () => registerGateway(cfg).then(async () => {
+      console.log("Auditor gateway registered with SIGMA discovery.");
+      try { await refreshPeers(); if (peers.length) { console.log("Independent auditor peer discovered."); resume(); } }
+      catch (error) { console.warn("Peer discovery will retry:", error.message); }
+    }).catch(error => console.warn("Gateway self-registration will retry:", error.message));
     advertise();
     const registryHeartbeat = setInterval(advertise, 5 * 60 * 1000);
-    registryHeartbeat.unref?.();
+    const peerHeartbeat = setInterval(() => refreshPeers().then(() => { if (peers.length) resume(); }).catch(() => {}), 60 * 1000);
+    registryHeartbeat.unref?.(); peerHeartbeat.unref?.();
   });
   return server;
 }
