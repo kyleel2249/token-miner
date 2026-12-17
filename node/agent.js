@@ -105,8 +105,10 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
       if (auto === "attested") status = `Verified ${receipt.verifiedBytes} bytes, signed by both auditors automatically. Submit the proof in SIGMA to claim.`;
       else if (auto) status = "Error: " + auto;
       else {
-        const auditorReceipts = await Promise.all(auditors.map(a => json(a + "/sign", { ...receipt, sha256: local })));
-        await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, auditorReceipts });
+        const prepared = await json(cfg.apiBaseUrl + "/api/network/prepare", receipt);
+        const signingRequest = { ...receipt, sha256: local, proof: prepared.proof, domain: prepared.domain, types: prepared.types };
+        const auditorReceipts = await Promise.all(auditors.map(a => json(a + "/sign", signingRequest)));
+        await json(cfg.apiBaseUrl + "/api/network/attest", { ...receipt, proof: prepared.proof, auditorReceipts });
         status = `Verified ${receipt.verifiedBytes} bytes. Submit the proof in SIGMA to claim.`;
       }
     } catch (e) { status = "Error: " + e.message; }
