@@ -205,6 +205,19 @@ async function attestNetworkTask(request,env) {
  const verifier=new Wallet(env.SIGMA_NETWORK_VERIFIER_PRIVATE_KEY),verifierAddress=await verifier.getAddress();
  if(verifierAddress.toLowerCase()===v.wallet.toLowerCase())return fail("The verifier wallet cannot also be the miner.",403);
  if(!env.SIGMA_NETWORK_VERIFIER_ADDRESS||getAddress(env.SIGMA_NETWORK_VERIFIER_ADDRESS)!==verifierAddress)return fail("Configured verifier public address does not match the Cloudflare verifier secret.",503);
+ if(!env.SIGMA_MINING_GOVERNANCE_ADDRESS)return fail("On-chain mining governance address is not configured.",503);
+ const governanceAddress=walletAddress(env.SIGMA_MINING_GOVERNANCE_ADDRESS);
+ const auditorAddresses=(env.SIGMA_NETWORK_AUDITOR_ADDRESSES||"").split(",").map(x=>walletAddress(x.trim()));
+ if(auditorAddresses.length!==2)return fail("Exactly two on-chain auditor addresses must be configured.",503);
+ const verifierCall=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:2,method:"eth_call",params:[{to:v.tokenAddress,data:ethersId("verifiers(address)").slice(0,10)+governanceAddress.slice(2).toLowerCase().padStart(64,"0")},"latest"]})});
+ const verifierResult=await verifierCall.json().catch(()=>({}));
+ if(!verifierCall.ok||typeof verifierResult.result!=="string"||BigInt(verifierResult.result)!==1n)return fail("The governance contract is not authorized as a SIGMA token verifier.",503);
+ const rolesCall=await fetch(rpcUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:3,method:"eth_call",params:[{to:governanceAddress,data:ethersId("roleStatus()").slice(0,10)},"latest"]})});
+ const rolesResult=await rolesCall.json().catch(()=>({}));
+ if(!rolesCall.ok||typeof rolesResult.result!=="string"||!/^0x[0-9a-f]{256}$/i.test(rolesResult.result))return fail("Could not verify on-chain governance roles.",503);
+ let roles;try{roles=AbiCoder.defaultAbiCoder().decode(["address","address","address","bool"],rolesResult.result);}catch{return fail("Governance role response is invalid.",503);}
+ if(getAddress(roles[0])!==verifierAddress||getAddress(roles[1])!==auditorAddresses[0]||getAddress(roles[2])!==auditorAddresses[1]||roles[3]!==true)
+  return fail("Cloudflare verifier/auditor addresses do not match the on-chain governance roles.",503);
  const verifierSignature=await verifier.signTypedData(domain,NETWORK_PROOF_TYPES,proof);
  const signatures=[verifierSignature,...receipts.map(x=>String(x.signature))];
  const bundle=AbiCoder.defaultAbiCoder().encode(["bytes","bytes","bytes"],signatures);
@@ -213,7 +226,7 @@ async function attestNetworkTask(request,env) {
  if(!lock.meta?.changes)return fail("Network task was already consumed.",409);
  try{
   await env.SIGMA_DB.prepare("INSERT INTO network_proofs (task_id,wallet,verified_bytes,duration_seconds,quality_bps,issued_at,expires_at,nonce,verifier,signature,evidence_ref,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'signed',?)")
-   .bind(v.taskId,v.wallet,String(v.verifiedBytes),v.durationSeconds,v.qualityBps,proof.issuedAt,proof.expiresAt,proof.nonce,verifierAddress,bundle,v.evidenceRef,now()).run();
+   .bind(v.taskId,v.wallet,String(v.verifiedBytes),v.durationSeconds,v.qualityBps,proof.issuedAt,proof.expiresAt,proof.nonce,governanceAddress,bundle,v.evidenceRef,now()).run();
  }catch(error){
   await env.SIGMA_DB.prepare("UPDATE network_tasks SET status='pending' WHERE task_id=? AND status='verified'").bind(v.taskId).run();
   if(String(error).includes("UNIQUE"))return fail("A proof already exists for this task.",409);
@@ -221,7 +234,7 @@ async function attestNetworkTask(request,env) {
  }
  await env.SIGMA_DB.prepare("INSERT INTO audit_log (id,actor_wallet,action,subject_ref,details_json,created_at) VALUES (?,?,?,?,?,?)")
   .bind(id(),verifierAddress,"network.proof.signed",v.taskId,JSON.stringify({wallet:v.wallet,verifiedBytes:v.verifiedBytes,durationSeconds:v.durationSeconds,qualityBps:v.qualityBps,auditors:[...seen],evidenceRef:v.evidenceRef,signatureScheme:"EIP712-3-of-3"}),now()).run();
- return json({taskId:v.taskId,wallet:v.wallet,proof,verifier:verifierAddress,chainId:v.chainId,tokenAddress:v.tokenAddress,
+ return json({taskId:v.taskId,wallet:v.wallet,proof,verifier:governanceAddress,signer:verifierAddress,chainId:v.chainId,tokenAddress:v.tokenAddress,
   signature:bundle,verifierSignature,auditorSignatures:receipts.map(x=>({auditor:x.auditor,signature:x.signature})),
   method:"submitNetworkProof",message:"Verifier and two independent auditors signed the same EIP-712 proof. Submit the encoded signature bundle."},201);
 }
