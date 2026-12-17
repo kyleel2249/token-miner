@@ -28,14 +28,14 @@ async function registerGateway(cfg) {
   if (!cfg.publicUrl || !cfg.apiBaseUrl || !cfg.privateKey) return false;
   const endpoint = new URL(cfg.publicUrl);
   if (endpoint.protocol !== "https:") throw new Error("Auditor gateway registration requires HTTPS.");
-  const url = endpoint.origin + endpoint.pathname.replace(/\\/+$/, "");
+  const url = endpoint.origin + endpoint.pathname.replace(new RegExp("/+$"), "");
   const timestamp = Math.floor(Date.now() / 1000), chainId = Number(cfg.chainId || 8217);
   const wallet = new ethers.Wallet(cfg.privateKey);
   const message = ["SIGMA auditor gateway registration", "Chain ID: " + chainId, "Auditor: " + wallet.address,
     "Gateway: " + url, "Timestamp: " + timestamp,
-    "This signature registers an HTTPS transport endpoint for this auditor identity. It does not grant auditor authority or approve mining proofs."].join("\\n");
+    "This signature registers an HTTPS transport endpoint for this auditor identity. It does not grant auditor authority or approve mining proofs."].join("\n");
   const signature = await wallet.signMessage(message);
-  const response = await fetch(cfg.apiBaseUrl.replace(/\\/+$/, "") + "/api/network/gateways/register", {
+  const response = await fetch(cfg.apiBaseUrl.replace(new RegExp("/+$"), "") + "/api/network/gateways/register", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ auditor: wallet.address, url, timestamp, signature }), signal: AbortSignal.timeout(10000)
   });
