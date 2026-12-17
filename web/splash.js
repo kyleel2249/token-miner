@@ -10,6 +10,8 @@
   };
   window.addEventListener("load", dismissSplash, { once: true });
   window.setTimeout(dismissSplash, 6000);
+  window.setTimeout(() => { splash.style.pointerEvents = "none"; }, 1200);
+  document.addEventListener("DOMContentLoaded", () => window.setTimeout(dismissSplash, 1500), { once: true });
   if (document.readyState === "complete") dismissSplash();
 })();
 

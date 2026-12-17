@@ -223,3 +223,64 @@ body{font-size:17px;font-weight:700;-webkit-text-size-adjust:100%}
 .market-detail span{font-size:9px;color:var(--muted)}
 .market-detail strong{font:600 13px var(--display);color:var(--text);overflow-wrap:anywhere}
 @media(max-width:760px){.market-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.market-detail strong{font-size:12px}}
+
+
+/* ===== Scroll + motion fix (final cascade layer) =====
+   Root cause of the "frozen" page: overflow-x:hidden on BOTH html and body (and .main-area)
+   turns each into its own scroll container, so Android WebView/Chrome stop chaining touch
+   scrolls to the viewport. Only the root scrolls now; horizontal overflow is clipped, not scrolled. */
+html{height:auto!important;min-height:100%;overflow-x:clip!important;overflow-y:auto!important;overscroll-behavior-y:auto!important;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scroll-padding-top:76px}
+body{height:auto!important;min-height:100dvh;overflow:visible!important;overflow-x:clip!important;touch-action:manipulation!important;overscroll-behavior-y:auto!important;position:relative}
+.app-shell,.main-area{height:auto!important;min-height:0;overflow:visible!important;overflow-x:clip!important}
+.view{height:auto!important}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.modal-backdrop.open{overflow-y:auto;overscroll-behavior:contain}
+.modal{max-height:calc(100dvh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+body.modal-open{overflow:hidden!important}
+.app-splash.is-hidden,.app-splash[hidden]{pointer-events:none!important}
+
+/* Fluid layout for every width: phones, tablets, laptops, desktops */
+@media(min-width:721px){
+  body{max-width:none!important;margin:0!important}
+  .main-area{max-width:960px!important;padding-left:28px!important;padding-right:28px!important}
+  .mobile-page-dock{max-width:560px!important;bottom:12px!important;border-radius:18px!important;border:1px solid #27405a!important;left:50%!important;transform:translateX(-50%)!important}
+  .metric-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .content-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+  .product-grid,.settings-grid,.token-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1200px){.main-area{max-width:1120px!important}.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){.metric-grid{grid-template-columns:minmax(0,1fr)}}
+img,svg,canvas,video{max-width:100%;height:auto}
+pre,code{overflow-x:auto;max-width:100%}
+
+/* Scroll progress + topbar elevation */
+.scroll-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:10001;background:transparent;pointer-events:none}
+.scroll-progress i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--cyan),var(--blue),var(--violet));will-change:transform}
+.topbar{transition:box-shadow .25s ease,background-color .25s ease}
+.topbar.is-stuck{box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.to-top{position:fixed;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:900;width:46px;height:46px;min-height:46px!important;padding:0!important;border-radius:50%;border:1px solid rgba(86,214,209,.35);background:rgba(9,26,46,.92);color:var(--cyan);font-size:20px!important;display:grid;place-items:center;opacity:0;transform:translateY(12px) scale(.9);pointer-events:none;transition:opacity .25s,transform .25s}
+.to-top.show{opacity:1;transform:none;pointer-events:auto}
+
+/* Motion (only when JS confirmed it can reveal content: html.js-motion) */
+@keyframes sigma-view-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes sigma-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes sigma-glow{0%,100%{box-shadow:0 0 28px rgba(142,119,237,.18),inset 0 0 0 5px rgba(255,255,255,.08)}50%{box-shadow:0 0 46px rgba(86,214,209,.32),inset 0 0 0 5px rgba(255,255,255,.12)}}
+@keyframes sigma-bar-grow{from{transform:scaleY(.05)}to{transform:scaleY(1)}}
+@keyframes sigma-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.view.active{animation:sigma-view-in .45s cubic-bezier(.2,.7,.2,1) both}
+.js-motion [data-reveal]{opacity:0;transform:translateY(26px) scale(.985);transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .6s cubic-bezier(.2,.7,.2,1);transition-delay:var(--reveal-delay,0ms);will-change:opacity,transform}
+.js-motion [data-reveal].is-visible{opacity:1;transform:none;will-change:auto}
+.token-orb{animation:sigma-float 4.5s ease-in-out infinite,sigma-glow 4.5s ease-in-out infinite}
+.bar{transform-origin:bottom;animation:sigma-bar-grow .9s cubic-bezier(.2,.7,.2,1) both}
+.bar-group:nth-child(2) .bar{animation-delay:.06s}.bar-group:nth-child(3) .bar{animation-delay:.12s}.bar-group:nth-child(4) .bar{animation-delay:.18s}.bar-group:nth-child(5) .bar{animation-delay:.24s}.bar-group:nth-child(6) .bar{animation-delay:.3s}.bar-group:nth-child(7) .bar{animation-delay:.36s}
+.pulse-dot,.live-dot{animation:sigma-pulse 1.8s ease-in-out infinite}
+.metric-card,.panel,.product-card,.wallet-balance-card{transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+@media(hover:hover){.metric-card:hover,.product-card:hover,.wallet-balance-card:hover{transform:translateY(-3px);border-color:rgba(86,214,209,.3);box-shadow:0 14px 34px rgba(0,0,0,.28)}}
+.primary-button:active,.secondary-button:active,.nav-item:active,.product-buy button:active{transform:scale(.96)}
+.mobile-page-dock .nav-item{transition:background-color .2s,color .2s,transform .15s}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .view.active,.token-orb,.bar,.pulse-dot,.live-dot{animation:none!important}
+  .js-motion [data-reveal]{opacity:1!important;transform:none!important;transition:none!important}
+  .scroll-progress,.to-top{display:none}
+}
