@@ -29,7 +29,8 @@ function resolvePublicUrl(env = process.env) {
   try { url = new URL(raw); } catch { throw new Error("Set a hosting provider public HTTPS domain (Railway, Render or Fly.io)."); }
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
     throw new Error("Auditor public URL must be HTTPS without credentials, query or fragment.");
-  return url.origin + url.pathname.replace(/\\/+$/, "");
+  let pathname = url.pathname; while (pathname.length > 1 && pathname.endsWith("/")) pathname = pathname.slice(0, -1);
+  return url.origin + (pathname === "/" ? "" : pathname);
 }
 const peerCall = async (url, body, auth) => {
   const text = body && JSON.stringify(body);
