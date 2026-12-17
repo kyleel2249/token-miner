@@ -79,13 +79,17 @@ function createReceiver(cfg) {
     qualityBps: scored(t).bps, quality: scored(t),
     sha256: crypto.createHash("sha256").update(fs.readFileSync(file(id, ".bin"))).digest("hex"),
     complete: t.bytes === t.size, evidenceRef: `${cfg.publicUrl}/evidence/${id}` });
-  let peers = (cfg.peers || []).map(p => p.replace(/\\/+$/, ""));
+  let peers = (cfg.peers || []).map(p => p.replace(new RegExp("/+$"), ""));
   const own = new ethers.Wallet(cfg.privateKey).address;
   const ownUrl = cfg.publicUrl ? new URL(cfg.publicUrl).origin + new URL(cfg.publicUrl).pathname.replace(new RegExp("/+$"), "") : "";
   async function refreshPeers() {
-    if (cfg.peers && cfg.peers.length) return peers;
-    const discovered = await discoverAuditors(cfg.apiBaseUrl);
-    peers = discovered.filter(url => url !== ownUrl);
+    try {
+      const discovered = await discoverAuditors(cfg.apiBaseUrl);
+      const registeredPeers = discovered.filter(url => url !== ownUrl);
+      if (registeredPeers.length) { peers = registeredPeers; return peers; }
+    } catch (error) {
+      if (!cfg.peers || !cfg.peers.length) throw error;
+    }
     return peers;
   }
   const matches = (r, t, m) => m && m.complete && !t.signed && r.wallet === m.wallet && r.verifiedBytes === m.bytes
