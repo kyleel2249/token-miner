@@ -1,7 +1,7 @@
 // Automated auditors: a lead auditor and an independent peer check a delivery and sign without manual steps.
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path"), http = require("http");
 const { ethers } = require("ethers");
-const { createAgent } = require("./agent"), { createReceiver } = require("./receiver"), { receiptMessage } = require("../scripts/auditor");
+const { createAgent } = require("./agent"), { createReceiver } = require("./receiver");
 const listen = s => new Promise(r => s.listen(0, "127.0.0.1", () => r("http://127.0.0.1:" + s.address().port)));
 const wait = async (fn, label) => { for (let i = 0; i < 200; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("Timed out: " + label); };
 const wallet = ethers.Wallet.createRandom().address, token = ethers.Wallet.createRandom().address;
@@ -12,6 +12,12 @@ async function scenario({ name, sameKey = false, attest = () => 201, check }) {
   const calls = { attest: [], manualSign: 0 };
   const api = http.createServer(async (req, res) => {
     let b = ""; for await (const d of req) b += d;
+    if (req.url.endsWith("/prepare")) {
+      const receipt = JSON.parse(b), issuedAt = Math.floor(Date.now() / 1000) - 15;
+      const proof = { taskId: receipt.taskId, miner: receipt.wallet, verifiedBytes: receipt.verifiedBytes,
+        durationSeconds: receipt.durationSeconds, qualityBps: receipt.qualityBps, issuedAt, expiresAt: issuedAt + 600, nonce: "0" };
+      return res.end(JSON.stringify({ proof, domain: { name: "SIGMA", version: "1", chainId: 1001, verifyingContract: token } }));
+    }
     if (req.url.endsWith("/attest")) {
       calls.attest.push(JSON.parse(b)); const code = attest(calls.attest.length);
       return res.writeHead(code).end(JSON.stringify(code < 300 ? { ok: true } : { error: "Server said no (" + code + ")" }));
@@ -36,9 +42,16 @@ async function scenario({ name, sameKey = false, attest = () => 201, check }) {
   await scenario({ name: "both auditors check, sign and submit automatically", async check({ agent, calls, keys, leadUrl, peerUrl }) {
     assert.match(agent.view().status, /signed by both auditors automatically/);
     assert.strictEqual(calls.attest.length, 1, "exactly one attestation");
-    const a = calls.attest[0], message = await receiptMessage(a);
-    assert.strictEqual(a.verifiedBytes, 3000);
-    assert.deepStrictEqual(a.auditorReceipts.map(r => ethers.verifyMessage(message, r.signature)).sort(), keys.map(k => k.address).sort());
+    const a = calls.attest[0];
+    const types = { NetworkProof: [
+      { name: "taskId", type: "bytes32" }, { name: "miner", type: "address" }, { name: "verifiedBytes", type: "uint256" },
+      { name: "durationSeconds", type: "uint32" }, { name: "qualityBps", type: "uint16" }, { name: "issuedAt", type: "uint64" },
+      { name: "expiresAt", type: "uint64" }, { name: "nonce", type: "uint256" }
+    ] };
+    assert.strictEqual(a.proof.verifiedBytes, 3000);
+    assert.deepStrictEqual(a.auditorReceipts.map(r => ethers.verifyTypedData(
+      { name: "SIGMA", version: "1", chainId: 1001, verifyingContract: token }, types, a.proof, r.signature
+    )).sort(), keys.map(k => k.address).sort());
     assert.strictEqual((await (await fetch(leadUrl + "/receipt/" + a.taskId)).json()).state, "attested");
     assert.strictEqual((await (await fetch(peerUrl + "/receipt/" + a.taskId)).json()).state, "disabled", "peer is not a coordinator");
     assert.strictEqual((await fetch(leadUrl + "/sign", { method: "POST", body: JSON.stringify({ ...a, observedAt: Math.floor(Date.now() / 1000) }) })).status, 403, "cannot be signed twice");
@@ -64,7 +77,7 @@ async function scenario({ name, sameKey = false, attest = () => 201, check }) {
     // Four 503s exhaust the first lead's retries, so it records a failure; a crash instead leaves "pending" on disk. Simulate the crash.
     const id = calls.attest[0].taskId, f = path.join(dir, "a", id + ".json"), t = JSON.parse(fs.readFileSync(f, "utf8"));
     assert.ok(t.attestError, "first run gave up");
-    fs.writeFileSync(f, JSON.stringify({ ...t, attestError: undefined, attested: undefined, pending: { receipt: (({ auditorReceipts, ...r }) => r)(calls.attest[0]), auditorReceipts: calls.attest[0].auditorReceipts } }));
+    fs.writeFileSync(f, JSON.stringify({ ...t, attestError: undefined, attested: undefined, pending: { receipt: (({ auditorReceipts, proof, ...r }) => r)(calls.attest[0]), proof: calls.attest[0].proof, auditorReceipts: calls.attest[0].auditorReceipts } }));
     const again = createReceiver({ ...common, privateKey: keys[0].privateKey, dataDir: path.join(dir, "a"), peers: [peerUrl] });
     await listen(again).then(async url => { await wait(async () => (await (await fetch(url + "/receipt/" + id)).json()).state === "attested", "resume"); });
     assert.strictEqual(calls.attest.length, 5); again.close();
