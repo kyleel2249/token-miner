@@ -36,7 +36,7 @@ function copyAndroidTemplates() {
   const sourceRoot = path.join(root, "android-template", "app", "src", "main", "java", "io", "sigma", "miner");
   const targetRoot = path.join(androidDir, "app", "src", "main", "java", "com", "sigma", "net");
   fs.mkdirSync(targetRoot, { recursive: true });
-  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java"]) {
+  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java", "SigmaUpdaterPlugin.java"]) {
     const source = path.join(sourceRoot, name);
     if (!fs.existsSync(source)) throw new Error("Missing Android native template: " + source);
     fs.copyFileSync(source, path.join(targetRoot, name));
@@ -124,6 +124,21 @@ function patchAndroidPackage(directory) {
 
   fs.writeFileSync(appGradle, source);
 }
+function patchAndroidVersion(directory) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const match = String(pkg.version || "1.0.0").match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!match) throw new Error("package.json version must use major.minor.patch.");
+  const versionCode = Number(match[1]) * 1000000 + Number(match[2]) * 1000 + Number(match[3]);
+  if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error("Invalid Android versionCode.");
+  const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
+  let source = fs.readFileSync(appGradle, "utf8");
+  if (/versionCode\s*(?:=\s*)?\d+/.test(source)) source = source.replace(/versionCode\s*(?:=\s*)?\d+/, match => match.replace(/\d+$/, String(versionCode)));
+  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? "\n        versionCode = " : "\n        versionCode ") + versionCode);
+  if (/versionName\s*(?:=\s*)?["'][^"']*["']/.test(source)) source = source.replace(/versionName\s*(?:=\s*)?["'][^"']*["']/, appGradle.endsWith(".kts") ? 'versionName = "' + pkg.version + '"' : 'versionName "' + pkg.version + '"');
+  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? '\n        versionName = "' + pkg.version + '"' : '\n        versionName "' + pkg.version + '"'));
+  fs.writeFileSync(appGradle, source);
+}
+
 function patchFirebaseGradle(directory) {
   const rootGradle = ["build.gradle.kts", "build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
   const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
@@ -159,11 +174,14 @@ function patchFirebaseGradle(directory) {
 }
 
 function patchAndroidManifest(directory) {
+  const capacitorConfig = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
+  const packageName = capacitorConfig.appId;
   const manifest = path.join(directory, "app", "src", "main", "AndroidManifest.xml");
   if (!fs.existsSync(manifest)) throw new Error("Generated Android manifest is missing.");
   let source = fs.readFileSync(manifest, "utf8");
   const permissions = [
     "android.permission.INTERNET",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
@@ -176,6 +194,12 @@ function patchAndroidManifest(directory) {
   if (!source.includes("SigmaForegroundService")) {
     source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
+  if (!source.includes("androidx.core.content.FileProvider")) {
+    source = source.replace("</application>", `        <provider android:name="androidx.core.content.FileProvider" android:authorities="${packageName}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/sigma_file_paths" /></provider>\n    </application>`);
+  }
+  const pathsDir = path.join(directory, "app", "src", "main", "res", "xml");
+  fs.mkdirSync(pathsDir, { recursive: true });
+  fs.writeFileSync(path.join(pathsDir, "sigma_file_paths.xml"), '<?xml version="1.0" encoding="utf-8"?><paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="updates" path="."/></paths>');
   fs.writeFileSync(manifest, source);
 }
 
@@ -229,7 +253,7 @@ if (!fs.existsSync(androidDir)) {
 
 run(process.platform === "win32" ? "npx.cmd" : "npx", ["cap", "sync", "android"]);
 copyAndroidTemplates();
-patchAndroidPackage(androidDir);
+patchAndroidPackage(androidDir);\npatchAndroidVersion(androidDir);
 patchFirebaseGradle(androidDir);
 patchAndroidManifest(androidDir);
 installLauncherIcon(androidDir);
