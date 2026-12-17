@@ -91,11 +91,20 @@ public class SigmaUpdaterPlugin extends Plugin {
                     byte[] buffer = new byte[65536];
                     int count;
                     long total = 0;
+                    long expected = connection.getContentLengthLong();
+                    int shown = -1;
                     while ((count = input.read(buffer)) != -1) {
                         total += count;
                         if (total > 250L * 1024L * 1024L) throw new Exception("APK exceeds the 250 MiB safety limit.");
                         digest.update(buffer, 0, count);
                         output.write(buffer, 0, count);
+                        int percent = expected > 0 ? (int) (total * 100 / expected) : -1;
+                        if (percent > shown) {
+                            shown = percent;
+                            JSObject progress = new JSObject();
+                            progress.put("percent", percent);
+                            notifyListeners("updateProgress", progress);
+                        }
                     }
                 }
                 if (apk.length() < 1024 * 1024) throw new Exception("Downloaded APK is unexpectedly small.");

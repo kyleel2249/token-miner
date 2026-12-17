@@ -126,17 +126,37 @@ function patchAndroidPackage(directory) {
 }
 function patchAndroidVersion(directory) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const match = String(pkg.version || "1.0.0").match(/^(\d+)\.(\d+)\.(\d+)/);
+  // CI sets SIGMA_APP_VERSION so every released build is newer than the installed one.
+  const version = process.env.SIGMA_APP_VERSION || pkg.version || "1.0.0";
+  const match = String(version).match(/^(\d+)\.(\d+)\.(\d+)/);
   if (!match) throw new Error("package.json version must use major.minor.patch.");
-  const versionCode = Number(match[1]) * 1000000 + Number(match[2]) * 1000 + Number(match[3]);
+  const versionCode = Number(match[1]) * 10000000 + Number(match[2]) * 100000 + Number(match[3]);
   if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error("Invalid Android versionCode.");
   const appGradle = ["app/build.gradle.kts", "app/build.gradle"].map(name => path.join(directory, name)).find(fs.existsSync);
   let source = fs.readFileSync(appGradle, "utf8");
   if (/versionCode\s*(?:=\s*)?\d+/.test(source)) source = source.replace(/versionCode\s*(?:=\s*)?\d+/, match => match.replace(/\d+$/, String(versionCode)));
   else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? "\n        versionCode = " : "\n        versionCode ") + versionCode);
-  if (/versionName\s*(?:=\s*)?["'][^"']*["']/.test(source)) source = source.replace(/versionName\s*(?:=\s*)?["'][^"']*["']/, appGradle.endsWith(".kts") ? 'versionName = "' + pkg.version + '"' : 'versionName "' + pkg.version + '"');
-  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? '\n        versionName = "' + pkg.version + '"' : '\n        versionName "' + pkg.version + '"'));
+  if (/versionName\s*(?:=\s*)?["'][^"']*["']/.test(source)) source = source.replace(/versionName\s*(?:=\s*)?["'][^"']*["']/, appGradle.endsWith(".kts") ? 'versionName = "' + version + '"' : 'versionName "' + version + '"');
+  else source = source.replace(/defaultConfig\s*\{/, match => match + (appGradle.endsWith(".kts") ? '\n        versionName = "' + version + '"' : '\n        versionName "' + version + '"'));
   fs.writeFileSync(appGradle, source);
+}
+
+// Android only installs an update signed with the same key as the installed app, so CI supplies a permanent one.
+function patchAndroidSigning(directory) {
+  if (!process.env.SIGMA_KEYSTORE_FILE) return;
+  const appGradle = path.join(directory, "app", "build.gradle");
+  if (!fs.existsSync(appGradle)) throw new Error("Release signing expects the Groovy app/build.gradle.");
+  const source = fs.readFileSync(appGradle, "utf8");
+  if (source.includes("SIGMA_KEYSTORE_FILE")) return;
+  fs.writeFileSync(appGradle, source + `
+android.signingConfigs.debug {
+    storeFile file(System.getenv("SIGMA_KEYSTORE_FILE"))
+    storePassword System.getenv("SIGMA_KEYSTORE_PASSWORD")
+    keyAlias "sigma"
+    keyPassword System.getenv("SIGMA_KEYSTORE_PASSWORD")
+    storeType "pkcs12"
+}
+`);
 }
 
 function patchFirebaseGradle(directory) {
@@ -256,6 +276,7 @@ copyAndroidTemplates();
 patchAndroidPackage(androidDir);
 patchAndroidVersion(androidDir);
 patchFirebaseGradle(androidDir);
+patchAndroidSigning(androidDir);
 patchAndroidManifest(androidDir);
 installLauncherIcon(androidDir);
 patchMavenRepositories(androidDir);
