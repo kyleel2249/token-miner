@@ -31,6 +31,11 @@ const requiredAddress = name => {
   const token = new ethers.Contract(tokenAddress, art.MineToken.abi, wallet);
   const owner = await wallet.getAddress();
   if (!same(await token.owner(), owner)) throw new Error("Connected wallet is not the current SIGMA token owner.");
+  if (oldVerifier) {
+    const oldAddress = ethers.getAddress(oldVerifier);
+    if (await token.verifiers(oldAddress) && process.env.CONFIRM_REVOKE_VERIFIER !== "YES")
+      throw new Error("Existing verifier " + oldAddress + " is active. Set CONFIRM_REVOKE_VERIFIER=YES before deployment so it can be revoked in the same run.");
+  }
   const governance = await new ethers.ContractFactory(art.MiningGovernance.abi, art.MiningGovernance.bytecode, wallet)
     .deploy(verifier, auditor1, auditor2);
   await governance.waitForDeployment();
