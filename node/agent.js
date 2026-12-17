@@ -25,7 +25,17 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
   let s = { optedIn: false, paused: false, wifiOnly: true, dailyCapMB: 500, monthlyCapMB: 5000, day: "", dayBytes: 0, month: "", monthBytes: 0 };
   try { s = { ...s, ...JSON.parse(fs.readFileSync(cfg.stateFile, "utf8")) }; } catch {}
   let status = "Waiting for opt-in", busy = false, activeAuditors = [];
-  async function refreshAuditors() { activeAuditors = await discoverAuditors(cfg.apiBaseUrl); return activeAuditors; }
+  async function refreshAuditors() {
+    try { activeAuditors = await discoverAuditors(cfg.apiBaseUrl); }
+    catch (error) {
+      // Backward-compatible explicit endpoints are used only when supplied by an existing node config.
+      // New production installs need no URL list and use the signed registry exclusively.
+      if (Array.isArray(cfg.auditors) && cfg.auditors.length === 2) activeAuditors = cfg.auditors.map(a => String(a).replace(/\\/+$/, ""));
+      else throw error;
+    }
+    if (activeAuditors.length !== 2 || new Set(activeAuditors).size !== 2) throw new Error("Exactly two independent healthy auditor gateways are required.");
+    return activeAuditors;
+  }
   const save = () => fs.writeFileSync(cfg.stateFile, JSON.stringify(s));
   function roll() {
     const now = new Date().toISOString(), day = now.slice(0, 10), month = now.slice(0, 7);
