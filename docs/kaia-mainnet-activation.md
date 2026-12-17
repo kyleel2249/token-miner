@@ -34,6 +34,7 @@ The platform uses a two-stage EIP-712 flow: `/api/network/prepare` returns the f
 Cloudflare Pages secrets/variables required:
 - `SIGMA_NETWORK_VERIFIER_PRIVATE_KEY`: dedicated signer key whose address will be allowlisted on-chain.
 - `SIGMA_NETWORK_AUDITOR_ADDRESSES`: exactly two independent auditor public addresses, comma-separated. These must match the two on-chain governance auditor roles.
+- `SIGMA_NETWORK_VERIFIER_ADDRESS`: public address expected from the verifier private-key secret; the API rejects a mismatch.
 - `SIGMA_NETWORK_EVIDENCE_HOSTS`: exact HTTPS evidence hostnames.
 - `SIGMA_TOKEN_ADDRESS`: deployed SIGMA token.
 - `SIGMA_CHAIN_ID=8217`
