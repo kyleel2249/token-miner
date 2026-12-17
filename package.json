@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "test": "node --check 'functions/api/[[path]].js' && node test/test.js && node test/mining-governance.test.js && node test/auditor-signature.test.js && node test/platform.test.js && node test/prices.test.js && node test/wallet.test.js && node test/silo.test.js && node test/activity.test.js && node test/background.test.js && HARDHAT_CHAIN_ID=1001 node test/flows.test.js && HARDHAT_CHAIN_ID=59144 node test/worker.test.js && node node/test.js && node node/gateway-discovery.test.js && node node/auto.test.js && node node/hardening.test.js && node node/quality.test.js",
+    "test": "node --check 'functions/api/[[path]].js' && node test/test.js && node test/mining-governance.test.js && node test/auditor-signature.test.js && node test/platform.test.js && node test/prices.test.js && node test/wallet.test.js && node test/silo.test.js && node test/activity.test.js && node test/background.test.js && HARDHAT_CHAIN_ID=1001 node test/flows.test.js && HARDHAT_CHAIN_ID=59144 node test/worker.test.js && node node/gateway-discovery.test.js && node node/auto.test.js && node node/hardening.test.js && node node/quality.test.js",
     "deploy": "node scripts/deploy.js",
     "mine": "node scripts/miner.js",
     "audit": "node scripts/auditor.js",
