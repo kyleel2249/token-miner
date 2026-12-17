@@ -365,6 +365,7 @@ const ROUTES={
  "/api/network/challenge":{POST:[networkChallenge,20]},
  "/api/network/tasks":{POST:[createNetworkTask,20]},
  "/api/network/tasks/status":{GET:[networkTaskStatus,120]},
+ "/api/network/prepare":{POST:[prepareNetworkProof,60]},
  "/api/network/attest":{POST:[attestNetworkTask,60]},
  "/api/network/renew":{POST:[renewNetworkProof,10]},
  "/api/contributions/challenge":{POST:[issueChallenge,30]},
