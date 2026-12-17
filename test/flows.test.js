@@ -67,11 +67,21 @@ const adapter = require("../web/adapter");
   };
   const receiptFor = (taskId, wallet, extra = {}) => ({ chainId: 1001, tokenAddress, taskId, wallet: wallet.address, verifiedBytes: Number(gib),
     durationSeconds: 120, qualityBps: 9000, evidenceRef: "https://evidence.test/1", observedAt: Math.floor(Date.now() / 1000), ...extra });
-  const attest = async receipt => call("/api/network/attest", { ...receipt, auditorReceipts: await Promise.all(auditors.map(a => signReceipt(receipt, a.privateKey))) });
+  const prepare = async receipt => {
+    const result = await call("/api/network/prepare", receipt);
+    return result.status === 200 ? { ...receipt, proof: result.data.proof } : result;
+  };
+  const attest = async receipt => {
+    const prepared = await prepare(receipt);
+    if (prepared.status) return prepared;
+    const auditorReceipts = await Promise.all(auditors.map(a => signReceipt(prepared, a.privateKey)));
+    return call("/api/network/attest", { ...prepared, auditorReceipts });
+  };
 
   const taskId = await issueTask(miner);
-  assert.equal((await attest(receiptFor(taskId, miner, { durationSeconds: 5000 }))).status, 400, "duration beyond task age");
-  const one = receiptFor(taskId, miner), signature = await signReceipt(one, auditors[0].privateKey);
+  assert.equal((await prepare(receiptFor(taskId, miner, { durationSeconds: 5000 }))).status, 400, "duration beyond task age");
+  const one = await prepare(receiptFor(taskId, miner));
+  const signature = await signReceipt(one, auditors[0].privateKey);
   assert.equal((await call("/api/network/attest", { ...one, auditorReceipts: [signature, signature] })).status, 403, "duplicate auditor");
   assert.equal((await attest(receiptFor(taskId, miner))).status, 201);
   assert.equal((await attest(receiptFor(taskId, miner))).status, 409, "task is single use");
