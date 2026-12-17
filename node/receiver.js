@@ -21,6 +21,16 @@ const NETWORK_PROOF_TYPES = { NetworkProof: [
 const { createEvidenceLog, verifyLog, verifyRecord, verifyHead, authHeader, createCallVerifier } = require("./evidence");
 const { emptyStats, recordChunk, recordLatency, scoreQuality } = require("./quality");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function resolvePublicUrl(env = process.env) {
+  const raw = env.PUBLIC_URL || env.RENDER_EXTERNAL_URL ||
+    (env.RAILWAY_PUBLIC_DOMAIN ? "https://" + env.RAILWAY_PUBLIC_DOMAIN : "") ||
+    (env.FLY_APP_NAME ? "https://" + env.FLY_APP_NAME + ".fly.dev" : "");
+  let url;
+  try { url = new URL(raw); } catch { throw new Error("Set a hosting provider public HTTPS domain (Railway, Render or Fly.io)."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    throw new Error("Auditor public URL must be HTTPS without credentials, query or fragment.");
+  return url.origin + url.pathname.replace(/\\/+$/, "");
+}
 const peerCall = async (url, body, auth) => {
   const text = body && JSON.stringify(body);
   const res = await fetch(url, { ...(body && { method: "POST", body: text }), headers: auth ? { "x-sigma-auth": await auth(body ? "POST" : "GET", url, text || "") } : {}, signal: AbortSignal.timeout(15000) });
@@ -271,7 +281,7 @@ function createReceiver(cfg) {
   });
   return server;
 }
-module.exports = { createReceiver };
+module.exports = { createReceiver, resolvePublicUrl };
 if (require.main === module) {
   const e = process.env, list = v => (v || "").split(",").map(x => x.trim()).filter(Boolean);
   if (process.argv[2] === "verify-log") { const r = verifyLog(process.argv[3] || "evidence/evidence.log"); console.log(r.ok ? `Log intact: ${r.entries} entries, head ${r.head}` : "LOG BROKEN: " + r.error); process.exit(r.ok ? 0 : 1); }
@@ -286,9 +296,12 @@ if (require.main === module) {
     process.exit(0);
   }
   const privateKey = e.AUDITOR_PRIVATE_KEY || (e.AUDITOR_KEY_FILE && fs.readFileSync(e.AUDITOR_KEY_FILE, "utf8").trim());
-  if (!privateKey || !e.SIGMA_API_URL || !e.TOKEN_ADDRESS || !/^https:/.test(e.PUBLIC_URL || "")) throw new Error("Set the auditor key, SIGMA_API_URL, TOKEN_ADDRESS and an https PUBLIC_URL.");
-  createReceiver({ privateKey, dataDir: e.DATA_DIR, apiBaseUrl: e.SIGMA_API_URL, publicUrl: e.PUBLIC_URL,
-    chainId: Number(e.CHAIN_ID || 8217), tokenAddress: e.TOKEN_ADDRESS,
+  const apiBaseUrl = e.SIGMA_API_URL || "https://token-miner.pages.dev";
+  const tokenAddress = e.TOKEN_ADDRESS || "0x59673B71aed164E9A52C15a8b11C22222FaDAD5e";
+  const publicUrl = resolvePublicUrl(e);
+  if (!privateKey) throw new Error("The already-authorised auditor private key must be supplied through AUDITOR_PRIVATE_KEY or AUDITOR_KEY_FILE.");
+  createReceiver({ privateKey, dataDir: e.DATA_DIR, apiBaseUrl, publicUrl,
+    chainId: Number(e.CHAIN_ID || 8217), tokenAddress,
     peers: list(e.PEER_AUDITORS), peerAddresses: list(e.PEER_ADDRESSES), allowedCallers: list(e.ALLOWED_CALLERS), trustProxy: e.TRUST_PROXY === "1",
     minQualityBps: e.MIN_QUALITY_BPS ? Number(e.MIN_QUALITY_BPS) : undefined, quality: e.QUALITY_TARGET_KBPS ? { targetKbps: Number(e.QUALITY_TARGET_KBPS) } : {},
     evidenceDir: e.EVIDENCE_DIR, mirrorUrl: e.EVIDENCE_MIRROR_URL, mirrorToken: e.EVIDENCE_MIRROR_TOKEN,
