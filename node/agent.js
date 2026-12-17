@@ -30,7 +30,7 @@ function createAgent(cfg, { wifi = onWifi } = {}) {
     catch (error) {
       // Backward-compatible explicit endpoints are used only when supplied by an existing node config.
       // New production installs need no URL list and use the signed registry exclusively.
-      if (Array.isArray(cfg.auditors) && cfg.auditors.length === 2) activeAuditors = cfg.auditors.map(a => String(a).replace(/\\/+$/, ""));
+      if (Array.isArray(cfg.auditors) && cfg.auditors.length === 2) activeAuditors = cfg.auditors.map(a => { let u = String(a); while (u.endsWith("/")) u = u.slice(0, -1); return u; });
       else throw error;
     }
     if (activeAuditors.length !== 2 || new Set(activeAuditors).size !== 2) throw new Error("Exactly two independent healthy auditor gateways are required.");
