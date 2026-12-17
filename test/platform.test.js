@@ -281,6 +281,7 @@ assert.match(apiSource,/nonce:String\(supplied\.nonce\)/);
 assert.doesNotMatch(apiSource,/nonce:Number\(BigInt\(rpcResult\.result\)\)/);
 assert.match(apiSource,/verifyTypedData\(domain,NETWORK_PROOF_TYPES,proof/);
 assert.match(apiSource,/signature:bundle/);
+assert.match(apiSource,/"\/api\/network\/prepare"/);
 assert.match(apiSource,/SIGMA_MINING_GOVERNANCE_ADDRESS/);
 assert.match(apiSource,/roleStatus\(\)/);
 assert.match(apiSource,/verifiers\(address\)/);
