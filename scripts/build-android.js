@@ -36,7 +36,7 @@ function copyAndroidTemplates() {
   const sourceRoot = path.join(root, "android-template", "app", "src", "main", "java", "io", "sigma", "miner");
   const targetRoot = path.join(androidDir, "app", "src", "main", "java", "com", "sigma", "net");
   fs.mkdirSync(targetRoot, { recursive: true });
-  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java"]) {
+  for (const name of ["MainActivity.java", "SigmaBackgroundPlugin.java", "SigmaForegroundService.java", "SigmaUpdaterPlugin.java"]) {
     const source = path.join(sourceRoot, name);
     if (!fs.existsSync(source)) throw new Error("Missing Android native template: " + source);
     fs.copyFileSync(source, path.join(targetRoot, name));
@@ -176,6 +176,12 @@ function patchAndroidManifest(directory) {
   if (!source.includes("SigmaForegroundService")) {
     source = source.replace("</application>", '        <service android:name="com.sigma.net.SigmaForegroundService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />\n    </application>');
   }
+  if (!source.includes("androidx.core.content.FileProvider")) {
+    source = source.replace("</application>", `        <provider android:name="androidx.core.content.FileProvider" android:authorities="${packageName}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/sigma_file_paths" /></provider>\n    </application>`);
+  }
+  const pathsDir = path.join(directory, "app", "src", "main", "res", "xml");
+  fs.mkdirSync(pathsDir, { recursive: true });
+  fs.writeFileSync(path.join(pathsDir, "sigma_file_paths.xml"), '<?xml version="1.0" encoding="utf-8"?><paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="updates" path="."/></paths>');
   fs.writeFileSync(manifest, source);
 }
 
